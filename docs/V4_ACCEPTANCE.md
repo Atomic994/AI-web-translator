@@ -21,6 +21,7 @@
 - 调用原有同源 Tesseract.js 7 Worker 与 WebAssembly。浏览器持有 Worker，从加载阶段起即可取消。重拍、移除照片或离开页面会释放旧任务与预览。语言包与照片保留在浏览器的处理链路内。选择德语或法语时才加载对应资源。
 - 识别结果先进入可编辑原文。只有点击翻译才发送文字，图片页继续使用 `saveHistory: false`。支持复制译文及换目标语言后手动重译。
 - OCR 置信度较低时保留识别文字并提醒校对。空白图、语言包加载失败和处理超时分别提示。语言包加载失败时，保留上一次校对结果或手工输入的文字。
+- OCR 超时和停止操作也覆盖 Worker 启动前的 Canvas 编码。编码或预览失败时可缩小照片、重试或手工输入。停止翻译保留当前源文，旧任务结束时不会覆盖新任务。
 - 历史恢复沿用明确的回放状态。旧模型和旧 Action 继续显示在历史中。恢复阶段保持请求量不变，选择重译或编辑后按现行授权解析模型与 Action。已删 Action 回退到内置翻译。
 
 ## 图片资源
@@ -49,12 +50,15 @@ Windows 桌面 Chromium 实测，英语首次 1.46 秒，简中首次/再次 1.6
 | `npm test`、`npm run test:integration` | 8 项单测、7 项集成通过，含 SQLite 与 workerd/D1 的服务端回归。 |
 | `npm run test:e2e` | v4 首次验收时，Chromium、Firefox、WebKit 完整回归共 56 项通过，4 项跳过，0 失败。首轮 WebKit 偶发在选图后等待预览超时，调整选图输入清理和图片页切换后，WebKit 专项连续三次和完整回归均通过。 |
 | P0 补验 `npm run test:e2e -- tests/e2e/v4.spec.ts` | 三浏览器 12 项通过，6 项按计划跳过，0 失败。验证损坏图和超限图拒绝、粘贴图选区裁切、空白图提示、语言包下载失败及重试，以及断网后保留手工输入。WebKit、Firefox、Chromium 的粘贴用例均注入图片夹具并验证页面处理。另用本地模糊图确认低置信度提示保留了可编辑文字。 |
+| OCR 生命周期 `npm run test:e2e -- tests/e2e/v4.spec.ts tests/e2e/advanced.spec.ts tests/e2e/history-dictionary.spec.ts` | 三浏览器 34 项通过，8 项按计划跳过，0 失败。覆盖编码卡住后的重试、预览失败后手工翻译、停止图片翻译后的手动重试。Chromium 额外验证退出期间 OCR Worker 结束，下一账号没有旧照片、原文或译文。 |
+| 模型对照独立重试 | Chromium、Firefox、WebKit 均通过。停止一个模型后，另一个模型的译文保持可用。点击重试只为被停止的模型发送一条请求。 |
 | 品牌升级 | 新装、旧设置缺站名、旧站名与自定义站名均验证。管理员显式恢复默认可立即更新标题。 |
 | 图片边界 | 同源资源按需加载，文件 fixture 可识别。任务开始前无翻译 POST。取消识别、换图和 HEIC 提示后手工输入均通过自动化。CJK 测试允许 Tesseract 插入字间空格，保留原始文字供用户校对。 |
 | `wrangler d1 migrations apply DB --local`、`wrangler deploy --dry-run`、`wrangler dev` | 通过。隔离 D1 应用了 `0001`–`0005`，最终构建打包了 290 个静态文件。Vite 重建后重启本地 Wrangler，验证 Static Assets 确实加载最终产物。浏览器实际加载 Worker、WASM JavaScript 和语言包，验证 MIME、CSP、认证深链、EXIF JPEG 和 WebP。 |
 | Docker Compose config/build/local smoke | 通过。隔离 SQLite 卷和仅本机监听的 Nginx 验证邀请码、增量 SSE 和在线备份。同一镜像执行图片 OCR、EXIF JPEG、WebP、资源 MIME 与 CSP。 |
 | 改目录后的局域网预览 | 通过。`transtock` 中的预览通过 `http://192.168.199.77:5273/login` 登录，验证侧栏、选图、本机识别、模拟翻译和 HTTP 下复制。复核 Compose 项目名仍为 `translator-dev`。 |
 | P0 双部署补验 | Workers/D1、Docker/SQLite 及局域网预览在当前构建下通过 EXIF 方向、语言包请求中断、恢复连接后重试。浏览器记录未出现 CSP 违规、图片上传或跨域请求。 |
+| OCR 编码超时补验 | 本地 Workers/D1、Docker/SQLite 和局域网预览验证 EXIF 方向、模拟 Canvas 编码无响应、超时后保留草稿，以及重试后正常识别。测试将超时缩短为 150 毫秒，生产构建保留 90 秒时限。 |
 | 实体 iPhone Safari、Android Chrome | 待验收。现场无可操控设备，拍摄权限、取景器、照片库、软键盘、真机耗时均待记录。 |
 | 真实 Unsplash、远端 D1 与生产部署 | 未执行。按任务范围仅运行模拟数据、本地实例和 dry-run。 |
 

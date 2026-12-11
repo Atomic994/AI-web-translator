@@ -153,6 +153,19 @@ test("compares public models, generates a vocabulary story on demand and renders
     release.resolve();
     await page.unrouteAll({ behavior: "wait" });
   }
+  const retries: string[] = [];
+  await page.route("**/api/translate", route => {
+    retries.push(route.request().postDataJSON().modelId);
+    return route.fallback();
+  });
+  try {
+    await page.getByRole("button", { name: "Retry this model", exact: true }).click();
+    await expect(page.getByRole("textbox", { name: "Fixture Translator translation", exact: true })).toHaveValue(mockText);
+    await expect(page.getByRole("textbox", { name: "Fixture Translator B translation", exact: true })).toHaveValue("您好，世界！");
+    expect(retries).toEqual([defaultId]);
+  } finally {
+    await page.unroute("**/api/translate");
+  }
 
   expect((await page.request.post("/api/vocabulary", { headers: { Origin: baseURL }, data: {
     word: "notebook", sourceLanguage: "en", meaningLanguage: "en", definition: "A book for writing.",

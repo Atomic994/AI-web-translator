@@ -183,8 +183,9 @@ export default function FileTranslationPage({ mode }: { mode: "image" | "documen
             controller.signal, result => {
               if (task.current === controller && !controller.signal.aborted) setDelta(result.output);
             });
-          if (response.status !== "done") {
-            if (task.current === controller) setNotice(controller.signal.aborted
+          if (task.current !== controller) return;
+          if (controller.signal.aborted || response.status !== "done") {
+            setNotice(controller.signal.aborted
               ? l("已停止。可以从当前片段继续。", "Stopped. Resume from this section when ready.")
               : humanError(response.failure, chinese));
             break;

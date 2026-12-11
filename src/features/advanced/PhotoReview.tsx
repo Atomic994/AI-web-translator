@@ -37,7 +37,16 @@ export default function PhotoReview({ file, busy, phase, onRead, onRemove, onSto
     return () => { active = false; window.clearTimeout(timeout); decoded?.close(); };
   }, [file]);
   useEffect(() => {
-    if (canvas.current && bitmap) drawPhoto(canvas.current, bitmap, turns, wholePhoto, 960);
+    const preview = canvas.current;
+    if (!preview || !bitmap) return;
+    try {
+      drawPhoto(preview, bitmap, turns, wholePhoto, 960);
+    } catch {
+      queueMicrotask(() => {
+        if (canvas.current === preview) setError("preview_failed");
+      });
+    }
+    return () => { preview.width = preview.height = 0; };
   }, [bitmap, turns]);
 
   function point(event: PointerEvent<HTMLDivElement>): Point {
@@ -57,10 +66,11 @@ export default function PhotoReview({ file, busy, phase, onRead, onRemove, onSto
     const pixels = document.createElement("canvas");
     try {
       drawPhoto(pixels, bitmap, turns, crop);
+      setError("");
       onRead(pixels, language);
     } catch {
       pixels.width = pixels.height = 0;
-      setError("invalid_image");
+      setError("photo_prepare_failed");
     }
   }
   const opposite = { left: "right", right: "left", top: "bottom", bottom: "top" } satisfies Record<keyof Crop, keyof Crop>;
@@ -71,7 +81,7 @@ export default function PhotoReview({ file, busy, phase, onRead, onRemove, onSto
     </div>
     {error && <p role="alert">{t(`v4.camera.errors.${error}`, { defaultValue: label("errors.invalid_image") })}</p>}
     {!bitmap && !error && <p role="status">{label("decoding")}</p>}
-    {bitmap && <>
+    {bitmap && error !== "preview_failed" && <>
       <div className="photo-stage" data-cropping={cropping && !busy} onPointerDown={event => {
         if (!cropping || busy || event.button !== 0 || !event.isPrimary) return;
         anchor.current = point(event);

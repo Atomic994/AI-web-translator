@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { mockText, password } from "../fixtures.ts";
 import { browserAdminSession } from "../unsplash-fixture.ts";
 
 async function labelImage(page: Page, text: string) {
@@ -228,4 +229,123 @@ test("distinguishes a blank image from an unavailable OCR language and allows re
   } finally {
     await page.request.patch("/api/me/preferences", { headers, data: { autoTranslate: current.autoTranslate } });
   }
+});
+
+test("an unresponsive photo encoder times out and preview failure keeps manual input available", async ({ page, baseURL }) => {
+  await page.context().addCookies([{ name: "translator", value: browserAdminSession, url: baseURL! }]);
+  await page.goto("/image");
+  const photo = await labelImage(page, "AFTER TIMEOUT");
+  const album = page.locator('input[type=file]:not([capture])');
+  await album.setInputFiles({ name: "timeout.png", mimeType: "image/png", buffer: photo });
+  const source = page.getByRole("textbox", { name: "Editable source" });
+  const recognize = page.getByRole("button", { name: "Recognize text", exact: true });
+  await expect(recognize).toBeEnabled();
+  await page.evaluate(() => {
+    const nativeToBlob = HTMLCanvasElement.prototype.toBlob;
+    HTMLCanvasElement.prototype.toBlob = () => {
+      HTMLCanvasElement.prototype.toBlob = nativeToBlob;
+    };
+    const nativeTimeout = AbortSignal.timeout;
+    AbortSignal.timeout = delay => {
+      if (delay !== 90_000) return nativeTimeout.call(AbortSignal, delay);
+      AbortSignal.timeout = nativeTimeout;
+      return nativeTimeout.call(AbortSignal, 150);
+    };
+  });
+  await source.fill("Keep this draft");
+  await recognize.click();
+  await expect(page.getByText(/Local text recognition timed out/)).toBeVisible();
+  await expect(source).toHaveValue("Keep this draft");
+  await recognize.click();
+  await expect(source).toHaveValue(/AFTER TIMEOUT/i, { timeout: 45_000 });
+
+  await page.evaluate(() => {
+    const nativeGetContext = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = () => {
+      HTMLCanvasElement.prototype.getContext = nativeGetContext;
+      return null;
+    };
+  });
+  await album.setInputFiles({ name: "preview-failure.png", mimeType: "image/png", buffer: photo });
+  await expect(page.getByRole("alert")).toContainText("Could not display the preview");
+  await source.fill("Use manual input");
+  await page.getByRole("button", { name: "Translate", exact: true }).click();
+  await expect(page.getByRole("textbox", { name: "Translation", exact: true })).toHaveValue(mockText);
+});
+
+test("signing out during an OCR download closes the worker and clears the photo for the next account", async ({ page, baseURL, playwright }, info) => {
+  test.skip(info.project.name !== "chromium", "Worker request interception checked in Chromium");
+  const origin = baseURL!;
+  const admin = await playwright.request.newContext({
+    baseURL: origin, extraHTTPHeaders: { Origin: origin, Cookie: `translator=${browserAdminSession}` },
+  });
+  const register = async () => {
+    const [invite] = await (await admin.post("/api/admin/invites", { data: {} })).json();
+    const username = "photo-" + crypto.randomUUID().slice(0, 8);
+    const response = await page.request.post("/api/auth/register", { headers: { Origin: origin }, data: {
+      username, password, confirmPassword: password, inviteCode: invite.code,
+    } });
+    expect(response.status()).toBe(201);
+    return username;
+  };
+  try {
+    const firstAccount = await register();
+    await page.goto("/image");
+    const album = page.locator('input[type=file]:not([capture])');
+    await album.setInputFiles({ name: "first-session.png", mimeType: "image/png", buffer: await labelImage(page, "FIRST SESSION ONLY") });
+    const release = Promise.withResolvers<void>();
+    const pack = "**/eng.traineddata.gz";
+    await page.route(pack, async route => {
+      await release.promise;
+      await route.continue().catch(() => {});
+    });
+    const requesting = page.waitForRequest(pack);
+    const workers = () => page.workers().filter(worker => worker.url().includes("/ocr-v7/"));
+    try {
+      await page.getByRole("button", { name: "Recognize text", exact: true }).click();
+      await requesting;
+      expect(workers()).toHaveLength(1);
+      await page.getByRole("button", { name: `Account menu for ${firstAccount}` }).click();
+      await page.getByRole("menuitem", { name: "Sign out" }).click();
+      await expect(page).toHaveURL(/\/login$/);
+      await expect.poll(() => workers().length).toBe(0);
+    } finally {
+      release.resolve();
+    }
+    const secondAccount = await register();
+    expect(secondAccount).not.toBe(firstAccount);
+    await page.goto("/image");
+    await expect(page.getByRole("button", { name: `Account menu for ${secondAccount}` })).toBeVisible();
+    await expect(page.getByRole("img", { name: "Photo preview" })).toHaveCount(0);
+    await expect(page.getByRole("textbox", { name: "Editable source" })).toBeEmpty();
+    await expect(page.getByRole("textbox", { name: "Translation", exact: true })).toBeEmpty();
+    expect(workers()).toHaveLength(0);
+  } finally { await admin.dispose(); }
+});
+
+test("stopping image translation preserves the text and permits an explicit retry", async ({ page, baseURL }) => {
+  await page.context().addCookies([{ name: "translator", value: browserAdminSession, url: baseURL! }]);
+  await page.goto("/image");
+  const source = page.getByRole("textbox", { name: "Editable source" });
+  const output = page.getByRole("textbox", { name: "Translation", exact: true });
+  await source.fill("Keep the corrected text");
+  const release = Promise.withResolvers<void>();
+  const endpoint = "**/api/translate";
+  await page.route(endpoint, async route => {
+    await release.promise;
+    await route.abort().catch(() => {});
+  }, { times: 1 });
+  const sent = page.waitForRequest(endpoint);
+  try {
+    await page.getByRole("button", { name: "Translate", exact: true }).click();
+    expect((await sent).postDataJSON()).toMatchObject({ text: "Keep the corrected text", saveHistory: false });
+    await page.getByRole("button", { name: "Stop", exact: true }).click();
+    await expect(page.getByText(/Stopped\. Resume from this section/)).toBeVisible();
+    await expect(source).toHaveValue("Keep the corrected text");
+    await expect(output).toBeEmpty();
+  } finally {
+    release.resolve();
+  }
+  await page.getByRole("button", { name: "Resume translation", exact: true }).click();
+  await expect(output).toHaveValue(mockText);
 });

@@ -146,16 +146,29 @@ export async function readDocument(file: File, cancellation: AbortSignal) {
   return textLimit(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
 }
 
+async function encodePhoto(canvas: HTMLCanvasElement, signal: AbortSignal) {
+  signal.throwIfAborted();
+  const listener = new AbortController();
+  try {
+    return await new Promise<ArrayBuffer>((resolve, reject) => {
+      signal.addEventListener("abort", () => reject(signal.reason), { signal: listener.signal });
+      canvas.toBlob(blob => {
+        if (signal.aborted) return;
+        if (!blob) { reject(new Error("photo_prepare_failed")); return; }
+        void blob.arrayBuffer().then(resolve, reject);
+      });
+    });
+  } finally {
+    listener.abort();
+  }
+}
+
 export async function recognizeImage(canvas: HTMLCanvasElement, language: string, cancellation: AbortSignal, progress: (percent: number) => void) {
   const signal = AbortSignal.any([cancellation, AbortSignal.timeout(90_000)]);
   let worker: Worker | undefined;
   try {
     if (!ocrLanguages.some(item => item.id === language)) throw new Error("unsupported_file");
-    const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob(value => {
-      if (value) resolve(value);
-      else reject(new Error("invalid_image"));
-    }));
-    const buffer = await blob.arrayBuffer();
+    const buffer = await encodePhoto(canvas, signal);
     signal.throwIfAborted();
     const origin = new URL("/assets/ocr-v7/", location.origin).href;
     const engine = new Worker(origin + "worker.min.js");

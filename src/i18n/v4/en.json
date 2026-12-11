@@ -11,6 +11,8 @@
       "file_size": "Choose a photo between 1 byte and 8 MiB.",
       "image_dimensions": "Choose a photo under 12 megapixels and at most 6000 pixels along either edge.",
       "invalid_image": "Could not open this image. Try a still JPG, PNG or WebP.",
+      "preview_failed": "Could not display the preview. Try a smaller photo or enter the text manually.",
+      "photo_prepare_failed": "Could not prepare this image for recognition. Crop it to a smaller area or enter the text manually.",
       "open_timeout": "Opening the photo timed out. Try a smaller photo or reopen it from your photo library.",
       "animated_image": "Choose a still image or take a screenshot of the frame.",
       "heic_image": "HEIC or HEIF could not be opened. Choose a JPG, PNG or WebP, or try a screenshot.",
