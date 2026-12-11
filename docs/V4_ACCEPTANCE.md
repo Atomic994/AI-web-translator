@@ -1,0 +1,81 @@
+# 译桌 · TransStack v4 验收
+
+依据《TransStack_Codex_开发任务书_v4.md》，本轮沿用既有工作树。功能使用模拟账号、公开测试文字和模拟模型验收。
+
+## 基线与复用
+
+| 基线 | 核对结果 |
+| --- | --- |
+| 公开 `main` `5711e0e9` | 与 Git 远端公布的分支相符。已有文本工作台、SSE、账户、模型、历史、收藏和学习。 |
+| 公开 `feat/advanced-translation` `e2925439` | 直接继承 `5711e0e9`，也是本地 HEAD 的父提交。已有 `/image` 同源 Tesseract OCR、`/document` 文档提取、`/compare` 模型对照及生词故事。在现有入口上改动，无需合并或覆盖这条分支。 |
+| 本地 `feat/advanced-translation`，开工 HEAD `e90d398` | 有上轮尚未提交的 v3 工作。核对到全屏个人和管理员设置、六主题与原三态、浏览器工作区背景、统一认证壳、自有 WebP 登录图、Unsplash 管理接口和导航。沿用现有实现。实体设备软键盘和真实 Unsplash 仍未验收。 |
+| 动手前实际运行 | lint、8 项单测，以及 Chromium 高级功能与历史查词的 5 条回归通过。旧版完整 v3 结果另见 [v3 验收报告](V3_ACCEPTANCE.md)。 |
+
+交互参考了任务书列出的 Google 相机入口、Apple 拍后预览和 NextAI 回放设计。译桌使用原项目的代码、主题、权限和素材。
+
+## 本轮改动
+
+- 用户可见品牌由 `shared/brand.ts` 汇总，静态标题、公共站点默认值和界面共用。旧数据库只改默认回退值。已保存的站名原样保留，管理员可以在「设置 → 站点管理 → 站点设置 → 站点与注册」显式选择「使用默认站名」再保存。
+- 文本和图片保持在主导航，文档和模型对照可从「更多工具」侧栏打开。历史、收藏、学习保持同组。
+- 首页和 `/image` 共用拍照和选图控件。点击拍照会将后置相机提示传给浏览器。用户先看原图，能用手势或滑块裁切，能旋转或使用全图。浏览器处理 EXIF 方向，按项目原有文件和像素限制校验。HEIC/HEIF 无法打开时显示替代方法。
+- 调用原有同源 Tesseract.js 7 Worker 与 WebAssembly。浏览器持有 Worker，从加载阶段起即可取消。重拍、移除照片或离开页面会释放旧任务与预览。语言包与照片保留在浏览器的处理链路内。选择德语或法语时才加载对应资源。
+- 识别结果先进入可编辑原文。只有点击翻译才发送文字，图片页继续使用 `saveHistory: false`。支持复制译文及换目标语言后手动重译。
+- 历史恢复沿用明确的回放状态。旧模型和旧 Action 继续显示在历史中。恢复阶段保持请求量不变，选择重译或编辑后按现行授权解析模型与 Action。已删 Action 回退到内置翻译。
+
+## 图片资源
+
+测试图为本机生成的文字标签，不含用户照片。以下为 `4.0.0_best_int` 压缩包大小。在文本首页没有 OCR 资源请求。实际耗时受设备、网络和缓存影响。
+
+| 语言包 | 压缩字节 |
+| --- | ---: |
+| 英语 `eng` | 2,952,873 |
+| 简体中文 `chi_sim` | 1,718,768 |
+| 繁体中文 `chi_tra` | 1,656,239 |
+| 日语 `jpn` | 2,030,256 |
+| 德语 `deu` | 1,333,102 |
+| 法语 `fra` | 707,406 |
+
+增量训练数据的上游条款列在 [Apache-2.0 许可](TESSDATA-LICENSE.txt)。Worker 消息使用锁定的 Tesseract.js 7 版本，升级该依赖时应重跑图片用例及两套部署的资源加载测试。
+
+Windows 桌面 Chromium 实测，英语首次 1.46 秒，简中首次/再次 1.69/0.93 秒，繁中 1.12/1.53 秒，日语 1.10/1.11 秒，德语 1.10/1.40 秒，法语 1.14/0.88 秒。测试使用本机 HTTP 与程序生成的短标签，时间包含资源加载和识别。
+
+## 验收记录
+
+| 检查 | 结果 |
+| --- | --- |
+| `npm ci --prefer-offline --no-audit` | 通过。首次被旧 Wrangler 调试进程锁住 `esbuild.exe` 和 `workerd.exe`，关闭该实例后重装成功。 |
+| `npm run lint`、`npm run build -- --logLevel warn` | 通过。构建仍有 Vite 主分块体积提示。 |
+| `npm test`、`npm run test:integration` | 8 项单测、7 项集成通过，含 SQLite 与 workerd/D1 的服务端回归。 |
+| `npm run test:e2e` | 最终 Chromium、Firefox、WebKit 共 56 项通过，4 项跳过，0 失败。多语言包和 Worker 网络拦截两个用例集中在 Chromium。首轮 WebKit 偶发在选图后等待预览超时，调整选图输入清理和图片页切换后，WebKit 专项连续三次和完整回归均通过。 |
+| 品牌升级 | 新装、旧设置缺站名、旧站名与自定义站名均验证。管理员显式恢复默认可立即更新标题。 |
+| 图片边界 | 同源资源按需加载，文件 fixture 可识别。任务开始前无翻译 POST。取消识别、换图和 HEIC 提示后手工输入均通过自动化。CJK 测试允许 Tesseract 插入字间空格，保留原始文字供用户校对。 |
+| `wrangler d1 migrations apply DB --local`、`wrangler deploy --dry-run`、`wrangler dev` | 通过。隔离 D1 应用了 `0001`–`0005`，最终构建打包了 290 个静态文件。Vite 重建后重启本地 Wrangler，验证 Static Assets 确实加载最终产物。浏览器实际加载 Worker、WASM JavaScript 和语言包，验证 MIME、CSP、认证深链、EXIF JPEG 和 WebP。 |
+| Docker Compose config/build/local smoke | 通过。隔离 SQLite 卷和仅本机监听的 Nginx 验证邀请码、增量 SSE 和在线备份。同一镜像执行图片 OCR、EXIF JPEG、WebP、资源 MIME 与 CSP。 |
+| 改目录后的局域网预览 | 通过。`transtock` 中的预览通过 `http://192.168.199.77:5273/login` 登录，验证侧栏、选图、本机识别、模拟翻译和 HTTP 下复制。复核 Compose 项目名仍为 `translator-dev`。 |
+| 实体 iPhone Safari、Android Chrome | 待验收。现场无可操控设备，拍摄权限、取景器、照片库、软键盘、真机耗时均待记录。 |
+| 真实 Unsplash、远端 D1 与生产部署 | 未执行。按任务范围仅运行模拟数据、本地实例和 dry-run。 |
+
+| 页面证据 | iPhone WebKit 模拟 | Android Chromium 模拟 | 桌面 Chromium |
+| --- | --- | --- | --- |
+| 入口 | [查看](screenshots/v4/iphone-webkit-emulation-entry.png) | [查看](screenshots/v4/android-chromium-emulation-entry.png) | [查看](screenshots/v4/desktop-chromium-entry.png) |
+| 更多工具侧栏 | [查看](screenshots/v4/iphone-webkit-emulation-tools.png) | [查看](screenshots/v4/android-chromium-emulation-tools.png) | [查看](screenshots/v4/desktop-chromium-tools.png) |
+| 预览与裁切 | [查看](screenshots/v4/iphone-webkit-emulation-crop.png) | [查看](screenshots/v4/android-chromium-emulation-crop.png) | [查看](screenshots/v4/desktop-chromium-crop.png) |
+| OCR 后校对 | [查看](screenshots/v4/iphone-webkit-emulation-proofread.png) | [查看](screenshots/v4/android-chromium-emulation-proofread.png) | [查看](screenshots/v4/desktop-chromium-proofread.png) |
+| 翻译与复制 | [查看](screenshots/v4/iphone-webkit-emulation-result.png) | [查看](screenshots/v4/android-chromium-emulation-result.png) | [查看](screenshots/v4/desktop-chromium-result.png) |
+
+## 本地运行、升级和回滚
+
+1. `npm ci`、`npm run build`、`npm run preview:local`。调试账号为 `admin`，密码为 `password`。局域网地址和端口通过 README 中的预览环境变量设置。
+2. Docker 与 Workers 各按 [部署文档](DEPLOYMENT.md) 在隔离的本地数据库验证。v4 未新增数据库迁移。若数据库尚未应用 v3 的 `0005_login_background.sql`，先使用当前仓库的既有迁移流程完成升级。
+3. 本地工作目录使用 `transtock`。改名时在本地 `.env` 固定原 Compose 项目名 `translator-dev`，仓库配置保持原样。其他已有实例可设置自己的 `COMPOSE_PROJECT_NAME` 或在命令中加 `-p` 指定原项目名。升级和回退都使用同一个项目名、卷、主密钥和 origin。
+4. 如需临时隐藏拍照，在 `src/features/advanced/ImageFileButtons.tsx` 的 `inputs` 中移除 `camera` 配置行再重新构建。保留 `gallery` 配置即可继续相册、桌面选图和粘贴。整版回滚使用同一数据库及密钥恢复前一版 Worker + 静态资源，或恢复配套的 Docker API 与 Nginx 镜像。
+
+## 图标审批
+
+五个原创 SVG 候选和四种尺寸对照集中在 [图标对照板](brand-candidates/comparison.png)。请按编号选择 01 双栏对译、02 文字互换、03 对照阅读、04 转译桥或 05 折页。候选只放在文档目录。
+
+## 真机验收与后续
+
+- iPhone Safari 和 Android Chrome 的原生相机、相册、取消、拒权、重拍、软键盘与低内存/弱网性能需要实体设备。验收时记录手机型号、系统与浏览器版本，以非隐私标签照片完成「拍照或相册 → 裁切 → 识别 → 校对 → 翻译 → 复制」，并记录首次与再次识别耗时。浏览器模拟证据单列。
+- 按任务书顺序，P0 含真机矩阵。P1 的译文查词、会话前进/后退、逐条历史复制和 Action 快捷入口/试用待 P0 真机验收后开始。真实 Action 与历史过滤、历史恢复和回退行为继续使用现有能力。
+- P2 的语音输入、面对面对话、照片区域叠译、Listing 硬信息检查和模型评分保留为后续候选。
