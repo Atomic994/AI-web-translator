@@ -58,7 +58,7 @@ export default function FileTranslationPage({ mode }: { mode: "image" | "documen
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState<"reading" | "translating">();
   const [ocrProgress, setOcrProgress] = useState<number>();
-  const [checkedPhoto, setCheckedPhoto] = useState(false);
+  const [photoReview, setPhotoReview] = useState<"proofread" | "lowConfidence">();
   const [job, setJob] = useState<Job>();
   const [delta, setDelta] = useState("");
   const task = useRef<AbortController>(null);
@@ -102,7 +102,7 @@ export default function FileTranslationPage({ mode }: { mode: "image" | "documen
     setBusy(undefined);
     setPhoto(file ? { file, id: ++photoNumber.current } : undefined);
     if (!file) setPickerVersion(version => version + 1);
-    setCheckedPhoto(false);
+    setPhotoReview(undefined);
     setText("");
     resetResult();
   }
@@ -113,17 +113,17 @@ export default function FileTranslationPage({ mode }: { mode: "image" | "documen
     task.current = controller;
     setBusy("reading");
     setOcrProgress(undefined);
-    setCheckedPhoto(false);
+    setPhotoReview(undefined);
     setNotice("");
     try {
       const files = await import("./files");
-      const value = await files.recognizeImage(pixels, language, controller.signal, percent => {
+      const result = await files.recognizeImage(pixels, language, controller.signal, percent => {
         if (task.current === controller && !controller.signal.aborted) setOcrProgress(percent);
       });
       if (task.current !== controller || controller.signal.aborted) return;
       resetResult();
-      setText(value);
-      setCheckedPhoto(true);
+      setText(result.text);
+      setPhotoReview(result.lowConfidence ? "lowConfidence" : "proofread");
     } catch (error) {
       if (task.current !== controller) return;
       const code = controller.signal.aborted ? "stopped" : error instanceof Error
@@ -236,7 +236,7 @@ export default function FileTranslationPage({ mode }: { mode: "image" | "documen
     {photo && <PhotoReview key={photo.id} file={photo.file} busy={!!busy} onRemove={() => replacePhoto()} onRead={readPhoto}
       onStop={busy === "reading" ? () => task.current?.abort() : undefined}
       phase={busy === "reading" ? t(ocrProgress === undefined ? "v4.camera.loading" : "v4.camera.recognizing", { percent: ocrProgress })
-        : checkedPhoto && !busy ? t("v4.camera.proofread") : ""} />}
+        : photoReview && !busy ? t(`v4.camera.${photoReview}`) : ""} />}
     <p className="muted">{l("文件在浏览器中处理。点击翻译后，只有下方文字会发给所选模型并计入额度。此页的文本和结果仅保存在当前页面。", "Files are processed in your browser. Translate sends only the editable text below to the selected model and uses your quota. Text and results stay on this page.")}</p>
     {failure && <p className="notice error" role="alert">{failure} <button onClick={() => void refresh()}>{l("刷新模型", "Refresh models")}</button></p>}
     <fieldset className="control-row" disabled={!!busy}>

@@ -11,7 +11,8 @@ async function labelImage(page: Page, text: string) {
     context.fillRect(0, 0, 960, 220);
     context.fillStyle = "black";
     context.font = "bold 55px Arial, Microsoft YaHei, Yu Gothic, sans-serif";
-    context.fillText(value, 34, 125);
+    const lines = value.split("\n");
+    lines.forEach((line, index) => context.fillText(line, 34, lines.length === 1 ? 125 : 80 + index * 105));
     return canvas.toDataURL("image/png").split(",")[1];
   }, text), "base64");
 }
@@ -154,4 +155,77 @@ test("replacing a photo during OCR prevents late results and keeps manual entry 
   await expect(page.getByRole("alert")).toContainText("HEIC or HEIF could not be opened");
   await source.fill("Manual text still works");
   await expect(page.getByRole("button", { name: "Translate", exact: true })).toBeEnabled();
+});
+
+test("rejects invalid photos and recognizes only the selected region of a pasted photo", async ({ page, baseURL }) => {
+  await page.context().addCookies([{ name: "translator", value: browserAdminSession, url: baseURL! }]);
+  await page.goto("/image");
+  const photo = await labelImage(page, "READ THIS LINE\nSKIP THIS LINE");
+  const album = page.locator('input[type=file]:not([capture])');
+  await album.setInputFiles({ name: "bad.png", mimeType: "image/png", buffer: Buffer.from("not an image") });
+  await expect(page.getByRole("alert")).toContainText("Could not open this image");
+
+  const oversized = Buffer.from(photo);
+  oversized.writeUInt32BE(6001, 16);
+  await album.setInputFiles({ name: "oversized.png", mimeType: "image/png", buffer: oversized });
+  await expect(page.getByRole("alert")).toContainText("6000 pixels");
+  await expect(page.getByRole("button", { name: "Recognize text" })).toHaveCount(0);
+
+  const source = page.getByRole("textbox", { name: "Editable source" });
+  await source.evaluate((input, bytes) => {
+    const data = new DataTransfer();
+    data.items.add(new File([Uint8Array.from(atob(bytes), character => character.charCodeAt(0))], "pasted.png", { type: "image/png" }));
+    const event = new ClipboardEvent("paste", { bubbles: true, cancelable: true });
+    // Supply the fixture explicitly because Firefox drops files from the synthetic event constructor.
+    Object.defineProperty(event, "clipboardData", { value: data });
+    input.dispatchEvent(event);
+  }, photo.toString("base64"));
+  const preview = page.getByRole("img", { name: "Photo preview" });
+  await expect(preview).toBeVisible();
+  await page.getByRole("button", { name: "Crop", exact: true }).click();
+  const bounds = (await preview.boundingBox())!;
+  await page.mouse.move(bounds.x + 4, bounds.y + 4);
+  await page.mouse.down();
+  await page.mouse.move(bounds.x + bounds.width - 4, bounds.y + bounds.height * 0.48, { steps: 5 });
+  await page.mouse.up();
+  await expect(page.getByRole("slider", { name: "Bottom" })).toHaveValue("52");
+  await page.getByRole("button", { name: "Recognize text" }).click();
+  await expect(source).toHaveValue(/^READ THIS LINE\s*$/i, { timeout: 45_000 });
+});
+
+test("distinguishes a blank image from an unavailable OCR language and allows retry", async ({ page, baseURL }, info) => {
+  test.skip(info.project.name !== "chromium", "Worker request interception checked in Chromium");
+  await page.context().addCookies([{ name: "translator", value: browserAdminSession, url: baseURL! }]);
+  const headers = { Origin: baseURL! };
+  const current = await (await page.request.get("/api/me/preferences")).json();
+  expect((await page.request.patch("/api/me/preferences", { headers, data: { autoTranslate: true } })).ok()).toBeTruthy();
+  try {
+    await page.goto("/image");
+    const posts: string[] = [];
+    page.on("request", request => {
+      if (request.method() === "POST" && request.url().endsWith("/api/translate")) posts.push(request.url());
+    });
+    const album = page.locator('input[type=file]:not([capture])');
+    const recognize = page.getByRole("button", { name: "Recognize text" });
+    await album.setInputFiles({ name: "blank.png", mimeType: "image/png", buffer: await labelImage(page, "") });
+    await recognize.click();
+    await expect(page.getByText(/No readable text was found/)).toBeVisible({ timeout: 45_000 });
+
+    const photo = await labelImage(page, "NETWORK RECOVERY");
+    await album.setInputFiles({ name: "network.png", mimeType: "image/png", buffer: photo });
+    const source = page.getByRole("textbox", { name: "Editable source" });
+    await source.fill("Keep this manual correction");
+    const pack = "**/fra.traineddata.gz";
+    await page.route(pack, route => route.abort("internetdisconnected"));
+    await page.getByLabel("OCR language").selectOption("fra+eng");
+    await recognize.click();
+    await expect(page.getByText(/Could not load the OCR language data/)).toBeVisible({ timeout: 45_000 });
+    await expect(source).toHaveValue("Keep this manual correction");
+    await page.unroute(pack);
+    await recognize.click();
+    await expect(source).toHaveValue(/NETWORK RECOVERY/i, { timeout: 45_000 });
+    expect(posts).toEqual([]);
+  } finally {
+    await page.request.patch("/api/me/preferences", { headers, data: { autoTranslate: current.autoTranslate } });
+  }
 });

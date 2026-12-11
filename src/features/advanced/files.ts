@@ -165,15 +165,16 @@ export async function recognizeImage(canvas: HTMLCanvasElement, language: string
     const job = (action: string, payload: object, transfer: Transferable[] = []) => {
       signal.throwIfAborted();
       const controller = new AbortController();
-      return new Promise<{ text?: unknown }>((resolve, reject) => {
+      const failure = () => new Error(action === "loadLanguage" ? "ocr_language_assets" : "ocr_assets");
+      return new Promise<{ text?: unknown; confidence?: unknown }>((resolve, reject) => {
         const options = { signal: controller.signal };
         signal.addEventListener("abort", () => reject(signal.reason), options);
-        engine.addEventListener("error", () => reject(new Error("ocr_assets")), options);
-        engine.addEventListener("messageerror", () => reject(new Error("ocr_assets")), options);
+        engine.addEventListener("error", () => reject(failure()), options);
+        engine.addEventListener("messageerror", () => reject(failure()), options);
         engine.addEventListener("message", ({ data }) => {
           if (data.jobId !== action) return;
           if (data.status === "resolve") resolve(data.data);
-          else if (data.status === "reject") reject(new Error("ocr_assets"));
+          else if (data.status === "reject") reject(failure());
           else if (data.data?.status === "recognizing text") progress(Math.round(data.data.progress * 100));
         }, options);
         engine.postMessage({ workerId: "image-ocr", jobId: action, action, payload }, transfer);
@@ -182,9 +183,14 @@ export async function recognizeImage(canvas: HTMLCanvasElement, language: string
     await job("load", { options: { lstmOnly: true, corePath: origin } });
     await job("loadLanguage", { langs, options: { langPath: origin.slice(0, -1), cacheMethod: "none", lstmOnly: true } });
     await job("initialize", { langs, oem: 1 });
+    signal.throwIfAborted();
+    progress(0);
     const result = await job("recognize", { image: new Uint8Array(buffer), options: {}, output: { text: true } }, [buffer]);
     if (typeof result?.text !== "string") throw new Error("ocr_assets");
-    return textLimit(result.text);
+    return {
+      text: textLimit(result.text),
+      lowConfidence: typeof result.confidence === "number" && result.confidence < 60,
+    };
   } finally {
     worker?.terminate();
     canvas.width = canvas.height = 0;
