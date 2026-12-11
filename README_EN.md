@@ -1,0 +1,43 @@
+# AI Web Translator
+
+[简体中文](README.md) · English
+
+This multi-user AI translator builds on the MIT-licensed Poixe Translate. Administrators configure the shared AI providers and issue invitation codes. Members can sign in and translate with any enabled public model. The gateway supports OpenAI Chat Completions, OpenAI Responses, Anthropic Messages, and Google Gemini Generate Content, including compatible custom gateways.
+
+## Run locally with Docker
+
+Use Docker Compose v2. In a shell with Node.js 24 available:
+
+```sh
+cp .env.example .env
+mkdir -p secrets
+node -e "require('node:fs').writeFileSync('secrets/provider_master_key', require('node:crypto').randomBytes(32).toString('base64url'), {flag:'wx',mode:0o600})"
+docker compose up -d --build --wait
+docker compose exec api npm run admin:create -- owner
+```
+
+On Linux, give container UID 1000 read access to the secret file. Visit `http://localhost:8080` and sign in as the initialized administrator. Create a provider, add and enable at least one public model, choose the site default, then issue invitations. Set the exact HTTPS `PUBLIC_ORIGIN` when placing the site behind a TLS proxy.
+
+## Run locally with Cloudflare Workers and D1
+
+Use Node.js 24 and the locked Wrangler dependency.
+
+```sh
+npm ci
+npm run build
+cp .dev.vars.example .dev.vars
+npx wrangler d1 migrations apply DB --local
+npm run admin:create:cf -- owner --local
+npm run dev:worker
+```
+
+Set a random 32-byte base64url `PROVIDER_MASTER_KEY` in `.dev.vars` before starting the Worker. With a Cloudflare staging account, create an isolated D1 database, replace the placeholder database ID, set the canonical origin and any approved upstream origins, apply remote migrations, initialize the administrator and deploy with the secret file. The [deployment guide](docs/DEPLOYMENT.md) lists the commands and the remaining remote release checks.
+
+## Project details
+
+- [Deployment and CI](docs/DEPLOYMENT.md)
+- [Backup, recovery and migration](docs/MIGRATION.md)
+- [API and security](docs/API.md)
+- [Verification report](docs/TEST_REPORT.md)
+
+The original MIT copyright and license remain in [LICENSE](LICENSE). NextAI Translator served as a feature reference. The implementation in this repository was developed independently.

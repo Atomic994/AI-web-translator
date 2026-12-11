@@ -1,12 +1,37 @@
 # AI Web Translator
 
-[简体中文](README_CN.md)
+一个适合团队和自托管的多账户 AI 翻译网页。管理员统一配置模型、密钥和额度，并发放邀请码。成员注册登录后即可使用已开放的公共模型。
 
-This multi-user AI translator builds on the MIT-licensed Poixe Translate. Administrators configure the shared AI providers and issue invitation codes. Members can sign in and translate with any enabled public model. The gateway supports OpenAI Chat Completions, OpenAI Responses, Anthropic Messages, and Google Gemini Generate Content, including compatible custom gateways.
+项目基于 Poixe Translate 扩展，由 Atomic994 维护。[GitHub 仓库](https://github.com/Atomic994/AI-web-translator)
 
-## Run locally with Docker
+简体中文 · [English](README_EN.md)
 
-Use Docker Compose v2. In a shell with Node.js 24 available:
+[工作台](#翻译工作台) · [API 配置](#api-配置) · [Docker 快速启动](#docker-快速启动) · [Cloudflare Workers](#cloudflare-workers) · [最近更新](#更新日志)
+
+## 翻译工作台
+
+![AI Web Translator 双栏翻译界面，左侧是英文原文，右侧是分段生成的中文译文](docs/screenshots/translator-desktop.png)
+
+[查看移动端界面](docs/screenshots/translator-mobile.png)。截图使用本地测试模型。
+
+1. **注册与登录**。使用管理员发放的邀请码注册，登录后选用站点默认模型或其他已启用的公共模型。
+2. **翻译**。输入文本，选择或自动检测源语言，选择目标语言，然后点击「翻译」。支持 `Ctrl/Cmd + Enter`、停止生成、复制和浏览器朗读。
+3. **保存与学习**。可在设置中开启云端历史，也可直接收藏单条译文。工作台提供润色、摘要、代码解释、私人 Action 和 AI 查词，学习区提供生词复习和私人术语表。
+
+## API 配置
+
+| 接口协议 | 常见配置 |
+| --- | --- |
+| OpenAI Chat Completions | OpenAI 和提供 Chat Completions 的 New API 等兼容网关 |
+| OpenAI Responses | OpenAI 和支持 Responses 接口的网关 |
+| Anthropic Messages | Anthropic 和兼容 Messages 的上游 |
+| Google Gemini Generate Content | Gemini 和兼容 Generate Content 的上游 |
+
+管理员在「管理 → 供应商」填写接口协议、API 基址和密钥。在「模型」中填写上游模型 ID，启用模型并向登录用户开放。也可从供应商界面拉取模型列表。在「站点设置」选择默认模型，再到「邀请码」创建注册码。[API 与模型配置说明](docs/API.md)
+
+## Docker 快速启动
+
+使用 Docker Compose v2。以下命令需要本机安装 Node.js 24，用来生成主密钥文件。以仓库根目录为当前目录运行。
 
 ```sh
 cp .env.example .env
@@ -16,28 +41,46 @@ docker compose up -d --build --wait
 docker compose exec api npm run admin:create -- owner
 ```
 
-On Linux, give container UID 1000 read access to the secret file. Visit `http://localhost:8080` and sign in as the initialized administrator. Create a provider, add and enable at least one public model, choose the site default, then issue invitations. Set the exact HTTPS `PUBLIC_ORIGIN` when placing the site behind a TLS proxy.
+浏览器访问 `http://localhost:8080`，使用刚初始化的管理员账号登录。Linux 上请确保容器 UID 1000 可读取密钥文件。公网使用时，为站点配置 HTTPS 入口，并将 `.env` 中的 `PUBLIC_ORIGIN` 设为该入口的完整 origin。[Docker 部署和反代说明](docs/DEPLOYMENT.md#docker-compose-与-sqlite)
 
-## Run locally with Cloudflare Workers and D1
+## Cloudflare Workers
 
-Use Node.js 24 and the locked Wrangler dependency.
+一个 Worker 提供 Static Assets 和同源 API，D1 保存账号、公共模型、历史和额度。使用 Node.js 24 和项目锁定的 Wrangler 版本。
 
 ```sh
 npm ci
 npm run build
 cp .dev.vars.example .dev.vars
+```
+
+在 `.dev.vars` 中设置独立的 32 字节 Base64URL 随机 `PROVIDER_MASTER_KEY`，再初始化本地 D1 和管理员。
+
+```sh
 npx wrangler d1 migrations apply DB --local
 npm run admin:create:cf -- owner --local
 npm run dev:worker
 ```
 
-Set a random 32-byte base64url `PROVIDER_MASTER_KEY` in `.dev.vars` before starting the Worker. With a Cloudflare staging account, create an isolated D1 database, replace the placeholder database ID, set the canonical origin and any approved upstream origins, apply remote migrations, initialize the administrator and deploy with the secret file. The [deployment guide](docs/DEPLOYMENT.md) lists the commands and the remaining remote release checks.
+本地入口为 `http://localhost:8787`。远端需要独立的 D1、准确的 HTTPS `PUBLIC_ORIGIN` 和 Worker Secret。自定义 New API 网关还需配置批准的 HTTPS origin。[Cloudflare 部署说明](docs/DEPLOYMENT.md#workersd1-与-static-assets)
 
-## Project details
+## 更新日志
 
-- [Deployment and CI](docs/DEPLOYMENT.md)
-- [Backup, recovery and migration](docs/MIGRATION.md)
-- [API and security](docs/API.md)
-- [Verification report](docs/TEST_REPORT.md)
+<details open>
+<summary><strong>2026-12-07 至 2026-12-13</strong> · 多账户翻译与双平台部署</summary>
 
-The original MIT copyright and license remain in [LICENSE](LICENSE). NextAI Translator served as a feature reference. The implementation in this repository was developed independently.
+- 上线双栏翻译、邀请码注册、账号隔离、管理员后台和公共模型。
+- 保留四种 AI 协议，增加自定义网关配置、历史收藏、私人 Action、词典和术语表。
+- 接入 Cloudflare Workers + D1 和 Docker Compose + SQLite，补充数据库迁移、管理员 CLI、CI 与备份恢复说明。
+- 通过本地 Docker、workerd/D1 和 Playwright 验收。远端 Cloudflare 和真实上游验收待执行。
+
+</details>
+
+## 文档与开源说明
+
+- [部署与本地开发](docs/DEPLOYMENT.md)
+- [备份、恢复与版本迁移](docs/MIGRATION.md)
+- [接口、数据与安全](docs/API.md)
+- [开发与验收报告](docs/TEST_REPORT.md)
+- [v2.0 开发任务书](AI-web-translator_Codex_开发任务书_v2.md)
+
+本项目保留 Poixe Translate 原有的 MIT 版权与许可。学习与翻译功能参考了 NextAI Translator 的使用方式，由本项目独立实现。[MIT License](LICENSE)
