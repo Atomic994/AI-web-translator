@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>译桌 · TransStack 图标候选</title>
+<style>
+  body { margin: 0; padding: 28px; color: #18211e; background: #f1f3ee; font: 16px/1.5 system-ui, sans-serif; }
+  main { max-width: 1120px; margin: auto; }
+  h1 { font-size: 28px; margin: 0 0 8px; }
+  p { margin: 0 0 18px; color: #42504a; }
+  article { margin-bottom: 10px; display: grid; grid-template-columns: 150px repeat(3, 1fr); gap: 8px; }
+  h2 { margin: 0; padding: 12px 0; font-size: 16px; }
+  .samples { display: flex; align-items: center; justify-content: space-around; gap: 8px; padding: 8px; border: 1px solid #d5ddd5; border-radius: 9px; background: white; }
+  .dark { background: #18221e; border-color: #18221e; color: white; }
+  .app { background: var(--tile); border-color: var(--tile); color: white; }
+  .dark img, .app img { filter: brightness(0) invert(1); }
+  figure { display: grid; place-items: center; margin: 0; }
+  figcaption { font-size: 10px; margin-top: 3px; }
+  @media (max-width: 900px) { article { grid-template-columns: 1fr; } h2 { padding: 3px; } }
+</style>
+<main>
+  <h1>译桌 · TransStack 图标候选</h1>
+  <p>每款依次展示浅底单色、深底单色及应用底色。尺寸为 16、24、48、128 px。</p>
+  <section id="board"></section>
+</main>
+<script>
+  const entries = [
+    ["01-columns.svg", "01 双栏对译", "#225d4c"],
+    ["02-exchange.svg", "02 文字互换", "#3c4280"],
+    ["03-open-pages.svg", "03 对照阅读", "#7e4029"],
+    ["04-bridge.svg", "04 转译桥", "#255b75"],
+    ["05-fold.svg", "05 折页", "#6d3f62"],
+  ];
+  const board = document.getElementById("board");
+  for (const [file, title, tile] of entries) {
+    const row = document.createElement("article");
+    row.style.setProperty("--tile", tile);
+    const heading = document.createElement("h2");
+    heading.textContent = title;
+    row.append(heading);
+    for (const variant of ["light", "dark", "app"]) {
+      const panel = document.createElement("div");
+      panel.className = `samples ${variant}`;
+      for (const size of [16, 24, 48, 128]) {
+        const figure = document.createElement("figure");
+        const icon = new Image(size, size);
+        icon.src = file;
+        icon.alt = `${title}，${size} 像素`;
+        const caption = document.createElement("figcaption");
+        caption.textContent = size;
+        figure.append(icon, caption);
+        panel.append(figure);
+      }
+      row.append(panel);
+    }
+    board.append(row);
+  }
+</script>
+</html>
