@@ -22,6 +22,7 @@ function Editor({ section, row, models, l, onSave, onCancel }: {
 }) {
   const source = String(row.source_lang ?? "en");
   const target = String(row.target_lang ?? row.meaning_lang ?? "zh-CN");
+  const [modelId, setModelId] = useState(String(row.model_id ?? ""));
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
@@ -35,7 +36,7 @@ function Editor({ section, row, models, l, onSave, onCancel }: {
     {section === "actions" ? <>
       <label>{l("名称", "Name")}<input name="name" maxLength={100} required defaultValue={String(row.name ?? "")} /></label>
       <label>{l("输出格式", "Output format")}<select name="format" defaultValue={String(row.format ?? "text")}><option value="text">{l("文本", "Text")}</option><option value="markdown">Markdown</option></select></label>
-      <label>{l("专用模型", "Action model")}<select name="modelId" defaultValue={String(row.model_id ?? "")}>
+      <label>{l("专用模型", "Action model")}<select name="modelId" value={modelId} onChange={event => setModelId(event.target.value)}>
         <option value="">{l("使用翻译页模型", "Use translator model")}</option>{models.map(model => <option key={model.id} value={model.id}>{model.displayName}</option>)}</select></label>
       <label>{l("排序", "Order")}<input name="order" type="number" min={-10_000} max={10_000} defaultValue={Number(row.sort_order ?? 0)} /></label>
       <label className="check"><input name="pinned" type="checkbox" defaultChecked={!!row.pinned} />{l("置顶", "Pin action")}</label>
@@ -130,7 +131,7 @@ export default function LearningPage({ section }: { section: Section }) {
           await api(path + "/" + review.id + "/review", { method: "POST" }); setRevealed(true);
         })}>{l("查看释义", "Reveal definition")}</button>}
     </article>}
-    {editing && <Editor key={String(editing.id ?? "new") + models.length} section={section} row={editing} models={models} l={l}
+    {editing && <Editor key={String(editing.id ?? "new")} section={section} row={editing} models={models} l={l}
       onCancel={() => setEditing(undefined)} onSave={value => void perform(async () => {
         await api(path + (editing.id ? "/" + editing.id : ""), { method: editing.id ? "PATCH" : "POST", body: value });
         setEditing(undefined);

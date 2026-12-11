@@ -1,50 +1,98 @@
-import { useState, type FormEvent } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useRef, useState, type FormEvent } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Eye, EyeOff } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { api, humanError } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
 
-export default function AuthForm({ mode, registration, onAuth }: { mode: string; registration: boolean; onAuth: () => void }) {
-  const { i18n } = useTranslation();
-  const zh = i18n.language?.startsWith("zh") ?? false;
+type ErrorField = "form" | "username" | "confirmPassword" | "inviteCode" | "token";
+const fieldsForError: Record<string, ErrorField> = {
+  invite_unavailable: "inviteCode", reset_unavailable: "token", password_mismatch: "confirmPassword", username_unavailable: "username",
+};
+
+export default function AuthForm({ mode, registration, siteFailed, retrySite, onAuth }: {
+  mode: string; registration?: boolean; siteFailed: boolean; retrySite: () => void; onAuth: () => void;
+}) {
+  const { t } = useTranslation();
   const register = mode === "/register";
   const reset = mode === "/reset-password";
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [shown, setShown] = useState(false);
+  const [failure, setFailure] = useState<{ field: ErrorField; code: string }>();
+  const sending = useRef(false);
   const nav = useNavigate();
-  const title = register ? (zh ? "邀请码注册" : "Create an account") : reset ? (zh ? "重置密码" : "Reset password") : (zh ? "登录" : "Sign in");
+  const location = useLocation();
+  const title = t(`v3.auth.${register ? "register" : reset ? "reset" : "login"}`);
+  const allowed = !register || registration === true;
+  const error = failure && t(`v3.errors.${failure.code}`, { defaultValue: t("v3.errors.request_failed") });
+  const fieldError = (name: ErrorField) => failure?.field === name && <span role="alert" id={`${name}-error`} className="error">{error}</span>;
+  const validation = (name: ErrorField) => ({
+    "aria-invalid": failure?.field === name || undefined,
+    "aria-describedby": failure?.field === name ? `${name}-error` : undefined,
+  });
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setError("");
+    if (sending.current || !allowed) return;
+    const form = event.currentTarget;
+    const data = Object.fromEntries(new FormData(form));
+    const field = (name: string) => form.elements.namedItem(name) as HTMLInputElement | null;
+    if ((register || reset) && data.password !== data.confirmPassword) {
+      setFailure({ field: "confirmPassword", code: "password_mismatch" });
+      field("confirmPassword")?.focus();
+      return;
+    }
+    setFailure(undefined);
+    sending.current = true;
     setBusy(true);
-    const data = Object.fromEntries(new FormData(event.currentTarget));
     try {
-      if (reset) {
-        await api("/auth/reset-password", { method: "POST", body: data });
-        nav("/login");
-      } else {
-        await api(register ? "/auth/register" : "/auth/login", { method: "POST", body: data });
-        onAuth();
+      await api(`/auth/${register ? "register" : reset ? "reset-password" : "login"}`, { method: "POST", body: data });
+      if (reset) nav("/login", { replace: true, state: { reset: true } });
+      else onAuth();
+    } catch (cause) {
+      const code = cause instanceof ApiError ? cause.code : "network_error";
+      const target = fieldsForError[code] ?? "form";
+      setFailure({ field: target, code });
+      for (const name of ["password", "confirmPassword", "inviteCode", "token"]) {
+        const input = field(name);
+        if (input) input.value = "";
       }
-    } catch (failure) { setError(humanError(failure, zh)); }
-    finally { setBusy(false); }
+      setShown(false);
+      requestAnimationFrame(() => (field(target === "form" ? "password" : target))?.focus());
+    } finally { sending.current = false; setBusy(false); }
   }
-  return <section className="surface auth-card">
-    <h1>{title}</h1>
-    {register && <p className="muted">{zh ? "使用管理员发放的邀请码开通账号。" : "Use an invitation from your administrator."}</p>}
-    {reset && <p className="muted">{zh ? "请输入管理员签发的重置令牌。" : "Enter the reset token issued by your administrator."}</p>}
-    <form className="form-stack" onSubmit={submit}>
-      {!reset && <label>{zh ? "用户名" : "Username"}<input name="username" required minLength={3} maxLength={32} pattern="[A-Za-z0-9_.\-]{3,32}" autoComplete="username" /></label>}
-      {reset && <label>{zh ? "重置令牌" : "Reset token"}<input type="password" name="token" required maxLength={80} autoComplete="off" /></label>}
-      <label>{zh ? "密码" : "Password"}<input type="password" name="password" required minLength={register || reset ? 12 : 1} maxLength={128} autoComplete={register || reset ? "new-password" : "current-password"} /></label>
-      {(register || reset) && <label>{zh ? "确认密码" : "Confirm password"}<input type="password" name="confirmPassword" required minLength={12} maxLength={128} autoComplete="new-password" /></label>}
-      {register && <label>{zh ? "邀请码" : "Invitation code"}<input type="password" name="inviteCode" required maxLength={100} autoComplete="off" /></label>}
-      {error && <p className="notice error" role="alert">{error}</p>}
-      <button className="primary" type="submit" disabled={busy || (register && !registration)}>{busy ? (zh ? "处理中…" : "Working…") : title}</button>
-    </form>
+  return <section className="auth-form" aria-labelledby="auth-title">
+    <h1 id="auth-title">{title}</h1>
+    {!register && !reset && location.state?.reset && <p className="notice" role="status">{t("v3.auth.resetDone")}</p>}
+    {register && (siteFailed ? <p className="notice error" role="alert">{t("v3.errors.network_error")} <button type="button" onClick={retrySite}>{t("v3.navigation.retry")}</button></p>
+      : <p className="muted" role={allowed ? undefined : "status"}>
+        {t(`v3.auth.${registration === undefined ? "checkingRegistration" : allowed ? "inviteIntro" : "registrationClosed"}`)}
+      </p>)}
+    {reset && <p className="muted">{t("v3.auth.resetIntro")}</p>}
+    {allowed && <form className="form-stack" onSubmit={submit} aria-busy={busy} onChange={() => failure && setFailure(undefined)}>
+      {!reset && <label htmlFor="auth-user">{t("v3.auth.username")}<input id="auth-user" name="username" required minLength={3} maxLength={32}
+        pattern={"[A-Za-z0-9_.\\-]{3,32}"} autoComplete="username" {...validation("username")} />{fieldError("username")}</label>}
+      {reset && <label htmlFor="auth-token">{t("v3.auth.token")}<input id="auth-token" type="password" name="token" required maxLength={80}
+        autoComplete="off" {...validation("token")} />{fieldError("token")}</label>}
+      <div className="password-group">
+        <label htmlFor="auth-password">{t("v3.auth.password")}</label>
+        <div className="password-field">
+          <input id="auth-password" type={shown ? "text" : "password"} name="password" required minLength={register || reset ? 12 : 1}
+            maxLength={128} autoComplete={register || reset ? "new-password" : "current-password"} />
+          <button type="button" className="quiet" aria-label={t(`v3.auth.${shown ? "hide" : "show"}`)} aria-pressed={shown}
+            onClick={() => setShown(value => !value)}>{shown ? <EyeOff size={18} /> : <Eye size={18} />}</button>
+        </div>
+      </div>
+      {(register || reset) && <label htmlFor="auth-confirm">{t("v3.auth.confirm")}<input id="auth-confirm" type="password" name="confirmPassword"
+        required minLength={12} maxLength={128} autoComplete="new-password" {...validation("confirmPassword")} />{fieldError("confirmPassword")}</label>}
+      {register && <label htmlFor="auth-invite">{t("v3.auth.invite")}<input id="auth-invite" type="password" name="inviteCode" required
+        maxLength={100} autoComplete="off" {...validation("inviteCode")} />{fieldError("inviteCode")}</label>}
+      {failure?.field === "form" && <p className="notice error" role="alert">{error}</p>}
+      <button className="primary" type="submit" disabled={busy}>{busy ? t("v3.auth.working") : title}</button>
+    </form>}
     <div className="auth-links">
-      {register || reset ? <Link to="/login">{zh ? "返回登录" : "Back to sign in"}</Link> : <>
-        {registration && <Link to="/register">{zh ? "邀请码注册" : "Register with invitation"}</Link>}
-        <Link to="/reset-password">{zh ? "使用重置令牌" : "Use a reset token"}</Link>
+      {register || reset ? <Link to="/login">{t("v3.auth.back")}</Link> : <>
+        {registration && <Link to="/register">{t("v3.auth.registerLink")}</Link>}
+        <Link to="/reset-password">{t("v3.auth.resetLink")}</Link>
       </>}
     </div>
   </section>;

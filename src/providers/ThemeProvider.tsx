@@ -1,33 +1,22 @@
+import { useLayoutEffect, type ReactNode } from "react";
+import { palettes } from "@/lib/appearance";
 import { useThemeStore } from "@/stores/theme.store";
-import { useEffect } from "react";
 
-function applyTheme(mode: "light" | "dark" | "system") {
+export default function ThemeProvider({ children }: { children: ReactNode }) {
+  const palette = useThemeStore(state => state.palette);
+  useLayoutEffect(() => {
     const root = document.documentElement;
-
-    const systemDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-    const shouldDark = mode === "dark" || (mode === "system" && systemDark);
-
-    root.classList.toggle("dark", shouldDark);
-}
-
-export default function ThemeProvider({ children }: { children: React.ReactNode }) {
-    const mode = useThemeStore((s) => s.mode);
-
-    // 1. Initial/Switch Application
-    useEffect(() => {
-        applyTheme(mode);
-    }, [mode])
-
-    // 2. Listen to system changes in system mode
-    useEffect(() => {
-        if (mode !== "system") return;
-
-        const mql = window.matchMedia("(prefers-color-scheme: dark)");
-        const handler = () => applyTheme("system");
-
-        mql.addEventListener("change", handler);
-        return () => mql.removeEventListener("change", handler);
-    }, [mode])
-
-    return children
+    const system = window.matchMedia("(prefers-color-scheme: dark)");
+    const mode = palettes[palette].mode;
+    const apply = () => {
+      root.dataset.palette = palette;
+      root.classList.toggle("dark", mode === "dark" || (mode === "system" && system.matches));
+    };
+    apply();
+    if (mode === "system") {
+      system.addEventListener("change", apply);
+      return () => system.removeEventListener("change", apply);
+    }
+  }, [palette]);
+  return children;
 }

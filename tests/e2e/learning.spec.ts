@@ -24,8 +24,10 @@ test("custom action uses its output mode and Markdown blocks unsafe resources", 
     await page.getByLabel("Output format").selectOption("markdown");
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect(page.getByText("Markdown fixture", { exact: true })).toBeVisible();
-    await page.getByRole("link", { name: "AI Web Translator" }).click();
+    await page.getByRole("link", { name: "TransStack", exact: true }).click();
+    await page.getByRole("button", { name: "Translation options" }).click();
     await page.getByLabel("Action", { exact: true }).selectOption({ label: "Markdown fixture" });
+    await page.keyboard.press("Escape");
     await page.getByRole("textbox", { name: "Source text" }).fill("Markdown rendering fixture");
     await page.getByRole("button", { name: "Translate", exact: true }).click();
     await page.getByRole("button", { name: "Markdown", exact: true }).click();
@@ -34,6 +36,7 @@ test("custom action uses its output mode and Markdown blocks unsafe resources", 
     await expect(page.locator(".safe-markdown a")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Copy code" })).toBeVisible();
     expect(unexpected).toEqual([]);
+    await page.getByRole("navigation", { name: "Site navigation" }).getByRole("link", { name: "Library" }).click();
     await page.getByRole("link", { name: "Learning" }).click();
     await page.getByRole("button", { name: "New", exact: true }).click();
     await page.getByLabel("Word or phrase").fill("fixture");

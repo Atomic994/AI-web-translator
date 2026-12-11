@@ -11,9 +11,15 @@ const pref = z.strictObject({
   speechRate: z.number().min(0.5).max(2), speechVoice: z.string().max(240),
 });
 export const data = new Hono<App>();
-data.get("/me/preferences", async c => c.json(await preferences(c.env.db, c.get("user").id)));
-data.patch("/me/preferences", async c => {
+function preferenceAccount(c: Ctx) {
   const user = c.get("user").id;
+  const intendedAccount = c.req.header("X-Translator-Account");
+  if (intendedAccount && intendedAccount !== user) throw new Fault(409, "preference_account_changed");
+  return user;
+}
+data.get("/me/preferences", async c => c.json(await preferences(c.env.db, preferenceAccount(c))));
+data.patch("/me/preferences", async c => {
+  const user = preferenceAccount(c);
   const diff = await json(c, pref.partial());
   const baseline = await preferences(c.env.db, user);
   await c.env.db.run(`INSERT INTO preferences VALUES (?,?) ON CONFLICT(user_id)

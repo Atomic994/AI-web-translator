@@ -1,12 +1,12 @@
-# AI Web Translator
+# 译桌 · TransStack
 
-一个适合团队和自托管的多账户 AI 翻译网页。管理员统一配置模型、密钥和额度，并发放邀请码。成员注册登录后即可使用已开放的公共模型。
+多模型 AI 翻译工作台。管理员统一配置模型、密钥和额度，并发放邀请码。成员注册登录后即可使用已开放的公共模型。
 
 项目基于 Poixe Translate 扩展，由 Atomic994 维护。[GitHub 仓库](https://github.com/Atomic994/AI-web-translator)
 
 简体中文 · [English](README_EN.md)
 
-[工作台](#翻译工作台) · [API 配置](#api-配置) · [Docker 快速启动](#docker-快速启动) · [Cloudflare Workers](#cloudflare-workers) · [最近更新](#更新日志)
+[工作台](#翻译工作台) · [API 配置](#api-配置) · [登录背景](#登录背景与-unsplash) · [Docker 快速启动](#docker-快速启动) · [Cloudflare Workers](#cloudflare-workers) · [最近更新](#更新日志)
 
 ## 翻译工作台
 
@@ -15,14 +15,18 @@
 [查看移动端界面](docs/screenshots/translator-mobile.png)。截图使用本地测试模型。
 
 1. **注册与登录**。使用管理员发放的邀请码注册，登录后选用站点默认模型或其他已启用的公共模型。
-2. **翻译**。输入文本，选择或自动检测源语言，选择目标语言，然后点击「翻译」。支持 `Ctrl/Cmd + Enter`、停止生成、复制和浏览器朗读。
-3. **保存与学习**。可在设置中开启云端历史，也可直接收藏单条译文。工作台提供润色、摘要、代码解释、私人 Action 和 AI 查词，学习区提供生词复习和私人术语表。
-4. **图片、文档与模型对照**。上传或粘贴图片后，可修改浏览器 OCR 提取的文字。文档支持 UTF-8 TXT/MD、DOCX 及 PDF 文本层，按段翻译并导出。选择 2 到 3 个已开放的模型可以并排比较结果。
+2. **翻译**。点击源语言或目标语言展开列表，可浏览最近使用的语言，也可按名称或代码搜索。源语言支持自动检测，文本翻译支持交换语言、`Ctrl/Cmd + Enter`、停止生成、复制和浏览器朗读。操作、模型和领域可在「翻译选项」中调整。
+3. **保存与学习**。从「记录与学习」进入历史、收藏或学习。点击右上角用户名可进入设置或退出，在个人设置中可开启云端历史。学习区提供生词复习和私人术语表。
+4. **图片、文档与模型对照**。在工作台点「拍照」或「相册」，检查、旋转或裁切照片，在本机识别文字后校对，再点翻译并复制译文。桌面可以选图或粘贴图片。在「更多工具」边栏可打开文档或模型对照。文档支持 UTF-8 TXT/MD、DOCX 及 PDF 文本层，按段翻译并导出。选择 2 到 3 个已开放的模型可以并排比较结果。
 5. **记忆文章与公式**。在生词本选择词条后手动生成 AI 记忆文章。译文切到 Markdown 时可渲染 LaTeX 公式，建议用独立的 `$$` 行包住块级公式。
+
+图片支持静态 JPG、PNG、WebP，限 8 MiB、1200 万像素和 6000 px 长边。HEIC/HEIF 无法打开时可换兼容格式或使用截图。识别支持英语、简中、繁中、日语、德语、法语，后五项搭配英语识别。照片只在浏览器内处理，文字识别资源从本站按需加载。手动翻译会联网发送校对后的文字并按正常请求计量，图片翻译无需视觉模型。[v4 验收与已知限制](docs/V4_ACCEPTANCE.md)
 
 ### 本地调试站
 
-使用 Node.js 24 运行 `npm ci`、`npm run build` 和 `npm run preview:local`，打开 [http://localhost:5271/login](http://localhost:5271/login)。测试账号是 `e2e-admin`，密码是 `local test fixture password only`。站点仅绑定本机，使用内存 SQLite 和两个模拟公共模型，重启会清空调试数据。OCR 和文档提取会在浏览器中实际运行。
+使用 Node.js 24 运行 `npm ci`、`npm run build` 和 `npm run preview:local`，打开 [http://localhost:5271/login](http://localhost:5271/login)。本地预览账号是 `admin`，密码是 `password`。站点默认绑定本机，使用内存 SQLite 和两个模拟公共模型，重启会清空调试数据。OCR 和文档提取会在浏览器中实际运行。
+
+用同一局域网的手机调试时，在启动前设置 `TRANSLATOR_PREVIEW_LAN_IP` 为电脑当前的局域网 IPv4 地址。手机打开 `http://电脑的局域网IPv4:5271/login`，与电脑的预览共用测试数据。只在可信局域网启用这个使用测试密码的预览。
 
 ## API 配置
 
@@ -33,7 +37,20 @@
 | Anthropic Messages | Anthropic 和兼容 Messages 的上游 |
 | Google Gemini Generate Content | Gemini 和兼容 Generate Content 的上游 |
 
-管理员在「管理 → 供应商」填写接口协议、API 基址和密钥。在「模型」中填写上游模型 ID，启用模型并向登录用户开放。也可从供应商界面拉取模型列表。在「站点设置」选择默认模型，再到「邀请码」创建注册码。[API 与模型配置说明](docs/API.md)
+管理员从右上角用户名进入「设置 → 站点管理」。在「供应商」填写接口协议、API 基址和密钥，也可从这里拉取模型列表。在「模型」中填写上游模型 ID，启用模型并向登录用户开放。在「站点设置」选择默认模型，再到「邀请码」创建注册码。[API 与模型配置说明](docs/API.md)
+
+## 登录背景与 Unsplash
+
+登录、邀请码注册和重置密码使用项目自带的封面。桌面显示封面，手机保留表单和主题、语言入口。站点管理员可选用固定的一张 Unsplash 照片。
+
+1. 从「用户名 → 设置 → 站点管理 → 站点设置 → 登录背景」进入，选择 **Unsplash**，填写自己申请的 **Access Key** 和图集的 **Collection ID**。图集 ID 是图集地址 `/collections/` 后的第一段。可从开发者后台申请 Access Key。[Unsplash 开发者应用](https://unsplash.com/oauth/applications)
+2. 点击「测试连接」，从候选列表选一张图查看裁切和摄影署名。候选为图集前 12 张中宽至少 1200 px、高至少 1440 px 且适合封面裁切的图片。测试和预览阶段使用当前草稿。
+3. 点击「保存并应用」。服务端重新核查照片和所属图集，发送下载统计，再发布封面。浏览器直接加载 Unsplash CDN，登录页和后台均提供摄影师及 Unsplash 链接。
+4. 已保存的 Key 只显示「已配置」，留空沿用，填写新值可换 Key。点击「切回本地背景」立即停用远程封面并保留配置。「移除 Key」会同时停用远程封面并清除密钥。
+
+密钥使用各部署的 `PROVIDER_MASTER_KEY` 在服务端加密。部署须允许服务端访问 `api.unsplash.com`，浏览器只需要访问照片所在的 `images.unsplash.com`。连接测试和应用会消耗 Unsplash JSON API 额度。官方文档列出的 Demo 和获批 Production 额度分别为每小时 50 和 1000 次，以实际应用配额为准。[Unsplash API 文档](https://unsplash.com/documentation#rate-limiting) · [API 使用规则](https://help.unsplash.com/en/articles/2511245-unsplash-api-guidelines)
+
+本地验收可用模拟的 `fixture-unsplash-access-key` 与 `fixture-collection` 测试配置接口。自动化测试拦截照片请求并使用项目封面作为模拟 CDN 响应。来源、截图和回滚步骤见 [v3 验收报告](docs/V3_ACCEPTANCE.md)。
 
 ## Docker 快速启动
 
@@ -71,6 +88,7 @@ npm run dev:worker
 
 ## 更新日志
 
+- **v3**。统一登录、邀请码注册和密码重置界面，新增全屏账户与站点设置、六套主题和管理员 Unsplash 登录背景配置。[v3 实拍与验收](docs/V3_ACCEPTANCE.md)
 - **P2 增强**。新增本地图片 OCR、文档分段翻译和导出、公共模型对照、AI 记忆文章与安全 LaTeX。
 
 <details open>

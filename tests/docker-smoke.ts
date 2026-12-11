@@ -46,7 +46,18 @@ const session = (response: Response) => response.headers.get("set-cookie")?.spli
 
 try {
   await checked(await call("/health/ready"), 200);
-  assert.match(await (await fetch(origin + "/settings")).text(), /AI Web Translator/);
+  for (const path of ["/login", "/register", "/reset-password", "/settings", "/admin"]) {
+    const response = await fetch(origin + path, { redirect: "manual" });
+    assert.equal(response.status, 200, path);
+    assert.match(await response.text(), /TransStack/);
+    assert.match(response.headers.get("Content-Security-Policy") ?? "", /img-src 'self' data: https:\/\/images\.unsplash\.com/);
+  }
+  const theme = await fetch(origin + "/theme-init.js", { redirect: "manual" });
+  assert.equal(theme.status, 200);
+  assert.match(theme.headers.get("Content-Type") ?? "", /javascript/);
+  const cover = await fetch(origin + "/login-cover/between-languages-960.webp", { redirect: "manual" });
+  assert.equal(cover.status, 200);
+  assert.match(cover.headers.get("Content-Type") ?? "", /image\/webp/);
   run(["exec", "-T", "api", "npm", "run", "admin:create", "--", "docker-owner"], password + "\n");
   const admin = session(await checked(await call("/auth/login", "POST", { username: "docker-owner", password }), 200));
   assert.ok(admin);

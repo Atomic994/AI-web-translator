@@ -1,21 +1,35 @@
 import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
+import { isIPv4 } from "node:net";
 import { extname } from "node:path";
 import { serve } from "@hono/node-server";
+import ipaddr from "ipaddr.js";
 import { api } from "../../server/src/app.ts";
-import { bootstrap } from "../../server/src/auth.ts";
+import { bootstrap, bootstrapSQL } from "../../server/src/auth.ts";
 import { sqlite } from "../../server/src/db/sqlite.ts";
-import { encryptSecret } from "../../server/src/security.ts";
+import { digest, encryptSecret, hashPassword } from "../../server/src/security.ts";
 import { capabilities } from "../../server/src/providers.ts";
 import { fixtureResponse, key, masterKey, mockOrigin, password } from "../fixtures.ts";
+import { browserAdminSession, fixturePhoto, unsplashCollection, unsplashKey, unsplashOrigin } from "../unsplash-fixture.ts";
 
 const preview = process.argv.includes("--preview");
-const port = preview ? 5271 : 5270;
-const origin = "http://localhost:" + port;
+const port = preview ? Number(process.env.TRANSLATOR_PREVIEW_PORT ?? 5271) : 5270;
+const lanHost = preview ? process.env.TRANSLATOR_PREVIEW_LAN_IP?.trim() : undefined;
+if (lanHost && (!isIPv4(lanHost) || ipaddr.parse(lanHost).range() !== "private")) {
+  throw new Error("TRANSLATOR_PREVIEW_LAN_IP must be a private IPv4 address");
+}
 const { db } = sqlite(":memory:");
 const provider = crypto.randomUUID();
 const model = crypto.randomUUID();
-await bootstrap(db, "e2e-admin", password);
+if (preview) {
+  // Seed the short password only in the local preview's disposable database.
+  await db.run(bootstrapSQL, crypto.randomUUID(), "admin", await hashPassword("password"), Date.now());
+} else {
+  await bootstrap(db, "e2e-admin", password);
+  const fixtureTime = Date.now();
+  await db.run("INSERT INTO sessions SELECT ?,id,?,?,? FROM users WHERE username='e2e-admin'",
+    await digest(browserAdminSession), fixtureTime, fixtureTime, fixtureTime + 86400_000);
+}
 await db.batch([
   ["INSERT INTO providers(id,name,protocol,base_url,secret,enabled,timeout_ms) VALUES (?,?,?,?,?,1,5000)",
     provider, "Fixture gateway", "openai_completions", mockOrigin, await encryptSecret(masterKey, provider, key)],
@@ -25,7 +39,7 @@ await db.batch([
 const csp = readFileSync("dist/_headers", "utf8").match(/^\s*Content-Security-Policy: (.+)$/m)?.[1];
 const types: Record<string, string> = {
   ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".html": "text/html; charset=utf-8",
-  ".woff2": "font/woff2", ".woff": "font/woff", ".ttf": "font/ttf", ".txt": "text/plain",
+  ".woff2": "font/woff2", ".woff": "font/woff", ".ttf": "font/ttf", ".txt": "text/plain", ".webp": "image/webp",
 };
 
 function textFixture(text: string) {
@@ -33,36 +47,53 @@ function textFixture(text: string) {
     { headers: { "Content-Type": "text/event-stream" } });
 }
 
-serve({
-  hostname: "127.0.0.1", port, createServer,
-  fetch(request) {
-    const path = new URL(request.url).pathname;
-    if (path.startsWith("/api/")) return api.fetch(request, { db, origin, masterKey, clientIp: () => "browser-fixture",
-      validateUpstream(url) { if (url.origin !== mockOrigin) throw new Error("unapproved fixture"); },
-      upstream: async (input, options) => {
-        const body = JSON.parse(String(options?.body ?? "{}"));
-        const serialized = JSON.stringify(body);
-        if (serialized.includes("Markdown rendering fixture")) {
-          const text = "# Preview\n\n<img src=\"https://unapproved.example/image.png\" />\n\n![Blocked](https://unapproved.example/image.png)\n\n[Unsafe](javascript:void(0))\n\n```js\nconst answer = 42;\n```";
-          return textFixture(text);
-        }
-        if (serialized.includes("LaTeX rendering fixture")) return textFixture("Energy:\n\n$$\nE=mc^2\n$$");
-        if (serialized.includes("Write a short, natural story")) {
-          return textFixture("## Sample practice story\n\nA translator kept a notebook of new words. Every morning, they practiced a sentence before work.");
-        }
-        if (body.model === "fixture-alt") return textFixture("您好，世界！");
-        const delay = serialized.includes("Slow fixture") ? 400 : 100;
-        return fixtureResponse(new URL(String(input)).pathname, options?.signal ?? undefined, delay);
-      },
-    });
-    const asset = path.startsWith("/assets/");
-    if (asset && !path.slice(8).split("/").every(part => /^[\w.-]+$/.test(part) && part !== "." && part !== "..")) {
-      return new Response(null, { status: 404 });
-    }
-    const file = asset ? "dist" + path : "dist/index.html";
-    const headers = new Headers({ "Content-Type": types[extname(file)] ?? "application/octet-stream", "X-Content-Type-Options": "nosniff" });
-    if (csp) headers.set("Content-Security-Policy", csp);
-    try { return new Response(readFileSync(file), { headers }); }
-    catch { return new Response(null, { status: 404 }); }
-  },
-}, () => { if (preview) console.log(`Local translator preview: ${origin}`); });
+function handleRequest(request: Request, origin: string) {
+  const path = new URL(request.url).pathname;
+  if (path.startsWith("/api/")) return api.fetch(request, { db, origin, masterKey,
+    clientIp: incoming => incoming.headers.get("user-agent") ?? "browser-fixture",
+    validateUpstream(url) { if (url.origin !== mockOrigin && url.origin !== unsplashOrigin) throw new Error("unapproved fixture"); },
+    upstream: async (input, options) => {
+      const url = new URL(String(input));
+      if (url.origin === unsplashOrigin) {
+        const headers = new Headers(options?.headers);
+        if (headers.get("Authorization") !== `Client-ID ${unsplashKey}` || headers.get("Accept-Version") !== "v1") return new Response(null, { status: 401 });
+        if (url.pathname === `/collections/${unsplashCollection}/photos`) return Response.json([fixturePhoto()]);
+        if (url.pathname === `/photos/${fixturePhoto().id}`) return Response.json(fixturePhoto());
+        if (url.pathname === `/photos/${fixturePhoto().id}/download`) return Response.json({ ok: true });
+        return new Response(null, { status: 404 });
+      }
+      const body = JSON.parse(String(options?.body ?? "{}"));
+      const serialized = JSON.stringify(body);
+      if (serialized.includes("Markdown rendering fixture")) {
+        const text = "# Preview\n\n<img src=\"https://unapproved.example/image.png\" />\n\n![Blocked](https://unapproved.example/image.png)\n\n[Unsafe](javascript:void(0))\n\n```js\nconst answer = 42;\n```";
+        return textFixture(text);
+      }
+      if (serialized.includes("LaTeX rendering fixture")) return textFixture("Energy:\n\n$$\nE=mc^2\n$$");
+      if (serialized.includes("Write a short, natural story")) {
+        return textFixture("## Sample practice story\n\nA translator kept a notebook of new words. Every morning, they practiced a sentence before work.");
+      }
+      if (body.model === "fixture-alt") return textFixture("您好，世界！");
+      const delay = serialized.includes("Slow fixture") ? 400 : 100;
+      return fixtureResponse(new URL(String(input)).pathname, options?.signal ?? undefined, delay);
+    },
+  });
+  const asset = path.startsWith("/assets/") || path === "/theme-init.js" || /^\/login-cover\/between-languages-(960|1440|1920)\.webp$/.test(path);
+  if (asset && !path.slice(1).split("/").every(part => /^[\w.-]+$/.test(part) && part !== "." && part !== "..")) {
+    return new Response(null, { status: 404 });
+  }
+  const file = asset ? "dist" + path : "dist/index.html";
+  const headers = new Headers({ "Content-Type": types[extname(file)] ?? "application/octet-stream", "X-Content-Type-Options": "nosniff" });
+  if (csp) headers.set("Content-Security-Policy", csp);
+  try { return new Response(readFileSync(file), { headers }); }
+  catch { return new Response(null, { status: 404 }); }
+}
+
+function listen(hostname: string, originHost: string) {
+  const origin = `http://${originHost}:${port}`;
+  serve({ hostname, port, createServer, fetch: request => handleRequest(request, origin) }, () => {
+    if (preview) console.log(`Local translator preview: ${origin}`);
+  });
+}
+
+listen("127.0.0.1", "localhost");
+if (lanHost) listen(lanHost, lanHost);

@@ -2,12 +2,12 @@ import { readFile } from "node:fs/promises";
 import { BlobWriter, TextReader, ZipWriter } from "@zip.js/zip.js";
 import { expect, test } from "@playwright/test";
 import { mockText, password } from "../fixtures.ts";
+import { browserAdminSession } from "../unsplash-fixture.ts";
 
 test.beforeEach(async ({ page, playwright, baseURL }, info) => {
   if (!baseURL) throw new Error("Missing browser test origin");
-  const admin = await playwright.request.newContext({ baseURL, extraHTTPHeaders: { Origin: baseURL } });
+  const admin = await playwright.request.newContext({ baseURL, extraHTTPHeaders: { Origin: baseURL, Cookie: `translator=${browserAdminSession}` } });
   try {
-    expect((await admin.post("/api/auth/login", { data: { username: "e2e-admin", password } })).ok()).toBeTruthy();
     const [invite] = await (await admin.post("/api/admin/invites", { data: {} })).json();
     const username = `p2-${info.project.name}-${info.repeatEachIndex}-${crypto.randomUUID().slice(0, 8)}`;
     expect((await page.request.post("/api/auth/register", { headers: { Origin: baseURL }, data: {
@@ -110,7 +110,8 @@ test("runs same-origin image OCR before sending any text", async ({ page, baseUR
     ctx.fillText("LOCAL OCR SAMPLE", 30, 90);
     return canvas.toDataURL("image/png").split(",")[1];
   });
-  await page.getByLabel("Choose file").setInputFiles({ name: "ocr.png", mimeType: "image/png", buffer: Buffer.from(png, "base64") });
+  await page.locator('input[type=file]:not([capture])').setInputFiles({ name: "ocr.png", mimeType: "image/png", buffer: Buffer.from(png, "base64") });
+  await page.getByRole("button", { name: "Recognize text" }).click();
   await expect(page.getByRole("textbox", { name: "Editable source" })).toHaveValue(/LOCAL OCR SAMPLE/i, { timeout: 50_000 });
   expect(posts).toEqual([]);
   expect(outside).toEqual([]);

@@ -1,8 +1,8 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { mockText, password } from "../fixtures.ts";
+import { browserAdminSession } from "../unsplash-fixture.ts";
 
 async function register(admin: APIRequestContext, page: Page, origin: string) {
-  expect((await admin.post("/api/auth/login", { data: { username: "e2e-admin", password } })).ok()).toBeTruthy();
   const [invite] = await (await admin.post("/api/admin/invites", { data: {} })).json();
   const username = "regression-" + crypto.randomUUID().slice(0, 8);
   const response = await page.request.post("/api/auth/register", { headers: { Origin: origin }, data: {
@@ -14,7 +14,7 @@ async function register(admin: APIRequestContext, page: Page, origin: string) {
 test("filters by historical models and actions and restores a retired model without translating", async ({ page, playwright, baseURL }) => {
   if (!baseURL) throw new Error("Missing browser test origin");
   const headers = { Origin: baseURL };
-  const admin = await playwright.request.newContext({ baseURL, extraHTTPHeaders: headers });
+  const admin = await playwright.request.newContext({ baseURL, extraHTTPHeaders: { ...headers, Cookie: `translator=${browserAdminSession}` } });
   try {
     await register(admin, page, baseURL);
     const [provider] = await (await admin.get("/api/admin/providers")).json();
@@ -50,6 +50,10 @@ test("filters by historical models and actions and restores a retired model with
     await expect(page.getByRole("option", { name: "Archived name" })).toHaveCount(1);
     await expect(page.getByRole("option", { name: "Private notes" })).toHaveCount(1);
     await expect(page.getByRole("option", { name: "Summarize" })).toHaveCount(1);
+    expect((await page.request.delete(`/api/actions/${actionId}`, { headers })).status()).toBe(204);
+    await page.reload();
+    await expect(page.getByRole("option", { name: /^Deleted action/ })).toHaveCount(1);
+    const quota = (await (await page.request.get("/api/models")).json()).quota;
     await page.getByLabel("Filter by action").selectOption(actionId);
     await page.getByLabel("Filter by model").selectOption(modelId);
     await expect(page.getByText("Unrelated summarized input")).toHaveCount(0);
@@ -60,6 +64,8 @@ test("filters by historical models and actions and restores a retired model with
     // Allow an auto-translation debounce to elapse in the browser itself.
     await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 1300)));
     expect(requests).toEqual([]);
+    expect((await (await page.request.get("/api/models")).json()).quota).toEqual(quota);
+    await expect(page.getByRole("button", { name: "Translate again" })).toBeEnabled();
     await page.getByRole("textbox", { name: "Source text" }).fill("Edited after restoring");
     await expect.poll(() => requests).toEqual(["Edited after restoring"]);
   } finally { await admin.dispose(); }
@@ -67,7 +73,8 @@ test("filters by historical models and actions and restores a retired model with
 
 test("requires a new dictionary lookup after a language change before saving", async ({ page, playwright, baseURL }) => {
   if (!baseURL) throw new Error("Missing browser test origin");
-  const admin = await playwright.request.newContext({ baseURL, extraHTTPHeaders: { Origin: baseURL } });
+  const admin = await playwright.request.newContext({ baseURL,
+    extraHTTPHeaders: { Origin: baseURL, Cookie: `translator=${browserAdminSession}` } });
   try {
     await register(admin, page, baseURL);
     await page.goto("/");

@@ -6,9 +6,10 @@ export async function responseError(response: Response) {
   const data = await response.json().catch(() => null);
   return new ApiError(response.status, data?.error?.code ?? "network_error");
 }
-export async function api<T>(path: string, options: { method?: string; body?: unknown; signal?: AbortSignal } = {}) {
-  const response = await fetch("/api" + path, { method: options.method, signal: options.signal, credentials: "same-origin",
-    headers: options.body === undefined ? undefined : { "Content-Type": "application/json" },
+export async function api<T>(path: string, options: { method?: string; body?: unknown; signal?: AbortSignal; headers?: HeadersInit } = {}) {
+  const headers = new Headers(options.headers);
+  if (options.body !== undefined) headers.set("Content-Type", "application/json");
+  const response = await fetch("/api" + path, { method: options.method, signal: options.signal, credentials: "same-origin", headers,
     body: options.body === undefined ? undefined : JSON.stringify(options.body) });
   if (!response.ok) {
     if (response.status === 401 && !path.startsWith("/auth/")) window.dispatchEvent(new Event("translator-session-ended"));

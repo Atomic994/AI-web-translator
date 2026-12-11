@@ -1,0 +1,25 @@
+{
+  "camera": {
+    "take": "拍照", "gallery": "相册", "preview": "原图预览",
+    "remove": "移除照片", "decoding": "正在本机打开照片…",
+    "rotate": "旋转 90°", "crop": "裁切", "reset": "使用全图", "adjust": "调整裁切边界",
+    "left": "左侧", "right": "右侧", "top": "上方", "bottom": "下方",
+    "language": "识别语言", "read": "识别文字", "loading": "正在加载文字识别资源…", "stop": "停止识别",
+    "recognizing": "正在识别文字… {{percent}}%", "proofread": "请检查和编辑原文，再点击翻译。",
+    "errors": {
+      "file_size": "请选择不超过 8 MiB 的非空图片。",
+      "image_dimensions": "请选择不超过 1200 万像素、长边不超过 6000 像素的图片。",
+      "invalid_image": "无法打开图片，请尝试静态 JPG、PNG 或 WebP。",
+      "open_timeout": "打开照片超时。请试试更小的照片，或从相册重新选择。",
+      "animated_image": "请选择静态图片，或截取需要识别的一帧。",
+      "heic_image": "无法打开 HEIC 或 HEIF。请选择 JPG、PNG、WebP，或用截图重试。",
+      "no_file_text": "没有识别到可读文字。请试试更清晰的照片、切换识别语言或手工输入。",
+      "document_too_long": "识别文字过多，请缩小裁切范围。",
+      "timeout": "本地识别超时，请缩小裁切范围，或联网重新加载识别资源。",
+      "ocr_assets": "文字识别未能完成。请检查网络后重试，或手工输入文字。",
+      "stopped": "已停止文字识别。"
+    }
+  },
+  "copy": { "translation": "复制译文", "source": "复制原文", "done": "已复制", "failed": "复制失败。请选中文本后使用设备的复制命令。" },
+  "retranslate": "重新翻译"
+}

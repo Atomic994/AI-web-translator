@@ -1,5 +1,5 @@
 import {
-  imageInfo, MAX_DOCUMENT_CHARS, MAX_DOCX_BYTES, MAX_IMAGE_BYTES, MAX_PDF_BYTES, MAX_PDF_PAGES, MAX_TEXT_BYTES, ocrLanguages,
+  MAX_DOCUMENT_CHARS, MAX_DOCX_BYTES, MAX_PDF_BYTES, MAX_PDF_PAGES, MAX_TEXT_BYTES, ocrLanguages,
 } from "../../../shared/fileLimits";
 
 function textLimit(text: string) {
@@ -146,57 +146,47 @@ export async function readDocument(file: File, cancellation: AbortSignal) {
   return textLimit(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
 }
 
-export async function recognizeImage(file: Blob, language: string, cancellation: AbortSignal, progress: (percent: number) => void) {
-  if (!file.size || file.size > MAX_IMAGE_BYTES) throw new Error("file_size");
-  if (!ocrLanguages.some(item => item.id === language)) throw new Error("unsupported_file");
+export async function recognizeImage(canvas: HTMLCanvasElement, language: string, cancellation: AbortSignal, progress: (percent: number) => void) {
   const signal = AbortSignal.any([cancellation, AbortSignal.timeout(90_000)]);
-  const bytes = await file.arrayBuffer();
-  const info = imageInfo(bytes);
-  signal.throwIfAborted();
-  const bitmap = await createImageBitmap(new Blob([bytes], { type: "image/" + info.kind }));
-  const canvas = document.createElement("canvas");
+  let worker: Worker | undefined;
   try {
-    if (bitmap.width * bitmap.height > 12_000_000) throw new Error("image_dimensions");
-    canvas.width = bitmap.width;
-    canvas.height = bitmap.height;
-    const context = canvas.getContext("2d", { alpha: false });
-    if (!context) throw new Error("invalid_image");
-    context.fillStyle = "#fff";
-    context.fillRect(0, 0, canvas.width, canvas.height);
-    context.drawImage(bitmap, 0, 0);
-  } finally {
-    bitmap.close();
-  }
-  try {
-    const { createWorker } = await import("tesseract.js");
+    if (!ocrLanguages.some(item => item.id === language)) throw new Error("unsupported_file");
+    const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob(value => {
+      if (value) resolve(value);
+      else reject(new Error("invalid_image"));
+    }));
+    const buffer = await blob.arrayBuffer();
     signal.throwIfAborted();
     const origin = new URL("/assets/ocr-v7/", location.origin).href;
-    return await new Promise<string>((resolve, reject) => {
-      const stop = () => reject(signal.reason);
-      let terminate: (() => Promise<unknown>) | undefined;
-      signal.addEventListener("abort", stop, { once: true });
-      createWorker(language.split("+"), 1, {
-        workerPath: origin + "worker.min.js",
-        corePath: origin,
-        langPath: origin.slice(0, -1),
-        workerBlobURL: false,
-        cacheMethod: "none",
-        logger: event => {
-          if (!signal.aborted && event.status === "recognizing text") progress(Math.round(event.progress * 100));
-        },
-        errorHandler: reject,
-      }).then(async worker => {
-        terminate = () => worker.terminate();
-        signal.throwIfAborted();
-        const result = await worker.recognize(canvas);
-        resolve(textLimit(result.data.text));
-      }).catch(reject).finally(() => {
-        signal.removeEventListener("abort", stop);
-        void terminate?.().catch(() => {});
-      });
-      signal.addEventListener("abort", () => void terminate?.().catch(() => {}), { once: true });
-    });
+    const engine = new Worker(origin + "worker.min.js");
+    worker = engine;
+    const langs = language.split("+");
+    // Keep ownership of the pinned Tesseract.js worker from its first resource fetch.
+    const job = (action: string, payload: object, transfer: Transferable[] = []) => {
+      signal.throwIfAborted();
+      const controller = new AbortController();
+      return new Promise<{ text?: unknown }>((resolve, reject) => {
+        const options = { signal: controller.signal };
+        signal.addEventListener("abort", () => reject(signal.reason), options);
+        engine.addEventListener("error", () => reject(new Error("ocr_assets")), options);
+        engine.addEventListener("messageerror", () => reject(new Error("ocr_assets")), options);
+        engine.addEventListener("message", ({ data }) => {
+          if (data.jobId !== action) return;
+          if (data.status === "resolve") resolve(data.data);
+          else if (data.status === "reject") reject(new Error("ocr_assets"));
+          else if (data.data?.status === "recognizing text") progress(Math.round(data.data.progress * 100));
+        }, options);
+        engine.postMessage({ workerId: "image-ocr", jobId: action, action, payload }, transfer);
+      }).finally(() => controller.abort());
+    };
+    await job("load", { options: { lstmOnly: true, corePath: origin } });
+    await job("loadLanguage", { langs, options: { langPath: origin.slice(0, -1), cacheMethod: "none", lstmOnly: true } });
+    await job("initialize", { langs, oem: 1 });
+    const result = await job("recognize", { image: new Uint8Array(buffer), options: {}, output: { text: true } }, [buffer]);
+    if (typeof result?.text !== "string") throw new Error("ocr_assets");
+    return textLimit(result.text);
   } finally {
+    worker?.terminate();
     canvas.width = canvas.height = 0;
   }
 }

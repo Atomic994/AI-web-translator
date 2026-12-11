@@ -1,56 +1,96 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { Link, Navigate, Outlet, useLocation } from "react-router-dom";
-import { Languages } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { api, ApiError, humanError } from "@/lib/api";
-import ThemeSelector from "@/components/common/ThemeSelector";
-import LanguageSelector from "@/components/common/LanguageSelector";
+import { saveAccountAppearance, wallpaperImage, type Palette } from "@/lib/appearance";
 import { useThemeStore } from "@/stores/theme.store";
 import AuthForm from "@/features/auth/AuthForm";
+import AuthShell from "@/features/auth/AuthShell";
+import { WorkspaceHeader, WorkspaceSectionNav } from "./WorkspaceNavigation";
 import type { Identity, Preferences } from "../../../shared/contracts";
+import type { PublicSite } from "../../../shared/loginBackground";
+import { brand, siteTitle } from "../../../shared/brand";
 
 interface Session { user: Identity; prefs: Preferences }
+interface Owner { id: string; confirmedMode: Preferences["theme"]; themeVersion: number }
+
 export default function AppLayout() {
   const { pathname: path } = useLocation();
-  const { i18n } = useTranslation();
+  const { i18n, t } = useTranslation();
   const zh = i18n.language?.startsWith("zh") ?? false;
   const [session, setSession] = useState<Session | null>();
-  const [site, setSite] = useState({ name: "AI Web Translator", registration: true });
+  const [site, setSite] = useState<PublicSite>();
+  const [siteFailed, setSiteFailed] = useState(false);
+  const [siteRetry, retrySite] = useState(0);
   const [error, setError] = useState<unknown>();
   const queue = useRef(Promise.resolve());
   const channel = useRef<BroadcastChannel>(null);
-  const activeUser = useRef<string | null>(null);
+  const activeUser = useRef<Owner | null>(null);
+  const generation = useRef(0);
   const [refresh, setRefresh] = useState(0);
   const [ending, setEnding] = useState(false);
-  const theme = useThemeStore(s => s.setMode);
+  const wallpaper = useThemeStore(state => state.wallpaper);
+  const imageImport = useRef<File | null>(null);
+  const title = siteTitle(site?.name, i18n.language);
+  const stageImage = useCallback((file: File) => { imageImport.current = file; }, []);
+  const takeImage = useCallback(() => {
+    const file = imageImport.current;
+    imageImport.current = null;
+    return file;
+  }, []);
 
   const end = useCallback(() => {
+    generation.current += 1;
     activeUser.current = null;
+    imageImport.current = null;
+    useThemeStore.getState().leave();
     setSession(null);
   }, []);
-  const accept = useCallback(async (user: Identity, signal?: AbortSignal) => {
-    const prefs = await api<Preferences>("/me/preferences", { signal });
-    if (signal?.aborted) return;
-    activeUser.current = user.id;
-    theme(prefs.theme);
-    if (prefs.uiLanguage) void i18n.changeLanguage(prefs.uiLanguage);
-    setSession({ user, prefs });
-  }, [i18n, theme]);
+  const endEverywhere = useCallback(() => {
+    channel.current?.postMessage("ended");
+    end();
+  }, [end]);
 
   useEffect(() => {
     const request = new AbortController();
-    api<typeof site>("/site", { signal: request.signal }).then(setSite).catch(() => {});
-    api<Identity>("/auth/me", { signal: request.signal }).then(user => accept(user, request.signal)).catch(failure => {
-      if (request.signal.aborted) return;
+    api<PublicSite>("/site", { signal: AbortSignal.any([request.signal, AbortSignal.timeout(4000)]) }).then(result => {
+      if (!request.signal.aborted) { setSite(result); setSiteFailed(false); }
+    }).catch(() => { if (!request.signal.aborted) setSiteFailed(true); });
+    return () => request.abort();
+  }, [siteRetry]);
+
+  useEffect(() => {
+    const request = new AbortController();
+    const current = generation.current;
+    const options = { signal: request.signal };
+    const accept = async (user: Identity) => {
+      const prefs = await api<Preferences>("/me/preferences", { ...options, headers: { "X-Translator-Account": user.id } });
+      if (request.signal.aborted || generation.current !== current) return;
+      activeUser.current = { id: user.id, confirmedMode: prefs.theme, themeVersion: 0 };
+      useThemeStore.getState().activate(user.id, prefs.theme);
+      if (prefs.uiLanguage) void i18n.changeLanguage(prefs.uiLanguage);
+      setSession({ user, prefs });
+    };
+    api<Identity>("/auth/me", options).then(accept).catch(failure => {
+      if (request.signal.aborted || generation.current !== current) return;
       if (failure instanceof ApiError && failure.status === 401) end();
       else setError(failure);
     });
     return () => request.abort();
-  }, [accept, end, refresh]);
+  }, [i18n, end, refresh]);
+
   useEffect(() => {
     if (typeof BroadcastChannel !== "undefined") {
       channel.current = new BroadcastChannel("translator-session");
-      channel.current.onmessage = () => end();
+      channel.current.onmessage = event => {
+        if (event.data === "ended") end();
+        if (event.data === "changed") {
+          end();
+          setSession(undefined);
+          setError(undefined);
+          setRefresh(value => value + 1);
+        }
+      };
     }
     window.addEventListener("translator-session-ended", end);
     return () => {
@@ -62,17 +102,32 @@ export default function AppLayout() {
   useEffect(() => {
     document.documentElement.lang = i18n.language;
     document.documentElement.dir = i18n.dir();
-  }, [i18n, i18n.language]);
+    document.title = title;
+    document.querySelector('meta[name="description"]')?.setAttribute("content", zh ? brand.chineseSubtitle : brand.englishSubtitle);
+  }, [i18n, i18n.language, title, zh]);
 
-  function save(update: Partial<Preferences>) {
-    const id = session?.user.id;
+  function save(update: Partial<Preferences>, palette?: Palette) {
+    const owner = activeUser.current;
+    const theme = useThemeStore.getState();
+    const mode = update.theme;
+    const version = mode && owner ? ++owner.themeVersion : undefined;
+    if (mode && owner) theme.activate(owner.id, mode, palette);
     const operation = queue.current.then(async () => {
-      if (!id || activeUser.current !== id) return;
-      const prefs = await api<Preferences>("/me/preferences", { method: "PATCH", body: update });
-      if (activeUser.current === id) {
-        setSession(value => value?.user.id === id ? { ...value, prefs } : value);
-        if (update.theme) theme(update.theme);
-        if (update.uiLanguage) void i18n.changeLanguage(update.uiLanguage);
+      if (!owner || activeUser.current !== owner) return;
+      try {
+        const prefs = await api<Preferences>("/me/preferences", { method: "PATCH", body: update,
+          headers: { "X-Translator-Account": owner.id } });
+        if (activeUser.current !== owner) return;
+        setSession(value => value?.user.id === owner.id ? { ...value, prefs } : value);
+        owner.confirmedMode = prefs.theme;
+        if (mode) {
+          if (palette) saveAccountAppearance(owner.id, { palette });
+          if (version === owner.themeVersion) theme.activate(owner.id, prefs.theme);
+        }
+        if (update.uiLanguage !== undefined) void i18n.changeLanguage(update.uiLanguage || navigator.language);
+      } catch (failure) {
+        if (mode && activeUser.current === owner && version === owner.themeVersion) theme.activate(owner.id, owner.confirmedMode);
+        throw failure;
       }
     });
     queue.current = operation.catch(() => {});
@@ -84,41 +139,42 @@ export default function AppLayout() {
     try {
       await queue.current;
       await api("/auth/logout", { method: "POST" });
-      channel.current?.postMessage("ended");
-      end();
+      endEverywhere();
     } catch (failure) { setError(failure); }
     finally { setEnding(false); }
   }
   const authPath = ["/login", "/register", "/reset-password"].includes(path);
+  const adminPath = path === "/admin" || path.startsWith("/admin/");
+  const adminDenied = adminPath && !!session && session.user.role !== "admin";
+  const settingsRoute = path === "/settings" || (adminPath && !adminDenied);
+  const workspace = ["/", "/image", "/document", "/compare"].includes(path);
+  const displayError = error != null && <p role="alert" className="notice error">{humanError(error, zh)} <button onClick={() => {
+    setError(undefined); setRefresh(value => value + 1);
+  }}>{t("v3.navigation.retry")}</button></p>;
+  if (session === undefined || ending) return <AuthShell site={site}>{displayError || <p role="status" className="muted">
+    {t(`v3.navigation.${ending ? "signingOut" : "loading"}`)}
+  </p>}</AuthShell>;
+  if (!session) return authPath ? <AuthShell site={site} loadImage={!!site || siteFailed}>
+    <AuthForm key={path} mode={path} registration={site?.registration} siteFailed={siteFailed}
+      retrySite={() => { setSiteFailed(false); retrySite(value => value + 1); }} onAuth={() => {
+      channel.current?.postMessage("changed");
+      window.location.replace("/");
+    }} />
+  </AuthShell> : <Navigate to="/login" replace />;
+  if (authPath) return <Navigate to="/" replace />;
+
   return <>
-    <header className="app-header">
-      <div className="shell header-content">
-        <Link to="/" className="wordmark"><Languages size={25} aria-hidden="true" /><span>{site.name}</span></Link>
-        {session && <nav aria-label={zh ? "网站导航" : "Site navigation"}>
-          <Link to="/history">{zh ? "历史" : "History"}</Link>
-          <Link to="/favorites">{zh ? "收藏" : "Favorites"}</Link>
-          <Link to="/vocabulary">{zh ? "学习" : "Learning"}</Link>
-          <Link to="/settings">{zh ? "设置" : "Settings"}</Link>
-          {session.user.role === "admin" && <Link to="/admin">{zh ? "管理" : "Admin"}</Link>}
-          <button type="button" onClick={() => void logout()} disabled={ending}>{zh ? "退出" : "Sign out"}</button>
-        </nav>}
-        {session === null && <div className="header-options"><LanguageSelector /><ThemeSelector /></div>}
-      </div>
-    </header>
-    <main className="shell main-content">
-      {error != null && <p role="alert" className="notice error">{humanError(error, zh)} <button onClick={() => { setError(undefined); setRefresh(n => n + 1); }}>{zh ? "重试" : "Retry"}</button></p>}
-      {ending ? <p role="status">{zh ? "正在退出…" : "Signing out…"}</p>
-        : session === undefined ? (!error && <p role="status">{zh ? "正在加载…" : "Loading…"}</p>)
-        : !session ? (authPath
-          ? <AuthForm key={path} mode={path} registration={site.registration} onAuth={() => {
-            channel.current?.postMessage("changed");
-            window.location.replace("/");
-          }} />
-          : <Navigate to="/login" replace />)
-        : authPath ? <Navigate to="/" replace />
-        : path.startsWith("/admin") && session.user.role !== "admin"
-          ? <p role="alert" className="notice error">{zh ? "此页面仅管理员可访问" : "This page requires administrator access"}</p>
-          : <Outlet key={session.user.id} context={{ ...session, save, end }} />}
+    {!settingsRoute && <WorkspaceHeader name={title} user={session.user} path={path} onLogout={() => void logout()} />}
+    <main className={settingsRoute ? "main-content settings-route" : "shell main-content workspace-main"}>
+      {workspace && wallpaper.kind !== "default" && <div className="workspace-wallpaper" aria-hidden="true" style={{
+        "--wallpaper": wallpaperImage(wallpaper), "--wallpaper-opacity": wallpaper.strength / 100,
+      } as CSSProperties} />}
+      {displayError}
+      <WorkspaceSectionNav path={path} />
+      {adminDenied
+        ? <div className="access-denied"><p role="alert" className="notice error">{t("v3.navigation.adminRequired")}</p>
+          <Link to="/">{t("v3.navigation.workspace")}</Link></div>
+        : <Outlet key={session.user.id} context={{ ...session, save, end: endEverywhere, stageImage, takeImage, reloadSite: () => retrySite(value => value + 1) }} />}
     </main>
   </>;
 }

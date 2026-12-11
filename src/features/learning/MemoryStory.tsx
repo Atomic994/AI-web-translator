@@ -2,6 +2,7 @@ import { lazy, Suspense, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useSession } from "@/features/auth/session";
 import { humanError } from "@/lib/api";
+import { createRequestId } from "@/lib/requestId";
 import useTranslate from "@/features/translate/hooks/useTranslate";
 import { LanguageField } from "@/features/advanced/components";
 import { useCatalog } from "@/features/advanced/catalog";
@@ -41,7 +42,7 @@ export default function MemoryStory({ words }: { words: { word: string; language
     <div className="control-row">
       {busy ? <button type="button" onClick={stop}>{l("停止", "Stop")}</button>
         : <button type="button" className="primary" disabled={!model || !words.length || exceedsLimit} onClick={() => void start({
-          requestId: crypto.randomUUID(), text, sourceLanguage: source, targetLanguage: target, modelId: model?.id,
+          requestId: createRequestId(), text, sourceLanguage: source, targetLanguage: target, modelId: model?.id,
           actionId: "builtin-memory-story", saveHistory: false,
         })}>{l("生成记忆文章", "Generate story")}</button>}
       {result && <span className="muted" role="status">{busy ? l("正在生成…", "Generating…") :

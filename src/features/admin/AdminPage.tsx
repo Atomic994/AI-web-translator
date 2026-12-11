@@ -1,14 +1,30 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Activity, BookOpen, ChevronRight, Cpu, KeyRound, Package, ScrollText, Settings, Shield, Users } from "lucide-react";
+import { useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
+import SettingsLayout from "@/components/common/SettingsLayout";
+import LoginBackgroundSettingsPanel from "./LoginBackgroundSettings";
+import { useSession } from "@/features/auth/session";
 import { api, humanError } from "@/lib/api";
 import { LANGUAGES } from "@/constants/languages";
 import { protocols } from "../../../shared/contracts";
+import { brand } from "../../../shared/brand";
 
 type Row = Record<string, string | number | boolean | null>;
 type Label = (zh: string, en: string) => string;
 type Field = { key: string; label: string; kind: "text" | "number" | "check" | "password" | "area" | "select"; value?: Row[string]; options?: [string, string][] };
 const tabs = ["usage", "users", "invites", "providers", "models", "domains", "settings", "audit"] as const;
 type Tab = typeof tabs[number];
+const tabIcons = [Activity, Users, KeyRound, Package, Cpu, BookOpen, Settings, ScrollText];
+const siteGroups = {
+  site: ["name", "registration", "history", "autoTranslate"],
+  defaults: ["defaultModel", "sourceLanguage", "targetLanguage"],
+  usage: ["requestLimit", "charLimit", "concurrentLimit", "maxInput", "globalRequests", "globalChars", "globalConcurrent"],
+  retention: ["retentionDays", "firstTimeout"],
+  session: ["absoluteHours", "idleHours"],
+  background: [],
+};
+type SiteGroup = keyof typeof siteGroups;
 const records = ["users", "invites", "providers", "models", "domains", "audit"];
 const canCreate = ["invites", "providers", "models", "domains"];
 const editable = ["users", "providers", "models", "domains"];
@@ -75,40 +91,105 @@ function fields(tab: Tab, row: Row, l: Label, providers: Row[], models: Row[]): 
   }
 }
 
+function inputValue(kind: Field["kind"], value: FormDataEntryValue | null) {
+  if (kind === "check") return value !== null;
+  if (kind === "number") return value ? Number(value) : null;
+  return String(value ?? "");
+}
+function readFields(config: Field[], form: HTMLFormElement) {
+  const values = new FormData(form);
+  return Object.fromEntries(config.map(({ key, kind }) => [key, inputValue(kind, values.get(key))]));
+}
+function SelectInput({ field }: { field: Field }) {
+  const [value, setValue] = useState(String(field.value ?? ""));
+  return <select name={field.key} value={value} onChange={event => setValue(event.target.value)}>
+    {value && !field.options?.some(([id]) => id === value) && <option value={value}>{value}</option>}
+    {field.options?.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+  </select>;
+}
+function Inputs({ config }: { config: Field[] }) {
+  return <>{config.map(field => {
+    const { key, label, kind, value } = field;
+    if (kind === "check") return <label className="check" key={key}><input name={key} type="checkbox" defaultChecked={!!value} />{label}</label>;
+    return <label key={key}>{label}{kind === "select" ? <SelectInput field={field} />
+      : kind === "area" ? <textarea name={key} rows={3} defaultValue={String(value ?? "")} />
+      : <input name={key} type={kind} defaultValue={String(value ?? "")} autoComplete={kind === "password" ? "new-password" : undefined} />}</label>;
+  })}</>;
+}
 function Editor({ config, save, cancel, busy, l }: { config: Field[]; save: (values: Row) => void; cancel?: () => void; busy: boolean; l: Label }) {
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    save(Object.fromEntries(config.map(({ key, kind }) => {
-      const value = String(form.get(key) ?? "");
-      return [key, kind === "check" ? form.has(key) : kind === "number" ? (value ? Number(value) : null) : value];
-    })));
-  }
-  return <form className="surface settings-card admin-form" onSubmit={submit}>
-    {config.map(({ key, label, kind, value, options }) => kind === "check" ?
-      <label className="check" key={key}><input name={key} type="checkbox" defaultChecked={!!value} />{label}</label>
-      : <label key={key}>{label}{kind === "select" ? <select name={key} defaultValue={String(value ?? "")}>
-        {options?.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select>
-        : kind === "area" ? <textarea name={key} rows={3} defaultValue={String(value ?? "")} />
-          : <input name={key} type={kind} defaultValue={String(value ?? "")} autoComplete={kind === "password" ? "new-password" : undefined} />}</label>)}
+  return <form className="surface settings-card admin-form" onSubmit={event => { event.preventDefault(); save(readFields(config, event.currentTarget)); }}>
+    <Inputs config={config} />
     {cancel && <button type="button" onClick={cancel}>{l("取消", "Cancel")}</button>}
     <button className="primary" disabled={busy}>{l("保存", "Save")}</button>
   </form>;
 }
 
+function SiteSettings({ config, section, onSelect, save, busy }: { config: Field[]; section?: SiteGroup; onSelect: (section: SiteGroup) => void;
+  save: (values: Row) => Promise<boolean>; busy: boolean }) {
+  const { t } = useTranslation();
+  const [dirty, setDirty] = useState(false);
+  const [revision, setRevision] = useState(0);
+  const current = section ?? "site";
+  const previousSection = useRef(section);
+  const categories = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const previous = previousSection.current;
+    previousSection.current = section;
+    if (!section && previous && window.matchMedia("(max-width: 767px)").matches) {
+      const frame = requestAnimationFrame(() => categories.current?.querySelector<HTMLButtonElement>(`[value="${previous}"]`)?.focus());
+      return () => cancelAnimationFrame(frame);
+    }
+  }, [section]);
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (await save(readFields(config, event.currentTarget))) { setDirty(false); setRevision(value => value + 1); }
+  }
+  return <div className="site-settings" data-site-detail={!!section}>
+    <nav className="site-settings-nav" aria-label={t("v3.admin.groups.settings")} ref={categories}>
+      {(Object.keys(siteGroups) as SiteGroup[]).map(id => <button type="button" key={id} value={id} aria-current={current === id ? "page" : undefined}
+        disabled={busy} onClick={() => onSelect(id)}>{t(`v3.admin.site.${id}`)}<ChevronRight className="category-arrow directional" size={16} /></button>)}
+    </nav>
+    <div className="site-settings-content">
+      <form key={revision} hidden={current === "background"} className="form-stack" onChange={() => setDirty(true)} onSubmit={submit}>
+        {(Object.keys(siteGroups) as SiteGroup[]).filter(id => id !== "background").map(id => <fieldset key={id} hidden={id !== current}
+          className="surface settings-card admin-form" disabled={busy}>
+          <legend>{t(`v3.admin.site.${id}`)}</legend>
+          <Inputs config={config.filter(field => siteGroups[id].includes(field.key))} />
+          {id === "site" && <button type="button" onClick={event => {
+            const name = event.currentTarget.form?.elements.namedItem("name");
+            if (name instanceof HTMLInputElement) { name.value = brand.chinese; setDirty(true); }
+          }}>{t("v3.workbench.restoreSiteName")}</button>}
+        </fieldset>)}
+        <div className="control-row settings-save-line">
+          <button className="primary" type="submit" disabled={busy || !dirty}>{t(busy ? "v3.settings.saving" : "v3.admin.save")}</button>
+          {dirty && <p className="muted" role="status">{t("v3.admin.unsaved")}</p>}
+        </div>
+      </form>
+      {current === "background" && <LoginBackgroundSettingsPanel />}
+    </div>
+  </div>;
+}
+
 export default function AdminPage() {
-  const { i18n } = useTranslation();
+  const { i18n, t } = useTranslation();
+  const { reloadSite } = useSession();
   const chinese = i18n.language?.startsWith("zh") ?? false;
   const l: Label = (zh, en) => chinese ? zh : en;
-  const labels = [l("概览", "Overview"), l("用户", "Users"), l("邀请码", "Invitations"), l("供应商", "Providers"), l("模型", "Models"),
-    l("领域模板", "Domains"), l("站点设置", "Site settings"), l("审计", "Audit")];
-  const [tab, setTab] = useState<Tab>("usage");
+  const [params, setParams] = useSearchParams();
+  const requested = params.get("tab") as Tab | null;
+  const detail = requested !== null && tabs.includes(requested);
+  const tab = detail ? requested : "usage";
+  const sectionParam = params.get("section");
+  const section = sectionParam && Object.hasOwn(siteGroups, sectionParam) ? sectionParam as SiteGroup : undefined;
+  const navigation = tabs.map((id, index) => ({ id, name: t(`v3.admin.groups.${id}`), icon: tabIcons[index] }));
   const [rows, setRows] = useState<Row[]>([]);
   const [summary, setSummary] = useState<Record<string, Row>>({});
   const [settings, setSettings] = useState<Row>();
   const [vendors, setVendors] = useState<Row[]>([]);
   const [models, setModels] = useState<Row[]>([]);
-  const [edit, setEdit] = useState<Row>();
+  const [editing, setEditing] = useState<{ tab: Tab; row: Row }>();
+  const edit = editing?.tab === tab ? editing.row : undefined;
+  function setEdit(row?: Row, target = tab) { setEditing(row ? { tab: target, row } : undefined); }
   const [query, setQuery] = useState("");
   const [offset, setOffset] = useState(0);
   const [revision, setRevision] = useState(0);
@@ -131,8 +212,19 @@ export default function AdminPage() {
     return () => request.abort();
   }, [tab, offset, query, revision, chinese]);
 
-  function select(value: Tab) {
-    setTab(value); setEdit(undefined); setRows([]); setOffset(0); setQuery(""); setCodes([]); setDiscovery(undefined); setRedeemed([]); setNote("");
+  function select(value?: Tab, group?: SiteGroup) {
+    setParams(value ? { tab: value, ...(group ? { section: group } : {}) } : {});
+    setEdit(undefined); setRows([]); setOffset(0); setQuery(""); setCodes([]); setDiscovery(undefined); setRedeemed([]); setNote("");
+  }
+  async function saveSite(values: Row) {
+    setBusy(true); setNote(""); setFailed(false);
+    try {
+      const saved = await api<Row>("/admin/settings", { method: "PATCH", body: values });
+      setSettings(saved); setNote(t("v3.settings.saved"));
+      reloadSite();
+      return true;
+    } catch (error) { setFailed(true); setNote(humanError(error, chinese)); return false; }
+    finally { setBusy(false); }
   }
   async function work(action: () => Promise<unknown>, reload = true) {
     setBusy(true); setNote(""); setFailed(false);
@@ -176,10 +268,11 @@ export default function AdminPage() {
     outputTokens:l("输出 token","Output tokens"), knownInputRequests:l("已知输入用量","Reported input usage"),
     knownOutputRequests:l("已知输出用量","Reported output usage"), failureRate:l("失败率","Failure rate"), meanTtftMs:l("首字符平均毫秒","Mean TTFT (ms)"),
   };
-  return <section className="page-stack admin-page">
-    <h1>{l("管理后台", "Administration")}</h1>
-    <nav className="control-row admin-nav">{tabs.map((value, index) => <button key={value} disabled={busy} aria-pressed={tab === value} onClick={() => select(value)}>{labels[index]}</button>)}</nav>
-    {note && <p role="status" className={failed ? "notice error" : "notice"}>{note}</p>}
+  return <SettingsLayout title={t("v3.admin.title")} area="admin" icon={Shield} items={navigation} current={tab} detail={detail} busy={busy}
+    heading={tab === "settings" && section ? t(`v3.admin.site.${section}`) : undefined}
+    onSelect={value => select(value)} onBack={() => select(tab === "settings" && section ? "settings" : undefined)}>
+    <section className="page-stack admin-page">
+    {note && <p role={failed ? "alert" : "status"} className={failed ? "notice error" : "notice"}>{note}</p>}
     {codes.length > 0 && <div className="surface settings-card page-stack"><h2>{l("仅此处显示，复制后妥善保管", "Shown once. Copy and keep securely.")}</h2>
       {codes.map(code => <div key={code} className="secret"><code>{code}</code> <button onClick={() => void navigator.clipboard.writeText(code).catch(() => {})}>{l("复制", "Copy")}</button></div>)}
       <button onClick={() => setCodes([])}>{l("关闭", "Dismiss")}</button></div>}
@@ -188,7 +281,9 @@ export default function AdminPage() {
       <dl>{Object.entries(data).map(([key, value]) => <div key={key}><dt>{metric[key]}</dt><dd>{typeof value === "number" ?
         key === "failureRate" ? (value * 100).toFixed(1) + "%" : Math.round(value).toLocaleString() : l("未知", "Unknown")}</dd></div>)}</dl>
     </div>)}</div>}
-    {tab === "settings" && settings && <Editor key={revision} config={fields(tab, settings, l, vendors, models)} save={save} busy={busy} l={l} />}
+    {tab === "settings" && (settings ? <SiteSettings config={fields(tab, settings, l, vendors, models)} section={section}
+      onSelect={value => setParams({ tab: "settings", section: value })} save={saveSite} busy={busy} />
+      : !failed && <p role="status">{t("v3.navigation.loading")}</p>)}
     {tab === "users" && <input type="search" aria-label={l("搜索用户名", "Search username")} placeholder={l("搜索用户名", "Search username")} value={query}
       onChange={event => { setQuery(event.target.value); setOffset(0); }} />}
     {tab === "invites" && <select aria-label={l("邀请码状态", "Invitation status")} value={query} onChange={event => { setQuery(event.target.value); setOffset(0); }}>
@@ -198,7 +293,7 @@ export default function AdminPage() {
       save={save} cancel={() => setEdit(undefined)} busy={busy} l={l} />}
     {discovery && <div className="surface settings-card page-stack"><h2>{l("上游模型", "Upstream models")}</h2>
       <div className="control-row">{discovery.models.map(model => <button key={model} onClick={() => {
-        select("models"); setEdit({ provider_id: discovery.provider, upstream_model: model, display_name: model });
+        select("models"); setEdit({ provider_id: discovery.provider, upstream_model: model, display_name: model }, "models");
       }}>{model}</button>)}</div></div>}
     {redeemed.length > 0 && <div className="surface settings-card"><h2>{l("兑换记录", "Redemptions")}</h2>
       {redeemed.map(item => <p key={String(item.username)}>{item.username} · {time(item.redeemed_at)}</p>)}</div>}
@@ -230,5 +325,6 @@ export default function AdminPage() {
       <button disabled={!offset} onClick={() => setOffset(value => Math.max(0, value - 30))}>{l("上一页", "Previous")}</button>
       <button disabled={rows.length !== 30} onClick={() => setOffset(value => value + 30)}>{l("下一页", "Next")}</button>
     </div>}
-  </section>;
+    </section>
+  </SettingsLayout>;
 }

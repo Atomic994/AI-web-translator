@@ -9,6 +9,7 @@ import { hashPassword } from "../../server/src/security.ts";
 import { readSSE } from "../../shared/sse.ts";
 import { protocols } from "../../shared/contracts.ts";
 import { fixtureResponse, key, masterKey, mockOrigin, mockText, origin, password } from "../fixtures.ts";
+import { fixturePhoto, unsplashCollection, unsplashId, unsplashKey, unsplashOrigin } from "../unsplash-fixture.ts";
 
 test("workerd + D1 runs portable migrations, hashes passwords, serializes invites and streams four protocols", async t => {
   execFileSync(process.execPath, ["node_modules/wrangler/bin/wrangler.js", "deploy", "--dry-run", "--outdir", ".wrangler/integration-bundle"], {
@@ -34,6 +35,17 @@ test("workerd + D1 runs portable migrations, hashes passwords, serializes invite
         }))))};
         export default { fetch(request) {
           const url = new URL(request.url);
+          if (url.origin === ${JSON.stringify(unsplashOrigin)}) {
+            if (request.headers.get("Authorization") !== ${JSON.stringify("Client-ID " + unsplashKey)}
+                || request.headers.get("Accept-Version") !== "v1") return new Response(null, {status: 401});
+            const photo = ${JSON.stringify(fixturePhoto())};
+            if (url.pathname === ${JSON.stringify(`/collections/${unsplashCollection}/photos`)}) return Response.json([photo]);
+            if (url.pathname === "/photos/" + photo.id) return Response.json(photo);
+            if (url.pathname === "/photos/" + photo.id + "/download" && url.searchParams.get("ixid") === "fixture-tracking") {
+              return new Response(null, {status: 204});
+            }
+            return new Response(null, {status: 404});
+          }
           if (url.origin !== ${JSON.stringify(mockOrigin)}) return new Response(null, {status: 403});
           const key = request.headers.get("authorization")?.slice(7) || request.headers.get("x-api-key") || request.headers.get("x-goog-api-key");
           if (key !== ${JSON.stringify(key)}) return new Response(null, {status: 401});
@@ -79,6 +91,22 @@ test("workerd + D1 runs portable migrations, hashes passwords, serializes invite
   const a = session(await register("worker-alice", pair.code));
   const b = session(await register("worker-bobby", pair.code));
   assert.ok(a && b);
+  const background = "/api/admin/login-background";
+  assert.equal((await dispatch(background, "GET", undefined, a)).status, 403);
+  const preview = await dispatch(`${background}/test`, "POST", { collectionId: unsplashCollection, accessKey: unsplashKey }, admin);
+  assert.equal(preview.status, 200, await preview.clone().text());
+  assert.equal(((await preview.json()) as { photos: { id: string }[] }).photos[0].id, unsplashId);
+  const apply = { revision: 0, collectionId: unsplashCollection, accessKey: unsplashKey, photoId: unsplashId,
+    enabled: true, attemptId: crypto.randomUUID() };
+  const published = await Promise.all([dispatch(background, "PATCH", apply, admin), dispatch(background, "PATCH", apply, admin)]);
+  assert.deepEqual(published.map(result => result.status).sort(), [200, 409]);
+  assert.match(await db.prepare("SELECT secret FROM login_background").first<string>("secret") ?? "", /^v1\./);
+  const site = await (await dispatch("/api/site")).text();
+  assert.match(site, /https:\/\/images\.unsplash\.com/);
+  assert.doesNotMatch(site, /fixture-unsplash-access-key|download_location|collectionId/);
+  const disabled = await dispatch(background, "PATCH", { revision: 1, collectionId: unsplashCollection, enabled: false }, admin);
+  assert.equal(disabled.status, 200, await disabled.clone().text());
+  assert.doesNotMatch(await (await dispatch("/api/site")).text(), /loginPhoto/);
   assert.equal((await register("worker-alice", await create(1).then(row => row.code))).status, 409);
   assert.equal((await dispatch("/api/admin/providers", "GET", undefined, b)).status, 403);
   assert.equal((await dispatch("/api/me/preferences", "PATCH", { historyEnabled: true }, a)).status, 200);

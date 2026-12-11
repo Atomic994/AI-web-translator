@@ -1,15 +1,18 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeftRight, Clipboard, Copy, Play, Square, Star, Volume2, X } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Clipboard, Copy, Play, RotateCw, SlidersHorizontal, Square, Star, Volume2, X } from "lucide-react";
+import { Popover } from "radix-ui";
+import { Link, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { LANGUAGES } from "@/constants/languages";
 import { useSession } from "@/features/auth/session";
 import { api, humanError } from "@/lib/api";
+import { createRequestId } from "@/lib/requestId";
 import { detectLanguage } from "../../../../shared/language";
 import type { Domain, HistoryItem, PublicModel } from "../../../../shared/contracts";
 import { builtinActions, type UserAction } from "../../../../shared/learning";
 import useTranslate from "../hooks/useTranslate";
-import LanguageSelectorDialog from "./comps/LanguageSelectorDialog";
+import LanguagePairPicker from "./LanguagePairPicker";
+import ImageFileButtons from "@/features/advanced/ImageFileButtons";
 
 const SafeMarkdown = lazy(() => import("@/features/learning/SafeMarkdown"));
 const DictionaryPanel = lazy(() => import("@/features/learning/DictionaryPanel"));
@@ -24,7 +27,8 @@ export default function Translator({ restored }: { restored?: HistoryItem }) {
   const { i18n, t } = useTranslation();
   const zh = i18n.language?.startsWith("zh") ?? false;
   const l = (cn: string, en: string) => zh ? cn : en;
-  const { prefs, save } = useSession();
+  const { prefs, save, stageImage } = useSession();
+  const navigate = useNavigate();
   const [text, setText] = useState(restored?.source_text ?? "");
   const [sourceLanguage, setSource] = useState(restored?.source_language ?? prefs.sourceLanguage);
   const [targetLanguage, setTarget] = useState(restored?.target_language ?? prefs.targetLanguage);
@@ -32,7 +36,7 @@ export default function Translator({ restored }: { restored?: HistoryItem }) {
   const [domainId, setDomain] = useState(restored?.domain_id ?? "general");
   const [actionId, setAction] = useState(restored?.action_id ?? "builtin-translate");
   const [viewingHistory, setViewingHistory] = useState(Boolean(restored));
-  const [actions, setActions] = useState<UserAction[]>([]);
+  const [loadedActions, setActions] = useState<UserAction[]>();
   const [markdown, setMarkdown] = useState(false);
   const [selection, setSelection] = useState<{ word: string; context: string; language: string }>();
   const [dictionary, setDictionary] = useState<{ word: string; context: string; language: string }>();
@@ -72,7 +76,11 @@ export default function Translator({ restored }: { restored?: HistoryItem }) {
     return () => { window.clearTimeout(timer); speech.removeEventListener("voiceschanged", update); speech.cancel(); };
   }, []);
 
-  const configuredActionModel = actions.find(action => action.id === actionId)?.model_id;
+  const actions = loadedActions ?? [];
+  const builtin = builtinActions.some(action => action.id === actionId);
+  const customAction = actions.find(action => action.id === actionId);
+  const effectiveAction = builtin || customAction ? actionId : "builtin-translate";
+  const configuredActionModel = customAction?.model_id;
   const actionModel = catalog?.models.some(item => item.id === configuredActionModel) ? configuredActionModel : undefined;
   const requestedModel = actionModel || preferredModel;
   const modelId = catalog?.models.some(model => model.id === requestedModel) ? requestedModel : catalog?.defaultId ?? "";
@@ -80,21 +88,22 @@ export default function Translator({ restored }: { restored?: HistoryItem }) {
   const max = Math.min(catalog?.site.maxInput ?? 10_000, model?.maxInput ?? 10_000);
   const chars = [...text].length;
   const detected = useMemo(() => sourceLanguage === "auto" ? detectLanguage(text) : sourceLanguage, [sourceLanguage, text]);
-  const requestKey = JSON.stringify([text, sourceLanguage, targetLanguage, modelId, domainId, actionId]);
+  const requestKey = JSON.stringify([text, sourceLanguage, targetLanguage, modelId, domainId, effectiveAction]);
   const stale = result && (result.input.text !== text || result.input.sourceLanguage !== sourceLanguage ||
     result.input.targetLanguage !== targetLanguage || !viewingHistory && result.modelId && result.modelId !== modelId ||
     result.input.domainId !== domainId || result.input.actionId !== actionId);
-  const ready = Boolean(modelId && text.trim() && chars <= max && !composition);
+  const ready = Boolean(modelId && text.trim() && chars <= max && !composition && (builtin || loadedActions));
 
   const launch = useCallback((isAuto = false) => {
     if (!ready || (isAuto && lastRequest.current.key === requestKey)) return;
     setViewingHistory(false);
+    if (actionId !== effectiveAction) setAction(effectiveAction);
     lastRequest.current = { key: requestKey, time: Date.now() };
     setNotice("");
     setSelection(undefined);
-    void start({ requestId: crypto.randomUUID(), text, sourceLanguage, targetLanguage, modelId, domainId, actionId, saveHistory: prefs.historyEnabled })
+    void start({ requestId: createRequestId(), text, sourceLanguage, targetLanguage, modelId, domainId, actionId: effectiveAction, saveHistory: prefs.historyEnabled })
       .then(() => refresh()).catch(() => {});
-  }, [ready, requestKey, start, text, sourceLanguage, targetLanguage, modelId, domainId, actionId, prefs.historyEnabled, refresh]);
+  }, [ready, requestKey, start, text, sourceLanguage, targetLanguage, modelId, domainId, actionId, effectiveAction, prefs.historyEnabled, refresh]);
   useEffect(() => {
     if (viewingHistory || !ready || !prefs.autoTranslate || !catalog?.site.autoTranslate || lastRequest.current.key === requestKey) return;
     const delay = Math.max(800, 1000 - (Date.now() - lastRequest.current.time));
@@ -191,18 +200,6 @@ export default function Translator({ restored }: { restored?: HistoryItem }) {
     } catch (error) { setNotice(humanError(error, zh)); }
   }
 
-  function languageBar(side: "source" | "target") {
-    const isSource = side === "source";
-    const selected = isSource ? sourceLanguage : targetLanguage;
-    const recent = isSource ? prefs.recentSource : prefs.recentTarget;
-    const codes = [...new Set([...(isSource ? ["auto"] : []), selected, ...recent, "zh-CN", "en", "ja"])].slice(0, isSource ? 4 : 3);
-    return <div className="language-bar" role="group" aria-label={isSource ? l("源语言", "Source language") : l("目标语言", "Target language")}>
-      {codes.map(code => <button type="button" className="language-tab" key={code} title={label(code)} aria-pressed={code === selected}
-        onClick={() => selectLanguage(side, code)}>{code === "auto" ? l("自动检测", "Detect language") : label(code)}</button>)}
-      <LanguageSelectorDialog value={selected} onChange={value => selectLanguage(side, value)}
-        name={isSource ? l("搜索源语言", "Search source languages") : l("搜索目标语言", "Search target languages")} />
-    </div>;
-  }
   return <section className="workspace" onKeyDown={event => {
     if (event.nativeEvent.isComposing || composition || event.defaultPrevented) return;
     if ((event.ctrlKey || event.metaKey) && event.key === "Enter") { event.preventDefault(); launch(); }
@@ -214,34 +211,46 @@ export default function Translator({ restored }: { restored?: HistoryItem }) {
   }}>
     <div className="workspace-tools">
       <h1>{l("文本翻译", "Text translation")}</h1>
-      <div className="control-row">
-        <label>{l("操作", "Action")}<select aria-label={l("操作", "Action")} value={actionId}
-          onChange={event => { stop(); setViewingHistory(false); setAction(event.target.value); }}>
-          {!builtinActions.some(item => item.id === actionId) && !actions.some(item => item.id === actionId) &&
-            <option value={actionId}>{l("已删除的 Action", "Deleted action")}</option>}
-          {builtinActions.filter(item => !["builtin-dictionary", "builtin-memory-story"].includes(item.id)).map(item =>
-            <option key={item.id} value={item.id}>{l(item.zh, item.name)}</option>)}
-          {actions.map(item => <option key={item.id} value={item.id}>{item.pinned ? "★ " : ""}{item.name}</option>)}
-        </select></label>
-        <label>{l("模型", "Model")}<select aria-label={l("模型", "Model")} value={modelId} disabled={!catalog?.models.length || !!actionModel}
-          onChange={event => { stop(); setViewingHistory(false); setPreferredModel(event.target.value); persist({ modelId: event.target.value }); }}>
-          {!modelId && <option value="">{l("暂无可用模型", "No models available")}</option>}
-          {catalog?.models.map(item => <option key={item.id} value={item.id}>{prefs.pinned.includes(item.id) ? "★ " : ""}{item.displayName}</option>)}
-        </select></label>
-        <label>{l("领域", "Domain")}<select aria-label={l("领域", "Domain")} value={domainId}
-          onChange={event => { stop(); setViewingHistory(false); setDomain(event.target.value); }}>
-          {!domains.length && <option value="general">General</option>}
-          {domains.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-        </select></label>
-        <button type="button" className="quiet" title={l("刷新模型", "Refresh models")} onClick={() => void refresh().catch(error => setNotice(humanError(error, zh)))}>↻</button>
-      </div>
+      <Popover.Root>
+        <Popover.Trigger className="quiet translation-options-trigger">
+          <SlidersHorizontal size={17} aria-hidden="true" />{t("v3.workbench.tools")}
+        </Popover.Trigger>
+        <Popover.Portal>
+          <Popover.Content className="translation-options-menu" align="end" sideOffset={7} collisionPadding={10}
+            aria-label={t("v3.workbench.tools")}>
+            <label>{l("操作", "Action")}<select aria-label={l("操作", "Action")} value={actionId}
+              onChange={event => { stop(); setViewingHistory(false); setAction(event.target.value); }}>
+              {!builtinActions.some(item => item.id === actionId) && !actions.some(item => item.id === actionId) &&
+                <option value={actionId}>{l("已删除的 Action", "Deleted action")}</option>}
+              {builtinActions.filter(item => !["builtin-dictionary", "builtin-memory-story"].includes(item.id)).map(item =>
+                <option key={item.id} value={item.id}>{l(item.zh, item.name)}</option>)}
+              {actions.map(item => <option key={item.id} value={item.id}>{item.pinned ? "★ " : ""}{item.name}</option>)}
+            </select></label>
+            <label>{l("模型", "Model")}<select aria-label={l("模型", "Model")} value={modelId} disabled={!catalog?.models.length || !!actionModel}
+              onChange={event => { stop(); setViewingHistory(false); setPreferredModel(event.target.value); persist({ modelId: event.target.value }); }}>
+              {!modelId && <option value="">{l("暂无可用模型", "No models available")}</option>}
+              {catalog?.models.map(item => <option key={item.id} value={item.id}>{prefs.pinned.includes(item.id) ? "★ " : ""}{item.displayName}</option>)}
+            </select></label>
+            <label>{l("领域", "Domain")}<select aria-label={l("领域", "Domain")} value={domainId}
+              onChange={event => { stop(); setViewingHistory(false); setDomain(event.target.value); }}>
+              {!domains.length && <option value="general">General</option>}
+              {domains.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+            </select></label>
+            <button type="button" onClick={() => void refresh().catch(error => setNotice(humanError(error, zh)))}>
+              <RotateCw size={15} aria-hidden="true" />{l("刷新模型", "Refresh models")}
+            </button>
+          </Popover.Content>
+        </Popover.Portal>
+      </Popover.Root>
     </div>
+    <ImageFileButtons onFile={file => {
+      stageImage(file);
+      void navigate("/image", { flushSync: true });
+    }} />
     <div className="translation-card surface">
-      <div className="language-row">{languageBar("source")}
-        <button type="button" className="quiet swap" onClick={swap} disabled={!detected || running}
-          aria-label={l("交换语言", "Swap languages")} title={detected ? l("交换语言", "Swap languages") : l("识别源语言后可交换", "Detect a source language before swapping")}><ArrowLeftRight size={19} /></button>
-        {languageBar("target")}
-      </div>
+      <LanguagePairPicker source={sourceLanguage} target={targetLanguage} recentSource={prefs.recentSource} recentTarget={prefs.recentTarget}
+        onSourceChange={value => selectLanguage("source", value)} onTargetChange={value => selectLanguage("target", value)}
+        swap={{ onClick: swap, disabled: !detected || running }} />
       <div className="translation-columns">
         <div className="translation-panel">
           <textarea dir="auto" aria-label={l("原文", "Source text")} placeholder={l("输入要翻译的文本", "Enter text to translate")} value={text}
@@ -278,7 +287,8 @@ export default function Translator({ restored }: { restored?: HistoryItem }) {
         {result?.status === "done" && typeof result.elapsed === "number" && <span>{result.modelName} · {(result.elapsed / 1000).toFixed(1)}s</span>}
       </div>
       {running ? <button className="primary" type="button" onClick={stop}><Square size={15} />{l("停止", "Stop")}</button>
-        : <button className="primary" type="button" disabled={!ready} onClick={() => launch()}><Play size={15} />{l("翻译", "Translate")}</button>}
+        : <button className="primary" type="button" disabled={!ready} onClick={() => launch()}><Play size={15} />
+          {viewingHistory ? t("v4.retranslate") : l("翻译", "Translate")}</button>}
     </div>
     {catalog && !model && <p className="notice" role="status">{l("暂无可用公共模型，请联系管理员。", "No public models are available. Contact your administrator.")}</p>}
     {model && (catalog?.defaultFallback || !!preferredModel && preferredModel !== modelId) && <p className="notice">{l("首选模型已停用，已切换至可用模型。", "The preferred model is unavailable. An available model was selected.")}</p>}

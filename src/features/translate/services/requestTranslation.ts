@@ -63,6 +63,7 @@ export async function requestTranslation(input: TranslationRequest, signal: Abor
         state.historyId = event.historyId;
         state.ttftMs = event.ttftMs;
         if (event.code) state.failure = new ApiError(502, event.code);
+        publish();
         break;
       }
     }

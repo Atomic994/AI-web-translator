@@ -7,7 +7,7 @@ const core = ["tesseract-core-lstm", "tesseract-core-simd-lstm", "tesseract-core
 const assets = {
   "worker.min.js": "tesseract.js/dist/worker.min.js",
   ...Object.fromEntries(core.map(name => [name + ".wasm.js", "tesseract.js-core/" + name + ".wasm.js"])),
-  ...Object.fromEntries(["eng", "chi_sim", "chi_tra", "jpn"].map(language =>
+  ...Object.fromEntries(["eng", "chi_sim", "chi_tra", "jpn", "deu", "fra"].map(language =>
     [language + ".traineddata.gz", `@tesseract.js-data/${language}/4.0.0_best_int/${language}.traineddata.gz`])),
 };
 const files = new Map(Object.entries(assets).map(([name, path]) =>
@@ -23,6 +23,7 @@ for (const [name, license] of [
   files.set("assets/licenses/" + name.split("/").at(-1) + ".txt",
     fileURLToPath(new URL(`../node_modules/${name}/${license}`, import.meta.url)));
 }
+files.set("assets/licenses/tessdata.txt", fileURLToPath(new URL("../docs/TESSDATA-LICENSE.txt", import.meta.url)));
 
 export function ocrAssets(): Plugin {
   return {

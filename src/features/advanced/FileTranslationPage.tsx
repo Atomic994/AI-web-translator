@@ -1,12 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useSession } from "@/features/auth/session";
+import LanguagePairPicker from "@/features/translate/components/LanguagePairPicker";
 import { requestTranslation } from "@/features/translate/services/requestTranslation";
 import { humanError } from "@/lib/api";
-import { ocrLanguages, splitDocument, type TextPart } from "../../../shared/fileLimits";
+import { createRequestId } from "@/lib/requestId";
+import { copyText } from "@/lib/copyText";
+import { splitDocument, type TextPart } from "../../../shared/fileLimits";
 import type { TranslationRequest } from "../../../shared/contracts";
-import { LanguageField, WorkbenchNav, type Label } from "./components";
+import type { Label } from "./components";
 import { downloadText, useCatalog } from "./catalog";
+import ImageFileButtons from "./ImageFileButtons";
+import PhotoReview from "./PhotoReview";
 
 interface Job {
   parts: TextPart[];
@@ -37,24 +42,33 @@ function fileError(error: unknown, l: Label) {
 
 export default function FileTranslationPage({ mode }: { mode: "image" | "document" }) {
   const image = mode === "image";
-  const { i18n } = useTranslation();
+  const { i18n, t } = useTranslation();
   const chinese = i18n.language?.startsWith("zh") ?? false;
   const l: Label = (zh, en) => chinese ? zh : en;
-  const { prefs } = useSession();
+  const { prefs, takeImage } = useSession();
   const { catalog, failure, refresh } = useCatalog(chinese);
   const [source, setSource] = useState(prefs.sourceLanguage);
   const [target, setTarget] = useState(prefs.targetLanguage);
   const [modelChoice, setModel] = useState(prefs.modelId);
-  const [language, setLanguage] = useState(ocrLanguages[0].id as string);
   const [filename, setFilename] = useState("");
+  const [photo, setPhoto] = useState<{ file: File; id: number }>();
+  const [pickerVersion, setPickerVersion] = useState(0);
+  const photoNumber = useRef(0);
   const [text, setText] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState<"reading" | "translating">();
-  const [ocrProgress, setOcrProgress] = useState(0);
+  const [ocrProgress, setOcrProgress] = useState<number>();
+  const [checkedPhoto, setCheckedPhoto] = useState(false);
   const [job, setJob] = useState<Job>();
   const [delta, setDelta] = useState("");
   const task = useRef<AbortController>(null);
   useEffect(() => () => { task.current?.abort(); task.current = null; }, []);
+  useEffect(() => {
+    const file = image ? takeImage() : null;
+    if (!file) return;
+    const id = ++photoNumber.current;
+    queueMicrotask(() => setPhoto({ file, id }));
+  }, [image, takeImage]);
 
   const model = catalog?.models.find(item => item.id === modelChoice) ?? catalog?.models.find(item => item.id === catalog.defaultId);
   const chunkSize = Math.min(2500, catalog?.site.maxInput ?? 2500, model?.maxInput ?? 2500);
@@ -82,19 +96,59 @@ export default function FileTranslationPage({ mode }: { mode: "image" | "documen
     setNotice("");
   }
 
+  function replacePhoto(file?: File) {
+    task.current?.abort();
+    task.current = null;
+    setBusy(undefined);
+    setPhoto(file ? { file, id: ++photoNumber.current } : undefined);
+    if (!file) setPickerVersion(version => version + 1);
+    setCheckedPhoto(false);
+    setText("");
+    resetResult();
+  }
+
+  async function readPhoto(pixels: HTMLCanvasElement, language: string) {
+    if (task.current) { pixels.width = pixels.height = 0; return; }
+    const controller = new AbortController();
+    task.current = controller;
+    setBusy("reading");
+    setOcrProgress(undefined);
+    setCheckedPhoto(false);
+    setNotice("");
+    try {
+      const files = await import("./files");
+      const value = await files.recognizeImage(pixels, language, controller.signal, percent => {
+        if (task.current === controller && !controller.signal.aborted) setOcrProgress(percent);
+      });
+      if (task.current !== controller || controller.signal.aborted) return;
+      resetResult();
+      setText(value);
+      setCheckedPhoto(true);
+    } catch (error) {
+      if (task.current !== controller) return;
+      const code = controller.signal.aborted ? "stopped" : error instanceof Error
+        ? error.name === "TimeoutError" ? "timeout" : error.message : "ocr_assets";
+      setNotice(t(`v4.camera.errors.${code}`, { defaultValue: t("v4.camera.errors.ocr_assets") }));
+    } finally {
+      pixels.width = pixels.height = 0;
+      if (task.current === controller) {
+        task.current = null;
+        setBusy(undefined);
+      }
+    }
+  }
+
   async function read(file: File) {
     if (task.current) return;
     const controller = new AbortController();
     task.current = controller;
     setBusy("reading");
-    setOcrProgress(0);
     resetResult();
     setFilename(file.name);
     setText("");
     try {
       const files = await import("./files");
-      const value = image ? await files.recognizeImage(file, language, controller.signal, setOcrProgress)
-        : await files.readDocument(file, controller.signal);
+      const value = await files.readDocument(file, controller.signal);
       if (!controller.signal.aborted && task.current === controller) setText(value);
     } catch (error) {
       if (task.current === controller) setNotice(controller.signal.aborted ? l("已取消读取。", "Reading stopped.") : fileError(error, l));
@@ -125,7 +179,7 @@ export default function FileTranslationPage({ mode }: { mode: "image" | "documen
         controller.signal.throwIfAborted();
         const part = next.parts[next.index];
         if (part.translate) {
-          const response = await requestTranslation({ ...next.request, requestId: crypto.randomUUID(), text: part.text },
+          const response = await requestTranslation({ ...next.request, requestId: createRequestId(), text: part.text },
             controller.signal, result => {
               if (task.current === controller && !controller.signal.aborted) setDelta(result.output);
             });
@@ -158,58 +212,62 @@ export default function FileTranslationPage({ mode }: { mode: "image" | "documen
   }
 
   return <section className="page-stack" onPaste={event => {
-    if (!image || busy) return;
-    const file = Array.from(event.clipboardData.files).find(item => /^image\/(png|jpeg|webp)$/i.test(item.type));
+    if (!image) return;
+    const file = Array.from(event.clipboardData.files).find(item => item.type.startsWith("image/"));
     if (file) {
       event.preventDefault();
-      void read(file);
+      replacePhoto(file);
     }
   }}>
-    <WorkbenchNav />
     <h1>{image ? l("图片翻译", "Image translation") : l("文档翻译", "Document translation")}</h1>
     <p className="muted">{image ? l("上传或粘贴 JPG、PNG、WebP 进行本地 OCR。单张最多 8 MiB、1200 万像素。", "Upload or paste JPG, PNG or WebP for local OCR. Up to 8 MiB and 12 megapixels.")
       : l("支持 UTF-8 TXT/MD、DOCX 和 PDF 文本层。提取后可编辑，再分段翻译并导出。", "Extract editable text from UTF-8 TXT/MD, DOCX or a PDF text layer, then translate and export it in order.")}</p>
-    <div className="surface settings-card control-row">
-      {image && <label>{l("识别语言", "OCR language")}<select disabled={!!busy} value={language} onChange={event => setLanguage(event.target.value)}>
-        {ocrLanguages.map(option => <option value={option.id} key={option.id}>{option.name}</option>)}
-      </select></label>}
+    {image ? <ImageFileButtons key={pickerVersion} onFile={replacePhoto} /> : <div className="surface settings-card control-row">
       <label>{l("选择文件", "Choose file")}<input type="file" disabled={!!busy}
-        accept={image ? ".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" : ".txt,.md,.docx,.pdf"}
+        accept=".txt,.md,.docx,.pdf"
         onChange={event => {
           const file = event.currentTarget.files?.[0];
           event.currentTarget.value = "";
           if (file) void read(file);
         }} /></label>
       {filename && <span className="muted" dir="auto">{filename}</span>}
-      {busy === "reading" && <span role="status">{image ? l("识别中", "Recognizing") + " " + ocrProgress + "%" : l("读取中…", "Extracting…")}</span>}
-    </div>
+      {busy === "reading" && <span role="status">{l("读取中…", "Extracting…")}</span>}
+    </div>}
+    {photo && <PhotoReview key={photo.id} file={photo.file} busy={!!busy} onRemove={() => replacePhoto()} onRead={readPhoto}
+      onStop={busy === "reading" ? () => task.current?.abort() : undefined}
+      phase={busy === "reading" ? t(ocrProgress === undefined ? "v4.camera.loading" : "v4.camera.recognizing", { percent: ocrProgress })
+        : checkedPhoto && !busy ? t("v4.camera.proofread") : ""} />}
     <p className="muted">{l("文件在浏览器中处理。点击翻译后，只有下方文字会发给所选模型并计入额度。此页的文本和结果仅保存在当前页面。", "Files are processed in your browser. Translate sends only the editable text below to the selected model and uses your quota. Text and results stay on this page.")}</p>
     {failure && <p className="notice error" role="alert">{failure} <button onClick={() => void refresh()}>{l("刷新模型", "Refresh models")}</button></p>}
     <fieldset className="control-row" disabled={!!busy}>
-      <LanguageField label={l("源语言", "Source language")} value={source} automatic={l("自动检测", "Detect language")}
-        onChange={value => { setSource(value); resetResult(); }} />
-      <LanguageField label={l("目标语言", "Target language")} value={target} onChange={value => { setTarget(value); resetResult(); }} />
       <label>{l("模型", "Model")}<select aria-label={l("模型", "Model")} value={model?.id ?? ""} onChange={event => { setModel(event.target.value); resetResult(); }}>
         {!model && <option value="">{l("暂无公共模型", "No public models")}</option>}
         {catalog?.models.map(item => <option key={item.id} value={item.id}>{item.displayName}</option>)}
       </select></label>
     </fieldset>
-    <div className="surface translation-columns advanced-results">
-      <label className="translation-panel"><span>{l("可编辑原文", "Editable source")}</span>
-        <textarea dir="auto" value={text} disabled={!!busy} maxLength={120_000} onChange={event => { setText(event.target.value); resetResult(); }} />
-      </label>
-      <label className="translation-panel translated"><span>{l("译文", "Translation")}</span>
-        <textarea dir="auto" readOnly value={output + delta} />
-      </label>
+    <div className="surface">
+      <LanguagePairPicker source={source} target={target} recentSource={prefs.recentSource} recentTarget={prefs.recentTarget} disabled={!!busy}
+        onSourceChange={value => { setSource(value); resetResult(); }} onTargetChange={value => { setTarget(value); resetResult(); }} />
+      <div className="translation-columns advanced-results">
+        <label className="translation-panel"><span>{l("可编辑原文", "Editable source")}</span>
+          <textarea dir="auto" value={text} disabled={!!busy} maxLength={120_000} onChange={event => { setText(event.target.value); resetResult(); }} />
+        </label>
+        <label className="translation-panel translated"><span>{l("译文", "Translation")}</span>
+          <textarea dir="auto" readOnly value={output + delta} />
+        </label>
+      </div>
     </div>
     {plan.error != null && <p role="alert" className="notice error">{fileError(plan.error, l)}</p>}
     {lacksQuota && !finished && <p role="status" className="notice">{l("今日剩余额度不足以翻译剩余片段。可减少原文，或等待额度重置。", "Today's quota cannot cover the remaining sections. Shorten the text or wait for the quota to reset.")}</p>}
     {notice && <p className="notice" role="status">{notice}</p>}
     <div className="control-row">
-      {busy ? <button className="primary" type="button" onClick={() => task.current?.abort()}>{l("停止", "Stop")}</button>
+      {busy ? (image && busy === "reading" ? null
+        : <button className="primary" type="button" onClick={() => task.current?.abort()}>{l("停止", "Stop")}</button>)
         : <button className="primary" type="button" disabled={!model || !plan.count || lacksQuota || !!finished} onClick={() => void translate()}>
           {job ? l("继续翻译", "Resume translation") : l("开始翻译", "Translate")}</button>}
       {finished && <button type="button" onClick={() => downloadText(output, safeName)}>{l("导出 UTF-8", "Export UTF-8")}</button>}
+      {image && finished && <button type="button" onClick={() => void copyText(output)
+        .then(() => setNotice(t("v4.copy.done")), () => setNotice(t("v4.copy.failed")))}>{t("v4.copy.translation")}</button>}
       {text && <span className="muted" role="status">{job ? `${completedSegments} / ${totalSegments}` : totalSegments} {l("个片段", "sections")}</span>}
     </div>
   </section>;

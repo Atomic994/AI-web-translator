@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useSession } from "@/features/auth/session";
+import LanguagePairPicker from "@/features/translate/components/LanguagePairPicker";
 import { requestTranslation, type Result } from "@/features/translate/services/requestTranslation";
 import { humanError } from "@/lib/api";
-import { LanguageField, WorkbenchNav, type Label } from "./components";
+import { createRequestId } from "@/lib/requestId";
+import type { Label } from "./components";
 import { downloadText, useCatalog } from "./catalog";
 import type { PublicModel, TranslationRequest } from "../../../shared/contracts";
 
@@ -46,7 +48,7 @@ export default function ComparePage() {
     const controller = new AbortController();
     requests.current.set(model.id, controller);
     try {
-      await requestTranslation({ ...input, modelId: model.id, requestId: crypto.randomUUID() }, controller.signal, update => {
+      await requestTranslation({ ...input, modelId: model.id, requestId: createRequestId() }, controller.signal, update => {
         if (requests.current.get(model.id) === controller) setResults(values => ({ ...values, [model.id]: update }));
       });
     } finally {
@@ -62,7 +64,6 @@ export default function ComparePage() {
   }
 
   return <section className="page-stack">
-    <WorkbenchNav />
     <h1>{l("多模型对照", "Compare models")}</h1>
     <p className="muted">{l("为同一份原文选择 2 或 3 个公共模型。每个模型单独收到原文、计入额度并显示结果。", "Choose two or three public models for the same text. Each model receives the text separately and uses its own request quota.")}</p>
     {failure && <p className="notice error" role="alert">{failure} <button onClick={() => void refresh()}>{l("刷新模型", "Refresh models")}</button></p>}
@@ -76,13 +77,14 @@ export default function ComparePage() {
           reset();
         }} />{model.displayName}</label>)}
     </fieldset>
-    <fieldset className="control-row" disabled={running}>
-      <LanguageField label={l("源语言", "Source language")} value={source} automatic={l("自动检测", "Detect language")}
-        onChange={value => { setSource(value); reset(); }} />
-      <LanguageField label={l("目标语言", "Target language")} value={target} onChange={value => { setTarget(value); reset(); }} />
-    </fieldset>
-    <label className="form-stack">{l("原文", "Source text")}<textarea rows={5} dir="auto" disabled={running} maxLength={20_000} value={text}
-      onChange={event => { setText(event.target.value); reset(); }} /></label>
+    <div className="surface">
+      <LanguagePairPicker source={source} target={target} recentSource={prefs.recentSource} recentTarget={prefs.recentTarget} disabled={running}
+        onSourceChange={value => { setSource(value); reset(); }} onTargetChange={value => { setTarget(value); reset(); }} />
+      <label className="translation-panel"><span className="sr-only">{l("原文", "Source text")}</span>
+        <textarea rows={5} dir="auto" disabled={running} maxLength={20_000} value={text}
+          onChange={event => { setText(event.target.value); reset(); }} />
+      </label>
+    </div>
     <p className={chars > maxInput ? "over-limit" : "muted"}>{chars.toLocaleString()} / {maxInput.toLocaleString()}</p>
     {lacksQuota && <p className="notice" role="status">{l("今日剩余额度不足以运行这些模型。", "Today's remaining quota cannot cover all selected models.")}</p>}
     <div className="control-row">

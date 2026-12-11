@@ -1,6 +1,7 @@
 import { lazy, Suspense, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api, humanError } from "@/lib/api";
+import { createRequestId } from "@/lib/requestId";
 import { LANGUAGES } from "@/constants/languages";
 import useTranslate from "@/features/translate/hooks/useTranslate";
 
@@ -40,7 +41,7 @@ export default function DictionaryPanel({ selected, context, source, target, mod
       event.preventDefault();
       if (!valid || !modelId || result?.status === "running") return;
       setMessage("");
-      void start({ requestId: crypto.randomUUID(), actionId: "builtin-dictionary", domainId: "general",
+      void start({ requestId: createRequestId(), actionId: "builtin-dictionary", domainId: "general",
         text: queryWord, sourceLanguage, targetLanguage: target, modelId, saveHistory: false, contextText }).then(onDone).catch(() => {});
     }}>
       <input aria-label={l("单词或短语", "Word or phrase")} maxLength={120} value={word} onChange={event => setWord(event.target.value)} />

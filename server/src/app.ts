@@ -6,6 +6,7 @@ import { data } from "./data.ts";
 import { first } from "./db/index.ts";
 import { translation } from "./translation.ts";
 import { learning } from "./learning.ts";
+import { loginBackground, publishedLoginPhoto } from "./login-background.ts";
 
 export const api = new Hono<App>().basePath("/api");
 api.onError((error, c) => {
@@ -31,7 +32,9 @@ api.get("/health/ready", async c => {
 });
 api.get("/site", async c => {
   const site = await settings(c.env.db);
-  return c.json({ name: site.name, registration: site.registration });
+  // Background failures have no bearing on the public registration policy.
+  const loginPhoto = await publishedLoginPhoto(c.env.db).catch(() => undefined);
+  return c.json({ name: site.name, registration: site.registration, loginPhoto });
 });
 api.route("/auth", auth);
 api.use("*", async (c, next) => {
@@ -42,6 +45,7 @@ api.use("/admin/*", async (c, next) => {
   if (c.get("user").role !== "admin") throw new Fault(403, "administrator_required");
   await next();
 });
+api.route("/admin/login-background", loginBackground);
 api.route("/admin", admin);
 api.route("/", translation);
 api.route("/", data);

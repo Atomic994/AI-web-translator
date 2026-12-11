@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { mockText, password } from "../fixtures.ts";
+import { browserAdminSession } from "../unsplash-fixture.ts";
 
 test("invited account translates, restores history and signs out across widths", async ({ page, playwright }, info) => {
   const origin = "http://localhost:5270";
@@ -26,18 +27,25 @@ test("invited account translates, restores history and signs out across widths",
     await page.getByRole("button", { name: "Create an account" }).click();
     await expect(page).toHaveURL(origin + "/", { timeout: 25_000 });
     await expect(page.getByRole("heading", { name: "Text translation" })).toBeVisible();
+    const account = page.getByRole("button", { name: `Account menu for ${username}` });
+    await page.getByRole("button", { name: "Translation options" }).click();
     await expect(page.getByLabel("Model", { exact: true })).toHaveValue(/^[\w-]{36}$/);
-    await page.getByRole("link", { name: "Settings", exact: true }).click();
+    await page.keyboard.press("Escape");
+    await account.click();
+    await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
+    await expect(page.getByRole("link", { name: "Administration", exact: true })).toHaveCount(0);
+    await page.getByRole("button", { name: "History and privacy" }).click();
     page.once("dialog", dialog => dialog.accept());
     await page.getByLabel("Save cloud history").click();
     await expect(page.getByLabel("Save cloud history")).toBeChecked();
     await expect(page.getByRole("status")).toContainText("Saved");
-    await page.getByLabel("Theme").selectOption("dark");
+    await page.getByRole("button", { name: "Appearance and language" }).click();
+    await page.getByRole("button", { name: "Dark", exact: true }).click();
     await expect(page.locator("html")).toHaveClass("dark");
-    await page.getByLabel("Theme").selectOption("light");
+    await page.getByRole("button", { name: "Light · Lavender", exact: true }).click();
     await expect(page.locator("html")).not.toHaveClass("dark");
-    await page.getByRole("link", { name: "AI Web Translator" }).click();
-    await page.getByRole("group", { name: "Target language" }).getByRole("button", { name: "Chinese (Simplified)", exact: true }).click();
+    await expect(page.getByRole("status")).toContainText("Saved");
+    await page.getByRole("link", { name: "Close settings" }).click();
     const source = page.getByRole("textbox", { name: "Source text" });
     await source.fill("This is an English fixture for browser testing.");
     await source.press("Control+Enter");
@@ -52,20 +60,86 @@ test("invited account translates, restores history and signs out across widths",
         await page.screenshot({ path: info.outputPath("translator-" + width + ".png"), fullPage: true });
       }
     }
-    await page.getByRole("button", { name: "Search target languages" }).click();
-    await page.getByRole("dialog").getByRole("textbox").fill("Deutsch");
-    await expect(page.getByRole("dialog").getByRole("button", { name: "German de", exact: true })).toBeVisible();
+    const targetLanguage = page.getByRole("button", { name: /^Target language:/ });
+    await targetLanguage.click();
+    await page.getByRole("searchbox", { name: "Search languages" }).fill("Deutsch");
+    await expect(page.getByRole("dialog").getByRole("button", { name: "German", exact: true })).toBeVisible();
     await page.keyboard.press("Escape");
+    await expect(targetLanguage).toBeFocused();
     page.once("dialog", dialog => dialog.accept());
     await page.getByRole("button", { name: "Favorite translation" }).click();
     await expect(page.getByRole("button", { name: "Favorite translation" })).toHaveAttribute("aria-pressed", "true");
+    await page.getByRole("navigation", { name: "Site navigation" }).getByRole("link", { name: "Library" }).click();
     await page.getByRole("link", { name: "Favorites", exact: true }).click();
     await page.getByRole("button", { name: "Restore", exact: true }).click();
     await expect(output).toHaveValue(mockText);
     await page.goto("/admin");
     await expect(page.getByRole("alert")).toContainText("administrator");
-    await page.getByRole("button", { name: "Sign out" }).click();
+    await account.click();
+    await page.getByRole("menuitem", { name: "Sign out" }).click();
     await expect(page).toHaveURL(/\/login$/);
     expect(await page.evaluate(() => Object.values(localStorage).join(" "))).not.toContain(mockText);
   } finally { await admin.dispose(); }
+});
+
+test("language menus search both sides and stay usable on a narrow screen", async ({ page }, info) => {
+  await page.context().addCookies([{ name: "translator", value: browserAdminSession, url: "http://localhost:5270" }]);
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto("/");
+  const source = page.getByRole("button", { name: /^Source language:/ });
+  const target = page.getByRole("button", { name: /^Target language:/ });
+  const sourceMenu = page.getByRole("dialog", { name: "Choose source language" });
+  const targetMenu = page.getByRole("dialog", { name: "Choose target language" });
+  const search = page.getByRole("searchbox", { name: "Search languages" });
+  await source.press("Enter");
+  await expect(sourceMenu.getByRole("button", { name: "Detect language", exact: true })).toBeVisible();
+  expect(await sourceMenu.getByRole("button").count()).toBeGreaterThan(100);
+  await expect(search).toBeFocused();
+  await search.fill("nihongo");
+  await search.press("ArrowDown");
+  const japanese = sourceMenu.getByRole("button", { name: "Japanese", exact: true });
+  await expect(japanese).toBeFocused();
+  await japanese.press("Enter");
+  await expect(source).toHaveAccessibleName("Source language: Japanese");
+  await expect(source).toBeFocused();
+  await source.click();
+  await expect(sourceMenu.getByRole("button", { name: "Japanese", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await target.click();
+  await expect(sourceMenu).toHaveCount(0);
+  await expect(targetMenu.getByRole("button", { name: "Detect language", exact: true })).toHaveCount(0);
+  await search.fill("no-languages-match-this");
+  await expect(targetMenu.getByRole("status")).toHaveText("No matching languages");
+  await search.fill("fr-CA");
+  await search.press("Enter");
+  await expect(target).toHaveAccessibleName("Target language: Canadian French");
+  await page.getByRole("button", { name: "Swap languages" }).click();
+  await expect(source).toHaveAccessibleName("Source language: Canadian French");
+  await expect(target).toHaveAccessibleName("Target language: Japanese");
+  await target.click();
+  const bounds = await targetMenu.boundingBox();
+  expect(bounds?.width).toBeGreaterThan(260);
+  expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(320);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  if (info.project.name === "chromium") await page.screenshot({ path: info.outputPath("mobile-language-picker.png") });
+  await page.getByRole("heading", { name: "Text translation" }).click();
+  await expect(targetMenu).toHaveCount(0);
+
+  const modes = page.getByRole("navigation", { name: "Translation modes" });
+  for (const [label, path, title] of [
+    ["Image", "/image", "Image translation"],
+    ["Document", "/document", "Document translation"],
+    ["Compare", "/compare", "Compare models"],
+  ]) {
+    if (label === "Image") await modes.getByRole("link", { name: label, exact: true }).click();
+    else {
+      await modes.getByRole("button", { name: "More tools" }).click();
+      await page.getByRole("dialog", { name: "More tools" }).getByRole("link", { name: label, exact: true }).click();
+    }
+    await expect(page).toHaveURL(new RegExp(`${path}$`));
+    await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
+    await target.click();
+    await expect(targetMenu.getByRole("heading", { name: "All languages" })).toBeVisible();
+    await targetMenu.getByRole("button", { name: "Close language list" }).click();
+    await expect(targetMenu).toHaveCount(0);
+  }
 });

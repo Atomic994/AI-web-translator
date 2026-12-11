@@ -13,6 +13,8 @@ export const ocrLanguages = [
   { id: "chi_sim+eng", name: "简体中文 + English" },
   { id: "chi_tra+eng", name: "繁體中文 + English" },
   { id: "jpn+eng", name: "日本語 + English" },
+  { id: "deu+eng", name: "Deutsch + English" },
+  { id: "fra+eng", name: "Français + English" },
 ] as const;
 
 export interface TextPart { text: string; translate: boolean }
@@ -70,7 +72,15 @@ export function imageInfo(buffer: ArrayBuffer): ImageInfo {
   };
   if (view.getUint32(0) === 0x89504e47 && view.getUint32(4) === 0x0d0a1a0a && match(12, "IHDR")) {
     if (view.getUint32(8) !== 13) throw new Error("invalid_image");
+    for (let offset = 8; offset + 12 <= view.byteLength;) {
+      if (match(offset + 4, "acTL")) throw new Error("animated_image");
+      if (match(offset + 4, "IDAT")) break;
+      offset += 12 + view.getUint32(offset);
+    }
     return info("png", view.getUint32(16), view.getUint32(20));
+  }
+  if (match(4, "ftyp") && ["heic", "heix", "hevc", "hevx", "mif1", "msf1"].some(brand => match(8, brand))) {
+    throw new Error("heic_image");
   }
   if (view.getUint16(0) === 0xffd8) {
     let offset = 2;

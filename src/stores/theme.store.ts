@@ -1,26 +1,35 @@
 import { create } from "zustand";
+import { defaultWallpaper, matchingPalette, readAccountAppearance, readGuestPalette, saveAccountAppearance,
+  saveGuestPalette, type Palette, type ThemeMode, type Wallpaper } from "@/lib/appearance";
 
-export type ThemeMode = "light" | "dark" | "system";
-
-type ThemeState = {
-    mode: ThemeMode;
-    setMode: (mode: ThemeMode) => void;
+interface ThemeState {
+  account: string | null;
+  palette: Palette;
+  wallpaper: Wallpaper;
+  selectGuest: (palette: Palette) => void;
+  activate: (id: string, mode: ThemeMode, preview?: Palette) => void;
+  leave: () => void;
+  setWallpaper: (id: string, wallpaper: Wallpaper) => boolean;
 }
 
-const STORAGE_KEY = "theme-mode";
-
-function getInitialMode(): ThemeMode {
-    const saved = localStorage.getItem(STORAGE_KEY) as ThemeMode | null;
-    if (saved === "light" || saved === "dark" || saved === "system") {
-        return saved;
-    }
-    return "system";
-}
-
-export const useThemeStore = create<ThemeState>((set) => ({
-    mode: typeof window === "undefined" ? "system" : getInitialMode(),
-    setMode: (mode) => {
-        localStorage.setItem(STORAGE_KEY, mode);
-        set({ mode });
-    }
-}))
+export const useThemeStore = create<ThemeState>((set, get) => ({
+  account: null,
+  palette: readGuestPalette(),
+  wallpaper: defaultWallpaper,
+  selectGuest(palette) {
+    if (get().account !== null) return;
+    saveGuestPalette(palette);
+    set({ palette });
+  },
+  activate(id, mode, preview) {
+    const { palette, wallpaper } = readAccountAppearance(id);
+    set({ account: id, palette: matchingPalette(mode, preview ?? palette), wallpaper });
+  },
+  leave() { set({ account: null, palette: readGuestPalette(), wallpaper: defaultWallpaper }); },
+  setWallpaper(id, wallpaper) {
+    if (get().account !== id) return false;
+    const saved = saveAccountAppearance(id, { wallpaper });
+    set({ wallpaper });
+    return saved;
+  },
+}));

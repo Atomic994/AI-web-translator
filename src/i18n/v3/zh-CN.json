@@ -1,0 +1,37 @@
+{
+  "navigation": {
+    "site": "网站导航", "history": "历史", "favorites": "收藏", "learning": "学习", "settings": "设置", "admin": "管理", "signOut": "退出", "workspace": "返回翻译工作台", "retry": "重试", "loading": "正在加载…", "signingOut": "正在退出…", "adminRequired": "此页面仅管理员可访问"
+  },
+  "workbench": {
+    "translate": "翻译", "library": "记录与学习", "modes": "翻译方式", "text": "文本", "image": "图片", "document": "文档", "compare": "模型对照",
+    "accountMenu": "{{username}} 的账户菜单", "administrator": "管理员", "personal": "个人设置", "administration": "站点管理", "tools": "翻译选项", "restoreSiteName": "使用默认站名", "more": "更多工具", "closeTools": "关闭工具"
+  },
+  "languagePicker": {
+    "pair": "翻译语言", "source": "源语言", "target": "目标语言", "chooseSource": "选择源语言", "chooseTarget": "选择目标语言", "detect": "自动检测", "swap": "交换语言", "swapUnavailable": "识别源语言后可交换", "close": "关闭语言列表", "search": "搜索语言", "recent": "最近使用", "all": "所有语言", "empty": "没有匹配的语言"
+  },
+  "auth": {
+    "login": "登录", "register": "邀请码注册", "reset": "重置密码", "resetDone": "密码已重置，请使用新密码登录。", "checkingRegistration": "正在检查邀请码注册状态…", "inviteIntro": "使用管理员发放的邀请码开通账号。", "registrationClosed": "暂未开放邀请码注册。", "resetIntro": "请输入管理员签发的重置令牌。", "username": "用户名", "password": "密码", "confirm": "确认密码", "token": "重置令牌", "invite": "邀请码", "show": "显示密码", "hide": "隐藏密码", "working": "处理中…", "back": "返回登录", "registerLink": "邀请码注册", "resetLink": "使用重置令牌", "photoBy": "摄影", "photoOn": "来自"
+  },
+  "errors": {
+    "invalid_credentials": "用户名或密码错误", "invite_unavailable": "邀请码无效、已用完、过期或撤销", "username_unavailable": "此用户名已被使用", "password_mismatch": "两次输入的密码不一致", "invalid_input": "请检查字段格式和长度", "rate_limited": "操作过于频繁，请稍后再试", "reset_unavailable": "重置令牌已失效", "registration_paused": "暂未开放邀请码注册", "network_error": "请求失败，请检查连接并重试", "request_failed": "请求失败，请重试。", "preference_account_changed": "登录账号已切换，请重新打开设置。",
+    "unsplash_key_required": "请先填写 Unsplash Access Key。", "unsplash_key_unavailable": "无法读取已保存的 Access Key，请填写新 Key。", "unsplash_key_rejected": "Unsplash 拒绝了该 Access Key，请检查密钥和应用状态。", "unsplash_not_found": "Unsplash 图集或照片不存在或不可用。", "unsplash_rate_limited": "Unsplash 请求已达到限额，请在额度恢复后重试。", "unsplash_unavailable": "暂时无法访问 Unsplash，请稍后重试。", "unsplash_timeout": "等待 Unsplash 响应超时。", "unsplash_invalid_photo": "Unsplash 返回的照片数据无效。", "unsplash_photo_unavailable": "这张照片在当前图集中已不可用，请重新测试连接。", "unsplash_selection_required": "请填写图集并选择一张照片。", "unsplash_empty_collection": "此 Unsplash 图集中没有照片。", "unsplash_no_suitable_photos": "图集前 12 张照片中没有合适的封面。请选择竖图尺寸至少为 1200 × 1440 的图集。", "unsplash_download_failed": "Unsplash 下载记录提交失败，当前已发布的背景继续使用。", "unsplash_revision_changed": "配置已更新或另一位管理员正在应用。请重新加载已发布配置后核对草稿。", "upstream_origin_denied": "部署环境无法访问 Unsplash，请检查服务端出站配置。"
+  },
+  "settings": {
+    "title": "账户设置", "back": "返回设置", "close": "关闭设置", "groups": {"appearance": "外观与语言", "translation": "翻译偏好", "voice": "语音", "privacy": "历史与隐私", "account": "账户与安全", "legacy": "旧版数据"},
+    "saving": "保存中…", "saved": "已保存", "saveFailed": "保存失败。", "language": "界面语言", "browserDefault": "浏览器默认", "model": "默认模型", "modelsFailed": "模型列表加载失败。", "noModels": "暂无公共模型，请联系管理员。", "siteDefault": "站点默认", "pinned": "置顶模型", "autoTranslate": "自动翻译（计入额度）", "usageHelp": "如何计算用量？", "usage": "自动翻译和手动请求均计入账号额度。可用模型和额度由管理员设置。", "voice": "首选语音", "autoVoice": "按语言自动选择", "noVoices": "浏览器没有提供语音列表，请检查设备语音设置。", "speechRate": "发音速度", "speechPrivacy": "浏览器语音服务可能使用网络。", "history": "保存云端历史", "historyConfirm": "将完成的原文和译文保存到此账号的历史？", "historyHelp": "启用后，已完成翻译的原文和译文会保存到此账号。关闭后保留已有历史和收藏。", "changePassword": "修改密码", "currentPassword": "当前密码", "newPassword": "新密码", "confirmNewPassword": "确认新密码", "changeAndSignOut": "修改密码并退出"
+  },
+  "appearance": {
+    "theme": "界面主题", "palettes": {"system": "跟随系统", "lavender": "浅色 · 雾紫", "dark": "深色", "sage": "鼠尾草绿", "sand": "暖砂", "midnight": "午夜蓝"},
+    "wallpaper": "工作区背景", "kinds": {"default": "默认", "solid": "纯色", "gradient": "渐变", "image": "图片"}, "strength": "强度", "color": "颜色", "chooseImage": "选择 JPG、PNG 或 WebP", "preview": "工作区预览", "localHelpTitle": "外观保存在哪里？", "localHelp": "跟随系统、浅色和深色三态随账号同步。具体色板和工作区图片只保存在本设备。图片会缩小后本地保存。单张上限为 8 MB、边长 6000 px、总像素 1200 万。", "restore": "恢复默认外观", "storageUnavailable": "浏览器存储不可用，外观仅在当前页面临时生效。", "wallpaperSize": "图片为空、文件太大或无法压缩到存储上限。", "wallpaperType": "请选择可读取的 JPG、PNG 或 WebP 图片。", "wallpaperDimensions": "图片尺寸超出限制。"
+  },
+  "legacy": {
+    "notice": "旧版密钥可能仍在浏览器中。预览仅从本机读取，按项确认后才会迁移。", "preview": "预览可迁移设置", "targetConfirm": "将旧目标语言应用到账号", "applyTarget": "应用目标语言", "download": "下载配置预览（无密钥）", "promptConfirm": "将提示词导入当前账号的私人 Action？", "imported": "已导入", "importPrompt": "导入为私人 Action", "providerConfirm": "导入为禁用的供应商？请在后台配置密钥和模型。", "importProvider": "导入供应商基础配置", "danger": "清除旧版数据", "clearScope": "清除本设备的旧版翻译器数据库和偏好。云端历史、收藏和当前账号设置会保留。", "clearConfirm": "确认永久清除本机旧版数据？", "clear": "删除旧版数据"
+  },
+  "admin": {
+    "title": "管理后台", "groups": {"usage": "概览", "users": "用户", "invites": "邀请码", "providers": "供应商", "models": "模型", "domains": "领域模板", "settings": "站点设置", "audit": "审计"},
+    "site": {"site": "站点与注册", "defaults": "翻译默认值", "usage": "用量与并发", "retention": "历史保留与超时", "session": "会话策略", "background": "登录背景"}, "save": "保存设置", "unsaved": "有未保存的修改"
+  },
+  "unsplash": {
+    "scope": "应用到桌面的登录、邀请码注册和密码重置页。", "source": "图片来源", "local": "项目本地背景", "remotePublished": "Unsplash 已生效", "localPublished": "本地背景已生效", "key": "Unsplash Access Key", "keyConfigured": "已配置，留空沿用", "keyPlaceholder": "填写 Access Key", "collection": "图集 ID", "developerApp": "Unsplash 开发者应用", "keyHelp": "填写自己的 Access Key 和图集 ID。保存时密钥在服务端加密。", "test": "测试连接", "testOk": "连接成功，选择一张照片预览。", "candidates": "图集照片", "desktopPreview": "桌面裁切预览", "mobileNote": "手机仅显示表单，无需加载桌面图片。", "imageFailed": "远程照片加载失败，预览已切换到本地背景。", "apply": "保存并应用", "disable": "切回本地背景", "clear": "移除 Key", "confirmClear": "移除 Unsplash Access Key 并切回本地背景？", "working": "处理中…", "applied": "已发布 Unsplash 登录背景。", "cleared": "Key 已移除，本地背景已生效。", "localSaved": "本地背景已生效。", "unsaved": "有未保存的修改", "reload": "重新加载配置", "reloaded": "已重新获取发布配置。", "loadFailed": "登录背景配置加载失败。"
+  }
+}

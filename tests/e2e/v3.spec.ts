@@ -1,0 +1,453 @@
+import { readFileSync } from "node:fs";
+import { text } from "node:stream/consumers";
+import { expect, test, type APIRequestContext, type Page, type Playwright } from "@playwright/test";
+import { password } from "../fixtures.ts";
+import { browserAdminSession, unsplashCollection, unsplashKey } from "../unsplash-fixture.ts";
+
+const origin = "http://localhost:5270";
+const headers = { Origin: origin };
+const localCover = "**/login-cover/between-languages-*.webp";
+const remoteCover = "https://images.unsplash.com/**";
+const coverFixture = "public/login-cover/between-languages-960.webp";
+const adminState = { name: "translator", value: browserAdminSession, url: origin };
+const html = (page: Page) => page.locator("html");
+
+function adminRequest(playwright: Playwright) {
+  return playwright.request.newContext({ baseURL: origin, extraHTTPHeaders: { ...headers, Cookie: `translator=${browserAdminSession}` } });
+}
+async function invite(admin: APIRequestContext) {
+  const response = await admin.post("/api/admin/invites", { data: { maxUses: 1 } });
+  expect(response.status()).toBe(201);
+  return (await response.json())[0].code as string;
+}
+async function createMember(page: Page, admin: APIRequestContext) {
+  const username = "v3-" + crypto.randomUUID().slice(0, 10);
+  const response = await page.request.post("/api/auth/register", {
+    headers, data: { username, password, confirmPassword: password, inviteCode: await invite(admin) },
+  });
+  expect(response.status()).toBe(201);
+  return username;
+}
+async function signIn(page: Page, username: string, newPassword = password) {
+  await page.getByLabel("Username", { exact: true }).fill(username);
+  await page.getByLabel("Password", { exact: true }).fill(newPassword);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+}
+
+test("auth splits at 768 pixels, fetches one desktop asset and tolerates missing backgrounds", async ({ page }) => {
+  await page.setViewportSize({ width: 767, height: 844 });
+  const photos: string[] = [];
+  page.on("request", request => {
+    if (request.url().includes("/between-languages-") || request.url().startsWith("https://images.unsplash.com/")) photos.push(request.url());
+  });
+  for (const [path, title] of [["/login", "Sign in"], ["/register", "Create an account"], ["/reset-password", "Reset password"]]) {
+    await page.goto(path);
+    await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
+    await expect(page.locator(".auth-backdrop img")).toHaveCount(0);
+  }
+  expect(photos).toEqual([]);
+  for (const [width, height] of [[768, 1024], [1440, 900], [1920, 1080]]) {
+    await page.goto("about:blank");
+    await page.setViewportSize({ width, height });
+    photos.length = 0;
+    await page.goto("/login");
+    const cover = page.locator(".auth-backdrop img");
+    await expect.poll(() => cover.evaluate(image => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+    expect(photos).toHaveLength(1);
+    expect((await page.locator(".auth-backdrop").boundingBox())?.width).toBe(width / 2);
+    expect((await page.getByRole("heading", { level: 1 }).boundingBox())?.width).toBeLessThanOrEqual(334);
+  }
+  await page.route(localCover, route => route.abort());
+  await page.goto("/login");
+  await expect(page.getByLabel("Username", { exact: true })).toBeEditable();
+  await expect(page.locator(".auth-backdrop img")).toHaveCount(0);
+  await page.setViewportSize({ width: 320, height: 640 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  await page.goto("/register");
+  await page.getByLabel("Password", { exact: true }).focus();
+  await page.setViewportSize({ width: 320, height: 350 });
+  const submit = page.getByRole("button", { name: "Create an account" });
+  await submit.scrollIntoViewIfNeeded();
+  await expect(submit).toBeInViewport();
+});
+
+test("auth handles closed registration, bad credentials and a one-time password reset", async ({ page, playwright }) => {
+  const admin = await adminRequest(playwright);
+  try {
+    const username = await createMember(page, admin);
+    const users = await (await admin.get(`/api/admin/users?q=${username}`)).json();
+    const reset = await admin.post(`/api/admin/users/${users[0].id}/reset-password`);
+    expect(reset.ok()).toBeTruthy();
+    const { token } = await reset.json();
+    await page.route("**/api/site", async route => {
+      const response = await route.fetch();
+      await route.fulfill({ response, json: { ...await response.json(), registration: false } });
+    });
+    await page.goto("/register");
+    await expect(page.getByRole("status")).toContainText("Invitation registration is currently closed");
+    await expect(page.getByRole("button", { name: "Create an account" })).toHaveCount(0);
+    await page.getByRole("link", { name: "Back to sign in" }).click();
+    await expect(page.getByRole("link", { name: "Register with invitation" })).toHaveCount(0);
+    const passwordField = page.getByLabel("Password", { exact: true });
+    await expect(passwordField).toHaveAttribute("autocomplete", "current-password");
+    await passwordField.fill("fixture");
+    await page.getByRole("button", { name: "Show password" }).press("Enter");
+    await expect(passwordField).toHaveAttribute("type", "text");
+    await page.getByRole("button", { name: "Hide password" }).press("Enter");
+    await expect(passwordField).toHaveAttribute("type", "password");
+    await signIn(page, username, "wrong-password");
+    await expect(page.getByRole("alert")).toContainText("Incorrect username or password");
+    await expect(page.getByLabel("Username", { exact: true })).toHaveValue(username);
+    await expect(passwordField).toBeEmpty();
+    await page.getByRole("link", { name: "Use a reset token" }).click();
+    await expect(passwordField).toHaveAttribute("autocomplete", "new-password");
+    const newPassword = password + " reset";
+    for (const value of ["invalid-fixture-token", token]) {
+      await page.locator("[name=token]").fill(value);
+      await passwordField.fill(newPassword);
+      await page.getByLabel("Confirm password").fill(newPassword);
+      await page.getByRole("button", { name: "Reset password" }).click();
+      if (value !== token) await expect(page.getByRole("alert")).toContainText("reset token is unavailable");
+    }
+    await expect(page.getByRole("status")).toContainText("Password reset");
+    await signIn(page, username, newPassword);
+    await expect(page.getByRole("heading", { name: "Text translation" })).toBeVisible();
+    expect((await page.request.post("/api/auth/reset-password", {
+      headers, data: { token, password, confirmPassword: password },
+    })).status()).toBe(400);
+  } finally { await admin.dispose(); }
+});
+
+test("six palettes, system changes, save rollback, workspace backgrounds and account isolation", async ({ page, playwright }) => {
+  const admin = await adminRequest(playwright);
+  try {
+    await page.addInitScript(() => {
+      if (!localStorage.getItem("translator.appearance.guest")) localStorage.setItem("translator.appearance.guest", "sand");
+    });
+    await page.goto("/login");
+    await expect(html(page)).toHaveAttribute("data-palette", "sand");
+    const accountA = await createMember(page, admin);
+    await page.goto("/settings?section=appearance");
+    const theme = (name: string) => page.getByRole("button", { name, exact: true });
+    const saved = page.getByRole("status").filter({ hasText: /^Saved$/ });
+    await expect(page.getByRole("group", { name: "Theme", exact: true }).getByRole("button")).toHaveCount(6);
+    await page.emulateMedia({ colorScheme: "dark" });
+    await expect(html(page)).toHaveClass("dark");
+    await page.emulateMedia({ colorScheme: "light" });
+    await expect(html(page)).not.toHaveClass("dark");
+    for (const [name, palette, dark] of [
+      ["Light · Lavender", "lavender", false], ["Dark", "dark", true], ["Sage", "sage", false],
+      ["Warm sand", "sand", false], ["Midnight blue", "midnight", true],
+    ] as const) {
+      await theme(name).click();
+      await expect(saved).toBeVisible();
+      await expect(html(page)).toHaveAttribute("data-palette", palette);
+      await expect.poll(() => html(page).evaluate(node => node.classList.contains("dark"))).toBe(dark);
+      await expect(theme(name)).toHaveAttribute("aria-pressed", "true");
+    }
+    await page.emulateMedia({ colorScheme: "dark" });
+    await theme("Sage").click();
+    await expect(saved).toBeVisible();
+    await expect(html(page)).not.toHaveClass("dark");
+    await page.route("**/api/me/preferences", route => route.request().method() === "PATCH"
+      ? route.fulfill({ status: 503, json: { error: { code: "request_failed" } } })
+      : route.continue());
+    await theme("Dark").click();
+    await expect(page.getByRole("alert")).toContainText("Save failed");
+    await expect(html(page)).toHaveAttribute("data-palette", "sage");
+    await page.unroute("**/api/me/preferences");
+    await theme("Dark").click();
+    await theme("Warm sand").click();
+    await theme("Midnight blue").click();
+    await expect(saved).toBeVisible();
+
+    const modes = page.getByRole("group", { name: "Workspace background" });
+    for (const option of ["Solid", "Gradient"]) {
+      await modes.getByRole("button", { name: option, exact: true }).click();
+      await expect(page.locator(".wallpaper-preview .workspace-wallpaper")).toBeVisible();
+    }
+    await modes.getByRole("button", { name: "Image", exact: true }).click();
+    const file = page.locator("input[type=file]");
+    await file.setInputFiles({ name: "invalid.png", mimeType: "image/png", buffer: Buffer.from("invalid") });
+    await expect(page.getByRole("alert")).toContainText("Choose a readable");
+    await file.setInputFiles(coverFixture);
+    await expect(page.locator(".wallpaper-preview .workspace-wallpaper")).toHaveAttribute("style", /data:image\/webp/);
+    await page.getByRole("link", { name: "Close settings" }).click();
+    await expect(page.locator(".workspace-main .workspace-wallpaper")).toHaveCount(1);
+    await page.reload();
+    await expect(html(page)).toHaveAttribute("data-palette", "midnight");
+    const secondTab = await page.context().newPage();
+    await secondTab.goto("/settings?section=appearance");
+    await expect(html(secondTab)).toHaveAttribute("data-palette", "midnight");
+    await page.getByRole("button", { name: `Account menu for ${accountA}` }).click();
+    await page.getByRole("menuitem", { name: "Sign out" }).click();
+    await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+    await expect(html(page)).toHaveAttribute("data-palette", "sand");
+    await expect(secondTab.getByRole("heading", { name: "Sign in" })).toBeVisible();
+    await expect(html(secondTab)).toHaveAttribute("data-palette", "sand");
+    await secondTab.close();
+
+    const accountB = await createMember(page, admin);
+    await page.goto("/");
+    await expect(html(page)).toHaveAttribute("data-palette", "system");
+    await expect(page.locator(".workspace-main .workspace-wallpaper")).toHaveCount(0);
+    await page.getByRole("button", { name: `Account menu for ${accountB}` }).click();
+    await page.getByRole("menuitem", { name: "Sign out" }).click();
+    await signIn(page, accountA);
+    await expect(html(page)).toHaveAttribute("data-palette", "midnight");
+    await page.goto("/settings?section=appearance");
+    await page.getByRole("button", { name: "Restore default appearance" }).click();
+    await expect(saved).toBeVisible();
+    await expect(html(page)).toHaveAttribute("data-palette", "system");
+    await expect(page.locator(".wallpaper-preview .workspace-wallpaper")).toHaveCount(0);
+  } finally { await admin.dispose(); }
+});
+
+test("mobile settings navigation restores keyboard focus and site save preserves failed drafts", async ({ page }) => {
+  await page.context().addCookies([adminState]);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Account menu for e2e-admin" }).click();
+  await page.getByRole("menuitem", { name: "Settings" }).click();
+  const appearance = page.getByRole("button", { name: "Appearance and language" });
+  await expect(appearance).toBeVisible();
+  await appearance.press("Enter");
+  await expect(page.getByRole("heading", { name: "Appearance and language" })).toBeFocused();
+  await page.getByRole("button", { name: "Back to settings" }).click();
+  await expect(appearance).toBeFocused();
+  await page.goBack();
+  await expect(page.getByRole("heading", { name: "Appearance and language" })).toBeVisible();
+
+  await page.getByRole("link", { name: "Administration", exact: true }).click();
+  await page.getByRole("button", { name: "Site settings", exact: true }).click();
+  const site = page.getByRole("button", { name: "Site and registration" });
+  await site.click();
+  const name = page.getByLabel("Site name");
+  const currentName = await name.inputValue();
+  const draft = "Fixture site name " + "long ".repeat(12);
+  await name.fill(draft);
+  await expect(page.getByRole("status")).toContainText("Unsaved changes");
+  await page.route("**/api/admin/settings", route => route.request().method() === "PATCH"
+    ? route.fulfill({ status: 503, json: { error: { code: "request_failed" } } })
+    : route.continue());
+  await page.getByRole("button", { name: "Save settings" }).click();
+  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(name).toHaveValue(draft);
+  await page.unroute("**/api/admin/settings");
+  await name.fill("V3 fixture site");
+  await page.getByRole("button", { name: "Save settings" }).click();
+  await expect(page.getByRole("status")).toHaveText("Saved");
+  await page.reload();
+  await expect(name).toHaveValue("V3 fixture site");
+  await name.fill(currentName);
+  await page.getByRole("button", { name: "Save settings" }).click();
+  await expect(page.getByRole("status")).toHaveText("Saved");
+  await page.getByRole("button", { name: "Back to settings" }).click();
+  await expect(site).toBeFocused();
+});
+
+test("site settings save drafts across all configuration groups", async ({ page }) => {
+  await page.context().addCookies([adminState]);
+  const endpoint = "/api/admin/settings";
+  const original = await page.request.get(endpoint).then(response => response.json());
+  try {
+    await page.goto("/admin?tab=settings");
+    await page.getByLabel("Allow automatic translation").uncheck();
+    await page.getByRole("button", { name: "Translation defaults" }).click();
+    await page.getByLabel("Default target").selectOption("ja");
+    await page.getByRole("button", { name: "Usage and concurrency" }).click();
+    await page.getByLabel("Daily requests per user").fill("120");
+    await page.getByRole("button", { name: "Retention and timeouts" }).click();
+    await page.getByLabel("History retention days").fill("100");
+    await page.getByRole("button", { name: "Session policy" }).click();
+    await page.getByLabel("Session lifetime (hours)").fill("180");
+    await page.getByRole("button", { name: "Save settings" }).click();
+    await expect(page.getByRole("status")).toHaveText("Saved");
+    await page.reload();
+    await expect(page.getByLabel("Session lifetime (hours)")).toHaveValue("180");
+    expect(await page.request.get(endpoint).then(response => response.json())).toMatchObject({
+      autoTranslate: false, targetLanguage: "ja", requestLimit: 120, retentionDays: 100, absoluteHours: 180,
+    });
+  } finally {
+    expect((await page.request.patch(endpoint, { headers, data: original })).ok()).toBeTruthy();
+  }
+});
+
+test("startup works with storage disabled and at 320px in Chinese and RTL", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "localStorage", { get() { throw new DOMException("Storage disabled", "SecurityError"); } });
+  });
+  await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+  await page.goto("/login");
+  await expect(html(page)).toHaveClass("dark");
+  const colors = page.getByRole("combobox", { name: "Theme", exact: true });
+  await colors.selectOption("lavender");
+  await expect(html(page)).toHaveAttribute("data-palette", "lavender");
+  await expect(html(page)).not.toHaveClass("dark");
+
+  await page.getByRole("combobox", { name: "Interface language" }).click();
+  await page.getByRole("option", { name: "简体中文", exact: true }).click();
+  await expect(html(page)).toHaveAttribute("lang", "zh-CN");
+  await expect(page.getByRole("heading", { name: "登录", exact: true })).toBeVisible();
+  await page.locator(".auth-options button[role=combobox]").click();
+  await page.getByRole("option", { name: "العربية", exact: true }).click();
+  await expect(html(page)).toHaveAttribute("dir", "rtl");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  await page.context().addCookies([adminState]);
+  await page.goto("/settings");
+  await expect(page.getByRole("heading", { name: "Account settings" })).toBeVisible();
+});
+
+test("account settings reconcile the model list, persist speech and migrate only selected legacy data", async ({ page, playwright }) => {
+  const admin = await adminRequest(playwright);
+  try {
+    const username = await createMember(page, admin);
+    let failModels = true;
+    await page.route("**/api/models", route => failModels
+      ? route.fulfill({ status: 503, json: { error: { code: "request_failed" } } })
+      : route.fulfill({ json: { models: [] } }));
+    await page.goto("/settings?section=translation");
+    await expect(page.getByRole("alert")).toContainText("Model list could not be loaded");
+    failModels = false;
+    await page.getByRole("button", { name: "Retry" }).click();
+    await expect(page.getByText("No public models are available.", { exact: false })).toBeVisible();
+    await expect(page.getByLabel("Preferred model")).toBeDisabled();
+    await page.unroute("**/api/models");
+    await page.reload();
+    const model = page.getByLabel("Preferred model");
+    await model.selectOption({ label: "Fixture Translator B" });
+    await expect(page.getByRole("status")).toHaveText("Saved");
+    const modelId = await model.inputValue();
+    await page.getByLabel("Fixture Translator B", { exact: true }).check();
+    await expect(page.getByRole("status")).toHaveText("Saved");
+    await page.getByRole("button", { name: "Speech", exact: true }).click();
+    await page.getByLabel("Speech speed").selectOption("1.25");
+    await expect(page.getByRole("status")).toHaveText("Saved");
+    await page.reload();
+    await expect(page.getByLabel("Speech speed")).toHaveValue("1.25");
+    expect(await page.request.get("/api/me/preferences").then(response => response.json()))
+      .toMatchObject({ modelId, pinned: [modelId], speechRate: 1.25 });
+
+    await page.evaluate(async () => {
+      localStorage.setItem("poixe_translate_preferences", JSON.stringify({ state: { targetLanguage: "ja" } }));
+      const request = indexedDB.open("poixe_translate_db", 10);
+      request.onupgradeneeded = () => {
+        for (const name of ["translation_prompts", "model_providers"]) {
+          const store = request.result.createObjectStore(name, { keyPath: "id", autoIncrement: true });
+          for (const key of ["name", "created_at", "updated_at"]) store.createIndex(key, key);
+        }
+      };
+      await new Promise<void>((resolve, reject) => {
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => {
+          const db = request.result;
+          const tx = db.transaction("translation_prompts", "readwrite");
+          tx.objectStore("translation_prompts").add({ name: "Legacy prompt fixture", content: "Summarize {{text}}.",
+            api_key: "fixture-legacy-key-not-for-export" });
+          tx.oncomplete = () => { db.close(); resolve(); };
+          tx.onerror = () => { db.close(); reject(tx.error); };
+        };
+      });
+    });
+    await page.goto("/settings?section=legacy");
+    await page.getByRole("button", { name: "Preview migration" }).click();
+    const downloadEvent = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Download configuration preview without keys" }).click();
+    const stream = await (await downloadEvent).createReadStream();
+    expect(JSON.parse(await text(stream))).toEqual({
+      prompts: [{ name: "Legacy prompt fixture", content: "Summarize {{text}}." }], providers: [],
+    });
+    expect(await page.request.get("/api/actions").then(response => response.json())).toEqual([]);
+    page.once("dialog", dialog => dialog.accept());
+    await page.getByRole("button", { name: /Apply target language/ }).click();
+    await expect(page.getByRole("status")).toHaveText("Saved");
+    expect(await page.request.get("/api/me/preferences").then(response => response.json())).toMatchObject({ targetLanguage: "ja" });
+    const confirms: string[] = [];
+    page.on("dialog", async dialog => { confirms.push(dialog.message()); await dialog.accept(); });
+    await page.getByRole("button", { name: "Delete legacy data" }).click();
+    await expect(page.getByRole("button", { name: "Legacy browser data" })).toHaveCount(0);
+    expect(confirms).toHaveLength(2);
+
+    await page.getByRole("button", { name: "Account and security" }).click();
+    const newPassword = password + " change";
+    await page.getByLabel("Current password").fill(password);
+    await page.getByLabel("New password", { exact: true }).fill(newPassword);
+    await page.getByLabel("Confirm new password").fill(newPassword);
+    await page.getByRole("button", { name: "Change password and sign out" }).click();
+    await expect(page).toHaveURL(/\/login$/);
+    await signIn(page, username, newPassword);
+    await expect(page.getByRole("heading", { name: "Text translation" })).toBeVisible();
+  } finally { await admin.dispose(); }
+});
+
+test("Unsplash can publish with attribution and recover from CDN errors without affecting login", async ({ page, browser }) => {
+  await page.context().addCookies([adminState]);
+  const response = { body: readFileSync(coverFixture),
+    headers: { "access-control-allow-origin": origin, "content-type": "image/webp" } };
+  await page.route(remoteCover, route => route.fulfill(response));
+  const visitor = await browser.newContext({ baseURL: origin, viewport: { width: 1440, height: 900 } });
+  try {
+    await page.goto("/admin?tab=settings&section=background");
+    await page.getByRole("radio", { name: "Unsplash", exact: true }).check();
+    const key = page.getByLabel("Unsplash Access Key");
+    await expect(key).toHaveAttribute("type", "password");
+    await key.fill(unsplashKey);
+    await page.getByLabel("Collection ID").fill(unsplashCollection);
+    await page.getByRole("button", { name: "Test connection" }).click();
+    const candidate = page.getByRole("button", { name: /Fixture Photographer/ });
+    await expect(candidate).toBeVisible();
+    expect((await visitor.request.get("/api/site").then(response => response.json())).loginPhoto).toBeUndefined();
+    await candidate.click();
+    await expect(page.getByRole("heading", { name: "Desktop crop preview" })).toBeVisible();
+    await page.getByRole("button", { name: "Save and apply" }).click();
+    await expect(page.getByText("The Unsplash background is published.")).toBeVisible();
+    await expect(key).toBeEmpty();
+
+    const login = await visitor.newPage();
+    const images: string[] = [];
+    let broken = false;
+    await login.route(remoteCover, route => {
+      images.push(route.request().url());
+      return broken ? route.abort() : route.fulfill(response);
+    });
+    await login.goto("/login");
+    await expect(login.getByRole("link", { name: "Fixture Photographer" })).toHaveAttribute("href", /utm_source=ai-web-translator/);
+    expect(images).toHaveLength(1);
+    expect(images[0]).toContain("ixid=fixture-tracking");
+    broken = true;
+    await login.reload();
+    await expect(login.locator(".auth-image")).toHaveAttribute("src", /between-languages/);
+    expect(images).toHaveLength(2);
+    await signIn(login, "e2e-admin");
+    await expect(login.getByRole("heading", { name: "Text translation" })).toBeVisible();
+
+    const mobile = await visitor.newPage();
+    await mobile.setViewportSize({ width: 390, height: 844 });
+    await visitor.clearCookies();
+    const mobileRequests: string[] = [];
+    mobile.on("request", request => {
+      if (request.url().includes("between-languages") || request.url().startsWith("https://images.unsplash.com/")) mobileRequests.push(request.url());
+    });
+    await mobile.goto("/login");
+    await expect(mobile.getByRole("heading", { name: "Sign in" })).toBeVisible();
+    await expect(mobile.locator(".auth-image")).toHaveCount(0);
+    expect(mobileRequests).toEqual([]);
+    await page.getByRole("button", { name: "Switch to local background" }).click();
+    await expect(page.getByText("Local background active", { exact: true })).toBeVisible();
+    await page.getByRole("radio", { name: "Unsplash", exact: true }).check();
+    await expect(key).toHaveAttribute("placeholder", "Configured · leave blank to keep");
+    page.once("dialog", dialog => dialog.accept());
+    await page.getByRole("button", { name: "Remove saved key" }).click();
+    await expect(page.getByText("Key removed. The local background is active.")).toBeVisible();
+  } finally {
+    const response = await page.request.get("/api/admin/login-background");
+    if (response.ok()) {
+      const settings = await response.json();
+      if (settings.configured) await page.request.patch("/api/admin/login-background", {
+        headers, data: { revision: settings.revision, collectionId: "", enabled: false, clearKey: true },
+      });
+    }
+    await visitor.close();
+  }
+});

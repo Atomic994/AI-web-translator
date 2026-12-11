@@ -19,6 +19,7 @@ export default {
       db: d1(env.DB), origin, masterKey: env.PROVIDER_MASTER_KEY ?? "",
       upstream: (input, init) => fetch(input, init),
       validateUpstream: workerEgress(env.UPSTREAM_ORIGINS),
+      validateLoginPhotoUpstream: workerEgress("https://api.unsplash.com"),
       clientIp: () => request.headers.get("CF-Connecting-IP") ?? "local",
     });
   },

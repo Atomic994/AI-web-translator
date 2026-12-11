@@ -1,0 +1,25 @@
+{
+  "camera": {
+    "take": "Take photo", "gallery": "Choose photo", "preview": "Photo preview",
+    "remove": "Remove photo", "decoding": "Opening photo on this device…",
+    "rotate": "Rotate 90°", "crop": "Crop", "reset": "Use whole photo", "adjust": "Adjust crop edges",
+    "left": "Left", "right": "Right", "top": "Top", "bottom": "Bottom",
+    "language": "OCR language", "read": "Recognize text", "loading": "Loading OCR resources…", "stop": "Stop recognition",
+    "recognizing": "Recognizing text… {{percent}}%", "proofread": "Check and edit the source text before translating.",
+    "errors": {
+      "file_size": "Choose a photo between 1 byte and 8 MiB.",
+      "image_dimensions": "Choose a photo under 12 megapixels and at most 6000 pixels along either edge.",
+      "invalid_image": "Could not open this image. Try a still JPG, PNG or WebP.",
+      "open_timeout": "Opening the photo timed out. Try a smaller photo or reopen it from your photo library.",
+      "animated_image": "Choose a still image or take a screenshot of the frame.",
+      "heic_image": "HEIC or HEIF could not be opened. Choose a JPG, PNG or WebP, or try a screenshot.",
+      "no_file_text": "No readable text was found. Try a sharper photo, another OCR language, or enter the text manually.",
+      "document_too_long": "Too much text was found. Select a smaller crop.",
+      "timeout": "Local text recognition timed out. Try a smaller crop or reconnect to load OCR resources.",
+      "ocr_assets": "OCR could not start or finish. Check your connection, retry, or enter the text manually.",
+      "stopped": "Text recognition stopped."
+    }
+  },
+  "copy": { "translation": "Copy translation", "source": "Copy source", "done": "Copied", "failed": "Could not copy. Select the text and use your device’s copy command." },
+  "retranslate": "Translate again"
+}

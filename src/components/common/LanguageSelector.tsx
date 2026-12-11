@@ -30,17 +30,16 @@ export default function LanguageSelector() {
     const currentLang = i18n.resolvedLanguage || "en";
 
     const handleChange = (lang: string) => {
-        i18n.changeLanguage(lang);
-        localStorage.setItem("i18nextLng", lang);
+        void i18n.changeLanguage(lang);
     };
 
     return (
         <>
             <Select value={currentLang} onValueChange={handleChange}>
-                <SelectTrigger className="hover:cursor-pointer">
+                <SelectTrigger aria-label={t("v3.settings.language")} className="hover:cursor-pointer">
                     <SelectValue placeholder={t("common.settings.language.select")} />
                 </SelectTrigger>
-                <SelectContent position="popper" className="dark:bg-[#353535]">
+                <SelectContent position="popper" className="bg-popover text-popover-foreground">
                     {LANGUAGES.map((lang) => {
                         return (
                             <SelectItem

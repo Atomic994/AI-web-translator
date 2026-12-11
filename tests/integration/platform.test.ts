@@ -8,11 +8,12 @@ import { protocols, type Protocol } from "../../shared/contracts.ts";
 import { readSSE } from "../../shared/sse.ts";
 import { fixtureResponse, key, masterKey, mockOrigin, mockText, origin, password } from "../fixtures.ts";
 
-type Caller = (path: string, method?: string, body?: unknown, cookie?: string, requestOrigin?: string) => Promise<Response>;
+type Caller = (path: string, method?: string, body?: unknown, cookie?: string, requestOrigin?: string, account?: string) => Promise<Response>;
 const cookie = (response: Response) => response.headers.get("Set-Cookie")?.split(";")[0] ?? "";
 function client(fetcher: (request: Request) => Response | Promise<Response>): Caller {
-  return async (path, method = "GET", body, session = "", requestOrigin = origin) => fetcher(new Request(origin + "/api" + path, {
-    method, headers: { Origin: requestOrigin, Cookie: session, "Content-Type": "application/json" },
+  return async (path, method = "GET", body, session = "", requestOrigin = origin, account) => fetcher(new Request(origin + "/api" + path, {
+    method, headers: { Origin: requestOrigin, Cookie: session, "Content-Type": "application/json",
+      ...(account ? { "X-Translator-Account": account } : {}) },
     body: body === undefined ? undefined : JSON.stringify(body),
   }));
 }
@@ -57,6 +58,10 @@ test("SQLite shared application: invites, auth, shared models, history, privacy 
   const pair = await invite(2);
   const [a, b] = await Promise.all(["alice", "bobby"].map(name => call("/auth/register", "POST", register(name, pair.code)).then(cookie)));
   assert.ok(a && b);
+  const alice = await (await call("/auth/me", "GET", undefined, a)).json() as { id: string };
+  const staleSave = await call("/me/preferences", "PATCH", { theme: "dark" }, b, origin, alice.id);
+  assert.equal(staleSave.status, 409);
+  assert.equal((await (await call("/me/preferences", "GET", undefined, b)).json() as { theme: string }).theme, "system");
   const duplicate = await invite();
   assert.equal((await call("/auth/register", "POST", register("alice", duplicate.code))).status, 409);
   assert.equal((await db.all<{ used_count: number }>("SELECT used_count FROM invites WHERE id=?", duplicate.id))[0].used_count, 0);

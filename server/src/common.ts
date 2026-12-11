@@ -2,6 +2,7 @@ import type { Context } from "hono";
 import { z } from "zod";
 import { LANGUAGES } from "../../src/constants/languages.ts";
 import { defaultPreferences, type Identity, type Preferences } from "../../shared/contracts.ts";
+import { brand } from "../../shared/brand.ts";
 import { first, type Database, type Query } from "./db/index.ts";
 
 export interface Runtime {
@@ -10,6 +11,7 @@ export interface Runtime {
   masterKey: string;
   upstream: typeof fetch;
   validateUpstream: (url: URL) => void;
+  validateLoginPhotoUpstream?: (url: URL) => void;
   clientIp: (request: Request) => string;
 }
 export interface User extends Identity {
@@ -73,7 +75,7 @@ export const siteSchema = z.strictObject({
   absoluteHours: int(1, 720), idleHours: int(1, 168),
 });
 export const defaults = {
-  name: "AI Web Translator", registration: true, defaultModel: "", sourceLanguage: "auto", targetLanguage: "en",
+  name: brand.chinese, registration: true, defaultModel: "", sourceLanguage: "auto", targetLanguage: "en",
   autoTranslate: true, retentionDays: 90, history: true, requestLimit: 100, charLimit: 100_000,
   concurrentLimit: 2, globalRequests: 10_000, globalChars: 10_000_000, globalConcurrent: 25,
   maxInput: 10_000, firstTimeout: 60_000, absoluteHours: 168, idleHours: 24,
