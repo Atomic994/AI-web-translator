@@ -1,18 +1,26 @@
-FROM node:24-alpine AS builder
-
+FROM node:24.15.0-bookworm-slim AS deps
 WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci
 
-COPY package*.json ./
-RUN npm install
-
+FROM deps AS build
 COPY . .
 RUN npm run build
 
-FROM nginx:alpine
+FROM node:24.15.0-bookworm-slim AS api
+WORKDIR /app
+ENV NODE_ENV=production API_HOST=0.0.0.0 API_PORT=8787 DATABASE_PATH=/data/translator.sqlite
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev && mkdir -p /data && chown node:node /data
+COPY server/ ./server/
+COPY shared/ ./shared/
+COPY src/constants/ ./src/constants/
+COPY scripts/ ./scripts/
+COPY migrations/ ./migrations/
+USER node
+EXPOSE 8787
+CMD ["npm","start"]
 
+FROM nginx:1.28.2-alpine AS web
 COPY nginx.conf /etc/nginx/conf.d/default.conf
-COPY --from=builder /app/dist /usr/share/nginx/html
-
-EXPOSE 80
-
-CMD ["nginx", "-g", "daemon off;"]
+COPY --from=build /app/dist/ /usr/share/nginx/html/

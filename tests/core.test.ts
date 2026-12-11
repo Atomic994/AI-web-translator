@@ -1,0 +1,55 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { readSSE } from "../shared/sse.ts";
+import { detectLanguage } from "../shared/language.ts";
+import { decryptSecret, encryptSecret, hashPassword, verifyPassword } from "../server/src/security.ts";
+import { baseURL, endpoint, workerEgress } from "../server/src/providers.ts";
+import { masterKey, password } from "./fixtures.ts";
+
+test("SSE decodes UTF-8, split CRLF and multiple data lines without dispatching partial frames", async () => {
+  const bytes = new TextEncoder().encode(": ping\r\nevent: delta\r\ndata: 你好\r\ndata: welt\r\n\r\nevent: done\ndata: {}\n\ndata: partial");
+  const body = new ReadableStream<Uint8Array>({ start(controller) {
+    for (const byte of bytes) controller.enqueue(Uint8Array.of(byte));
+    controller.close();
+  } });
+  const events = await Array.fromAsync(readSSE(body));
+  assert.deepEqual(events, [{ event: "delta", data: "你好\nwelt" }, { event: "done", data: "{}" }]);
+});
+test("default roots and custom versioned gateway paths", () => {
+  for (const base of ["https://api.openai.com", "https://api.openai.com/v1/"]) {
+    assert.equal(endpoint(base, "openai_completions", "/chat/completions").pathname, "/v1/chat/completions");
+  }
+  assert.equal(endpoint("https://gateway.example/new-api/v1", "openai_responses", "/responses").pathname, "/new-api/v1/responses");
+  assert.equal(endpoint("https://generativelanguage.googleapis.com", "google_gemini_content", "/models").pathname, "/v1beta/models");
+});
+test("Worker outbound policy rejects unapproved origins and IP literals before fetching", () => {
+  const check = workerEgress("https://gateway.example");
+  assert.doesNotThrow(() => check(baseURL("https://gateway.example/v1")));
+  for (const candidate of ["http://gateway.example", "https://gateway.example:8443", "https://sub.gateway.example",
+    "https://127.0.0.1", "https://[::1]", "https://192.0.2.1", "https://user@gateway.example", "https://gateway.example/?x=1"]) {
+    assert.throws(() => check(baseURL(candidate)));
+  }
+});
+test("Argon2id hashes are salted and share the reviewed work factors", async () => {
+  const started = performance.now();
+  const first = await hashPassword(password);
+  assert.match(first, /^argon2id-v1\$m=19456,t=2,p=1\$/);
+  assert.notEqual(first, await hashPassword(password));
+  assert.equal(await verifyPassword(password, first), true);
+  assert.equal(await verifyPassword(password + "?", first), false);
+  assert.equal(await verifyPassword(password), false);
+  assert.ok(performance.now() - started > 0);
+});
+test("AES-GCM encrypted credentials are bound to their provider ID", async () => {
+  const first = await encryptSecret(masterKey, "provider-a", "test-token");
+  assert.notEqual(first, await encryptSecret(masterKey, "provider-a", "test-token"));
+  assert.equal(await decryptSecret(masterKey, "provider-a", first), "test-token");
+  await assert.rejects(decryptSecret(masterKey, "provider-b", first));
+});
+test("local language detection distinguishes simplified, traditional and unknown", () => {
+  assert.equal(detectLanguage("这是用来测试的中文书面语言"), "zh-CN");
+  assert.equal(detectLanguage("這是用來測試的中文書面語言"), "zh-TW");
+  assert.equal(detectLanguage("これは日本語で書かれた文です。"), "ja");
+  assert.equal(detectLanguage("Hi"), null);
+  assert.equal(detectLanguage("This is an English sentence with natural words."), "en");
+});

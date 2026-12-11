@@ -1,137 +1,31 @@
-import {
-    Dialog,
-    DialogTrigger,
-    DialogContent,
-    DialogTitle,
-    DialogDescription,
-} from "@/components/ui/dialog";
-import { cn } from "@/lib/utils";
-import { ChevronDown, ChevronUp, SearchIcon } from 'lucide-react';
-import { useMemo, useState } from "react";
-import { usePreferences } from "@/stores/preferences.store";
-import { useTranslation } from "react-i18next";
+import { Dialog, DialogTrigger, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { LANGUAGES } from "@/constants/languages";
+import { Search } from "lucide-react";
+import { useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
 
-export default function LanguageSelectorDialog() {
-    const { t } = useTranslation();
-    const [open, setOpen] = useState(false);
-    const [keyword, setKeyword] = useState("");
-    const { targetLanguage, setTargetLanguage } = usePreferences();
-
-    // Sort the language list by the translated names.
-    const sortedLanguages = useMemo(() => {
-        return [...LANGUAGES]
-            .map((lang) => ({
-                ...lang,
-                label: t(lang.i18nKey, { defaultValue: lang.nativeName }),
-            }))
-            .sort((a, b) => a.label.localeCompare(b.label));
-    }, [t]);
-
-    function normalizeSearchText(text: string) {
-        return text.trim().toLowerCase().replace(/\s+/g, " ");
-    }
-
-    // Search Filtering
-    const filtered = useMemo(() => {
-        const q = normalizeSearchText(keyword);
-        if (!q) return sortedLanguages;
-
-        return sortedLanguages.filter((lang) => {
-            const searchPool = [
-                lang.label,
-                lang.code,
-                lang.nativeName,
-                lang.promptName,
-                ...lang.searchTerms,
-            ];
-
-            return searchPool.some((text) =>
-                normalizeSearchText(text).includes(q)
-            );
-        });
-    }, [sortedLanguages, keyword]);
-
-    // Two-column layout: Split into left and right columns.
-    const leftCol = useMemo(() => filtered.filter((_, i) => i % 2 === 0), [filtered]);
-    const rightCol = useMemo(() => filtered.filter((_, i) => i % 2 === 1), [filtered]);
-
-    // Currently selected display text
-    const selectedLabel = useMemo(() => {
-        const found = LANGUAGES.find((l) => l.code === targetLanguage);
-        return found
-            ? t(found.i18nKey, { defaultValue: found.nativeName })
-            : t("common.preferences.select_language.dialog_trigger");
-    }, [targetLanguage, t]);
-
-    const renderItem = (lang: { code: string; i18nKey: string; nativeName: string; searchTerms: string[]; label: string }) => {
-        const selected = lang.code === targetLanguage;
-        return (
-            <div
-                key={lang.code}
-                onClick={() => {
-                    setTargetLanguage(lang.code);
-                    setOpen(false);
-                }}
-                className={cn(
-                    "relative flex items-center rounded-md px-3 py-2 text-sm",
-                    "hover:bg-[#ececec] hover:cursor-pointer dark:hover:bg-[#353535]",
-                    selected &&
-                    "bg-[#ececec] dark:bg-[#353535] before:content-[''] before:absolute before:left-0 before:top-1 before:bottom-1 before:w-0.75 before:rounded-full before:bg-gray-300"
-                )}
-            >
-                <span className={cn(selected && "pl-1")}>{lang.label}</span>
-            </div>
-        );
-    };
-
-    return (
-        <>
-            <Dialog open={open} onOpenChange={setOpen}>
-                <DialogTrigger>
-                    <button
-                        className={cn(
-                            "text-sm flex items-center gap-3 border px-3 py-1 w-fit rounded-lg hover:cursor-pointer hover:bg-[#ececec] dark:bg-[#2f2f2f] dark:hover:bg-[#424242] text-muted-foreground border-none",
-                            open && "bg-[#ececec] dark:bg-[#424242]"
-                        )}
-                    >
-                        <span>{selectedLabel}</span>
-                        {open ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-                    </button>
-                </DialogTrigger>
-
-                <DialogContent
-                    showCloseButton={false}
-                    className="w-[90vw] h-[80vh] sm:max-w-120 sm:max-h-140 p-0 dark:bg-[#212121]"
-                >
-                    <DialogTitle className="sr-only">{t("common.preferences.select_language.dialog_title")}</DialogTitle>
-                    <DialogDescription className="sr-only">{t("common.preferences.select_language.dialog_description")}</DialogDescription>
-
-                    <div className="flex flex-col py-2 min-h-0 overflow-hidden">
-                        <div className="border-b px-4 pt-2 pb-3 flex flex-row items-center gap-2">
-                            <SearchIcon className="w-5 h-5 text-muted-foreground" />
-                            <input
-                                placeholder={t("common.preferences.select_language.search")}
-                                className="flex-1 border-0 outline-none text-sm"
-                                value={keyword}
-                                onChange={(e) => setKeyword(e.target.value)}
-                            />
-                        </div>
-
-                        <div className="flex-1 overflow-y-auto px-2 py-2">
-                            <div className="grid grid-cols-2 gap-x-2 gap-y-1">
-                                <div className="flex flex-col gap-1">
-                                    {leftCol.map(renderItem)}
-                                </div>
-
-                                <div className="flex flex-col gap-1">
-                                    {rightCol.map(renderItem)}
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </DialogContent>
-            </Dialog>
-        </>
-    )
+export default function LanguageSelectorDialog({ value, onChange, name }: { value: string; onChange: (value: string) => void; name: string }) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const [keyword, setKeyword] = useState("");
+  const languages = useMemo(() => LANGUAGES.map(language => ({ ...language,
+    label: t(language.i18nKey, { defaultValue: language.nativeName }),
+  })).sort((a, b) => a.label.localeCompare(b.label)), [t]);
+  const query = keyword.trim().toLocaleLowerCase();
+  const matches = useMemo(() => languages.filter(language =>
+    [language.label, language.nativeName, language.code, language.promptName, ...language.searchTerms]
+      .some(value => value.toLocaleLowerCase().includes(query))), [languages, query]);
+  return <Dialog open={open} onOpenChange={value => { setOpen(value); if (!value) setKeyword(""); }}>
+    <DialogTrigger asChild><button type="button" className="quiet" aria-label={name}><Search size={17} /></button></DialogTrigger>
+    <DialogContent className="language-dialog">
+      <DialogTitle>{name}</DialogTitle>
+      <DialogDescription className="sr-only">{t("common.preferences.select_language.dialog_description")}</DialogDescription>
+      <input aria-label={t("common.preferences.select_language.search")} value={keyword}
+        onChange={event => setKeyword(event.target.value)} placeholder={t("common.preferences.select_language.search")} />
+      <div className="language-grid">
+        {matches.map(language => <button className="quiet" type="button" key={language.code} aria-pressed={value === language.code}
+          onClick={() => { onChange(language.code); setOpen(false); }}>{language.label} <small>{language.code}</small></button>)}
+      </div>
+    </DialogContent>
+  </Dialog>;
 }

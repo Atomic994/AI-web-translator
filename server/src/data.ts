@@ -1,0 +1,98 @@
+import { Hono } from "hono";
+import { z } from "zod";
+import { DAY, Fault, flag, id, json, page, preferences, settings, source, target, text, type App, type Ctx } from "./common.ts";
+import { first, type Value } from "./db/index.ts";
+import type { HistoryItem } from "../../shared/contracts.ts";
+
+const pref = z.strictObject({
+  sourceLanguage: source, targetLanguage: target, modelId: z.union([id, z.literal("")]), historyEnabled: flag, autoTranslate: flag,
+  theme: z.enum(["system", "light", "dark"]), uiLanguage: z.enum(["", "ar", "de", "en", "es", "fr", "hi", "id", "it", "ja", "ko", "nl", "pt", "ru", "zh-CN", "zh-TW"]),
+  pinned: z.array(id).max(50), recentSource: z.array(target).max(3), recentTarget: z.array(target).max(3),
+  speechRate: z.number().min(0.5).max(2), speechVoice: z.string().max(240),
+});
+export const data = new Hono<App>();
+data.get("/me/preferences", async c => c.json(await preferences(c.env.db, c.get("user").id)));
+data.patch("/me/preferences", async c => {
+  const user = c.get("user").id;
+  const diff = await json(c, pref.partial());
+  const baseline = await preferences(c.env.db, user);
+  await c.env.db.run(`INSERT INTO preferences VALUES (?,?) ON CONFLICT(user_id)
+    DO UPDATE SET value=json_patch(preferences.value,?)`, user, JSON.stringify({ ...baseline, ...diff }), JSON.stringify(diff));
+  return c.json(await preferences(c.env.db, user));
+});
+
+const fields = `id,request_id,source_text,output_text,source_language,detected_language,target_language,model_id,model_name,
+  action_id,domain_id,favorite,created_at,format`;
+function historyFilter(c: Ctx) {
+  const filters = ["user_id=?", "(favorite=1 OR expires_at>?)"];
+  const values: Value[] = [c.get("user").id, Date.now()];
+  const search = c.req.query("q")?.trim().slice(0, 200);
+  if (search) {
+    filters.push("(instr(lower(source_text),lower(?))>0 OR instr(lower(output_text),lower(?))>0)");
+    values.push(search, search);
+  }
+  for (const [query, column] of [["source", "source_language"], ["target", "target_language"], ["action", "action_id"], ["model", "model_id"]]) {
+    const value = c.req.query(query);
+    if (value) { filters.push(`${column}=?`); values.push(value.slice(0, 100)); }
+  }
+  if (c.req.query("favorite") === "1") filters.push("favorite=1");
+  return { where: filters.join(" AND "), values };
+}
+data.get("/history", async c => {
+  const { where, values } = historyFilter(c);
+  const { limit, offset } = page(c);
+  return c.json(await c.env.db.all<HistoryItem>(
+    `SELECT ${fields} FROM history WHERE ${where} ORDER BY created_at DESC,id DESC LIMIT ? OFFSET ?`, ...values, limit, offset));
+});
+data.get("/history/export", async c => {
+  const { where, values } = historyFilter(c);
+  const rows = await c.env.db.all<HistoryItem>(
+    `SELECT ${fields} FROM history WHERE ${where} ORDER BY created_at DESC,id DESC LIMIT 100`, ...values);
+  c.header("Content-Disposition", 'attachment; filename="translation-history.json"');
+  return c.json(rows);
+});
+data.delete("/history", async c => {
+  const input = await json(c, z.strictObject({ scope: z.enum(["history", "favorites"]), confirm: z.literal(true) }));
+  const count = await c.env.db.run("DELETE FROM history WHERE user_id=? AND favorite=?", c.get("user").id, Number(input.scope === "favorites"));
+  return c.json({ count });
+});
+data.get("/history/:id", async c => {
+  const row = await first<HistoryItem>(c.env.db, `SELECT ${fields} FROM history WHERE id=? AND user_id=? AND (favorite=1 OR expires_at>?)`,
+    c.req.param("id"), c.get("user").id, Date.now());
+  if (!row) throw new Fault(404, "history_missing");
+  return c.json(row);
+});
+data.patch("/history/:id", async c => {
+  const input = await json(c, z.strictObject({ favorite: flag }));
+  const user = c.get("user").id;
+  const id = c.req.param("id");
+  const changes = await c.env.db.batch([
+    ["DELETE FROM history WHERE id=? AND user_id=? AND favorite=1 AND saved_automatically=0 AND ?=0", id, user, Number(input.favorite)],
+    [`UPDATE history SET favorite=? WHERE id=? AND user_id=? AND (favorite=1 OR expires_at>?)`, Number(input.favorite), id, user, Date.now()],
+  ]);
+  if (!changes.some(Boolean)) throw new Fault(404, "history_missing");
+  return c.body(null, 204);
+});
+data.delete("/history/:id", async c => {
+  if (!await c.env.db.run("DELETE FROM history WHERE id=? AND user_id=?", c.req.param("id"), c.get("user").id)) throw new Fault(404, "history_missing");
+  return c.body(null, 204);
+});
+data.post("/history/favorite", async c => {
+  const input = await json(c, z.strictObject({
+    requestId: id, sourceText: z.string().min(1).max(20_000), outputText: z.string().min(1).max(200_000),
+    sourceLanguage: source, targetLanguage: target, detectedLanguage: target.nullable(), modelName: text(100),
+    actionId: text(80), domainId: text(80), format: z.enum(["text", "markdown"]).default("text"),
+  }), 950_000);
+  const user = c.get("user").id;
+  const site = await settings(c.env.db);
+  const newId = crypto.randomUUID();
+  const changed = await c.env.db.run(`INSERT INTO history(id,user_id,request_id,source_text,output_text,source_language,
+    detected_language,target_language,model_id,model_name,action_id,domain_id,favorite,created_at,expires_at,format,saved_automatically)
+    SELECT ?,user_id,request_id,?,?,?,?,?,model_id,?,?,?,1,started_at,started_at+?,?,0
+    FROM translation_requests WHERE user_id=? AND request_id=? AND status='done'
+    ON CONFLICT(user_id,request_id) DO UPDATE SET favorite=1`,
+  newId, input.sourceText, input.outputText, input.sourceLanguage, input.detectedLanguage, input.targetLanguage,
+  input.modelName, input.actionId, input.domainId, site.retentionDays * DAY, input.format, user, input.requestId);
+  if (!changed) throw new Fault(404, "request_missing");
+  return c.json(await first<{ id: string }>(c.env.db, "SELECT id FROM history WHERE user_id=? AND request_id=?", user, input.requestId), 201);
+});

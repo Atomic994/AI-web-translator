@@ -1,1 +1,0 @@
-export { Translator } from "./components/Translator";

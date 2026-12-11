@@ -1,0 +1,122 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { readdirSync, readFileSync } from "node:fs";
+import { test } from "node:test";
+import { Miniflare, convertV4MiniflareOptions } from "miniflare";
+import { unstable_splitSqlQuery } from "wrangler";
+import { bootstrapSQL } from "../../server/src/auth.ts";
+import { hashPassword } from "../../server/src/security.ts";
+import { readSSE } from "../../shared/sse.ts";
+import { protocols } from "../../shared/contracts.ts";
+import { fixtureResponse, key, masterKey, mockOrigin, mockText, origin, password } from "../fixtures.ts";
+
+test("workerd + D1 runs portable migrations, hashes passwords, serializes invites and streams four protocols", async t => {
+  execFileSync(process.execPath, ["node_modules/wrangler/bin/wrangler.js", "deploy", "--dry-run", "--outdir", ".wrangler/integration-bundle"], {
+    stdio: "pipe", env: { ...process.env, WRANGLER_SEND_METRICS: "false" },
+  });
+  const worker = new Miniflare(convertV4MiniflareOptions({
+    workers: [{
+      name: "translator", scriptPath: ".wrangler/integration-bundle/worker.js", modules: true,
+      compatibilityDate: "2026-11-22", d1Databases: { DB: "worker-test" },
+      bindings: { PUBLIC_ORIGIN: origin, PROVIDER_MASTER_KEY: masterKey, UPSTREAM_ORIGINS: mockOrigin },
+      serviceBindings: { ASSETS: () => new Response("<html>SPA fixture</html>", { headers: { "Content-Type": "text/html" } }) },
+      outboundService: "fixture",
+    }, {
+      name: "fixture", modules: true, compatibilityDate: "2026-11-22",
+      script: `
+        const program = ${fixtureResponse.toString()};
+        const fixtureProgram = ${((path: string) => path.endsWith("/responses") ? "openai_responses" :
+          path.endsWith("/messages") ? "anthropic_messages" : path.endsWith(":streamGenerateContent") ? "google_gemini_content" : "openai_completions").toString()};
+        const frames = (protocol) => allFrames[protocol];
+        const allFrames = ${JSON.stringify(Object.fromEntries(await Promise.all(protocols.map(async protocol => {
+          const { frames } = await import("../fixtures.ts");
+          return [protocol, frames(protocol)];
+        }))))};
+        export default { fetch(request) {
+          const url = new URL(request.url);
+          if (url.origin !== ${JSON.stringify(mockOrigin)}) return new Response(null, {status: 403});
+          const key = request.headers.get("authorization")?.slice(7) || request.headers.get("x-api-key") || request.headers.get("x-goog-api-key");
+          if (key !== ${JSON.stringify(key)}) return new Response(null, {status: 401});
+          return program(url.pathname, request.signal, 100);
+        } };
+      `,
+    }],
+  }));
+  t.after(() => worker.dispose());
+  const db = await worker.getD1Database("DB", "translator");
+  for (const name of readdirSync("migrations").sort()) {
+    const sql = readFileSync("migrations/" + name, "utf8");
+    await db.batch(unstable_splitSqlQuery(sql).map(query => db.prepare(query)));
+  }
+  await db.prepare(bootstrapSQL).bind(crypto.randomUUID(), "owner", await hashPassword(password), Date.now()).run();
+  async function dispatch(path: string, method = "GET", body?: unknown, session = "") {
+    return worker.dispatchFetch(origin + path, {
+      method, headers: { Origin: origin, Cookie: session, "Content-Type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  }
+  const session = (response: { headers: { get(name: string): string | null } }) => response.headers.get("Set-Cookie")?.split(";")[0] ?? "";
+  assert.match(await (await dispatch("/history")).text(), /SPA fixture/);
+  assert.equal((await dispatch("/api/health/ready")).status, 200);
+  assert.equal((await dispatch("/api/translate", "POST", {})).status, 401);
+  const authStarted = performance.now();
+  const login = await dispatch("/api/auth/login", "POST", { username: "owner", password });
+  assert.equal(login.status, 200, await login.clone().text());
+  t.diagnostic(`workerd login wall time: ${Math.round(performance.now() - authStarted)} ms`);
+  const admin = session(login);
+  assert.equal((await dispatch("/api/xyz", "GET", undefined, admin)).status, 404);
+  const create = async (maxUses: number) => {
+    const event = await dispatch("/api/admin/invites", "POST", { maxUses }, admin);
+    assert.equal(event.status, 201, await event.clone().text());
+    return (await event.json() as { id: string; code: string }[])[0];
+  };
+  const single = await create(1);
+  const register = (username: string, inviteCode: string) => dispatch("/api/auth/register", "POST", { username, password, confirmPassword: password, inviteCode });
+  const registrations = await Promise.all(Array.from({ length: 20 }, (_, index) => register("worker-" + index, single.code)));
+  assert.equal(registrations.filter(result => result.status === 201).length, 1, await Promise.all(registrations.map(result => result.clone().text())).then(rows => rows.map(row => row.includes("invite_unavailable") ? "-" : row.slice(0, 90)).join(" ")));
+  assert.equal(await db.prepare("SELECT used_count FROM invites WHERE id=?").bind(single.id).first("used_count"), 1);
+  const pair = await create(2);
+  const a = session(await register("worker-alice", pair.code));
+  const b = session(await register("worker-bobby", pair.code));
+  assert.ok(a && b);
+  assert.equal((await register("worker-alice", await create(1).then(row => row.code))).status, 409);
+  assert.equal((await dispatch("/api/admin/providers", "GET", undefined, b)).status, 403);
+  assert.equal((await dispatch("/api/me/preferences", "PATCH", { historyEnabled: true }, a)).status, 200);
+  const times: number[] = [];
+  for (const protocol of protocols) {
+    const config = await dispatch("/api/admin/providers", "POST", { name: protocol, protocol,
+      baseUrl: mockOrigin + "/newapi/v1", key, enabled: true, timeoutMs: 10_000 }, admin);
+    assert.equal(config.status, 201, await config.clone().text());
+    const { id } = await config.json() as { id: string };
+    const model = await dispatch("/api/admin/models", "POST", { providerId: id, displayName: protocol, upstreamModel: "fixture",
+      enabled: true, public: true, order: 0, maxInput: 1000, maxOutput: 1000 }, admin);
+    assert.equal(model.status, 201, await model.clone().text());
+    const { id: modelId } = await model.json() as { id: string };
+    for (const current of [a, b]) {
+      const started = performance.now();
+      const result = await dispatch("/api/translate", "POST", { requestId: crypto.randomUUID(), text: "English test fixture input",
+        sourceLanguage: "en", targetLanguage: "zh-CN", modelId }, current);
+      if (result.status !== 200) assert.fail(await result.text());
+      let first = true;
+      const seen = [];
+      for await (const event of readSSE(result.body! as unknown as ReadableStream<Uint8Array>)) {
+        if (event.event === "delta" && first) { first = false; times.push(performance.now() - started); }
+        seen.push(event);
+      }
+      assert.equal(seen.filter(event => event.event === "delta").map(event => JSON.parse(event.data).text).join(""), mockText);
+      assert.equal(seen.at(-1)?.event, "done");
+      assert.match(result.headers.get("Cache-Control") ?? "", /no-store/);
+    }
+  }
+  times.sort((a, b) => a - b);
+  t.diagnostic(`workerd request-to-first-delta, including 100 ms mock intervals, n=${times.length}, p50=${Math.round(times[Math.ceil(times.length * .5) - 1])} ms, p95=${Math.round(times.at(-1)!)} ms`);
+  assert.equal((await (await dispatch("/api/history", "GET", undefined, a)).json() as unknown[]).length, 4);
+  assert.equal((await (await dispatch("/api/history", "GET", undefined, b)).json() as unknown[]).length, 0);
+  const options = await (await dispatch("/api/admin/settings", "GET", undefined, admin)).json() as object;
+  assert.equal((await dispatch("/api/admin/settings", "PATCH", { ...options, globalRequests: 9 }, admin)).status, 200);
+  const competing = await Promise.all([a, b].map(session => dispatch("/api/translate", "POST", {
+    requestId: crypto.randomUUID(), text: "Concurrent global quota test", sourceLanguage: "en", targetLanguage: "zh-CN",
+  }, session)));
+  assert.deepEqual(competing.map(result => result.status).sort(), [200, 429]);
+  await Promise.all(competing.map(result => result.text()));
+});

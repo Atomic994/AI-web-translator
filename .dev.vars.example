@@ -1,0 +1,5 @@
+# Set PROVIDER_MASTER_KEY to a randomly generated 32-byte base64url value.
+PROVIDER_MASTER_KEY=
+# Set the canonical public origin for a remote Worker.
+# PUBLIC_ORIGIN=https://translate.example.com
+UPSTREAM_ORIGINS=

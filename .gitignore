@@ -28,3 +28,16 @@ _notes
 _backups
 _godeploy
 _shipit
+# Runtime state and secrets
+.env
+.env.local
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+.wrangler/
+data/
+secrets/
+backups/
+test-results/
+playwright-report/
+.deploy-secrets

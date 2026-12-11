@@ -1,282 +1,296 @@
-import { useTranslation } from 'react-i18next';
-import ModelSelectorDialog from './comps/ModelSelectorDialog';
-import { usePreferences } from '@/stores/preferences.store';
-import { useEffect, useRef, useState } from 'react';
-import LanguageSelectorDialog from './comps/LanguageSelectorDialog';
-import PromptSelectorDialog from './comps/PromptSelectorDialog';
-import { useTranslate } from '../hooks/useTranslate';
-import { Spinner } from "@/components/ui/spinner"
-import { Square } from 'lucide-react';
-import { SpinnerOld } from '@/components/ui/spinner-old';
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { AlertCircleIcon } from "lucide-react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ArrowLeftRight, Clipboard, Copy, Play, Square, Star, Volume2, X } from "lucide-react";
+import { Link } from "react-router-dom";
+import { useTranslation } from "react-i18next";
+import { LANGUAGES } from "@/constants/languages";
+import { useSession } from "@/features/auth/session";
+import { api, humanError } from "@/lib/api";
+import { detectLanguage } from "../../../../shared/language";
+import type { Domain, HistoryItem, PublicModel } from "../../../../shared/contracts";
+import { builtinActions, type UserAction } from "../../../../shared/learning";
+import useTranslate from "../hooks/useTranslate";
+import LanguageSelectorDialog from "./comps/LanguageSelectorDialog";
 
-export function Translator() {
-    const { t } = useTranslation();
+const SafeMarkdown = lazy(() => import("@/features/learning/SafeMarkdown"));
+const DictionaryPanel = lazy(() => import("@/features/learning/DictionaryPanel"));
 
-    const { sourceText, setSourceText, translatedText, setTranslatedText } = usePreferences();
-    const { handleTranslate, isTranslating, stopTranslate, translateError, setTranslateError } = useTranslate();
+interface Catalog {
+  models: PublicModel[]; defaultId: string | null; defaultFallback: boolean;
+  site: { maxInput: number; autoTranslate: boolean; history: boolean };
+  quota: { requests: number; chars: number; resetsAt: number };
+}
 
-    const inputTextareaRef = useRef<HTMLTextAreaElement | null>(null);
-    const outputTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+export default function Translator({ restored }: { restored?: HistoryItem }) {
+  const { i18n, t } = useTranslation();
+  const zh = i18n.language?.startsWith("zh") ?? false;
+  const l = (cn: string, en: string) => zh ? cn : en;
+  const { prefs, save } = useSession();
+  const [text, setText] = useState(restored?.source_text ?? "");
+  const [sourceLanguage, setSource] = useState(restored?.source_language ?? prefs.sourceLanguage);
+  const [targetLanguage, setTarget] = useState(restored?.target_language ?? prefs.targetLanguage);
+  const [preferredModel, setPreferredModel] = useState(restored?.model_id ?? prefs.modelId);
+  const [domainId, setDomain] = useState(restored?.domain_id ?? "general");
+  const [actionId, setAction] = useState(restored?.action_id ?? "builtin-translate");
+  const [actions, setActions] = useState<UserAction[]>([]);
+  const [markdown, setMarkdown] = useState(false);
+  const [selection, setSelection] = useState<{ word: string; context: string; language: string }>();
+  const [dictionary, setDictionary] = useState<{ word: string; context: string; language: string }>();
+  const [catalog, setCatalog] = useState<Catalog>();
+  const [domains, setDomains] = useState<Domain[]>([]);
+  const [notice, setNotice] = useState("");
+  const [composition, setComposition] = useState(false);
+  const [speaking, setSpeaking] = useState(false);
+  const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
+  const lastEscape = useRef(0);
+  const lastRequest = useRef({ key: "", time: 0 });
+  const mounted = useRef(true);
+  const { result, start, stop, clear, restore, setResult } = useTranslate();
+  const running = result?.status === "running";
+  const refresh = useCallback(async (signal?: AbortSignal) => {
+    const data = await api<Catalog>("/models", { signal });
+    if (!signal?.aborted && mounted.current) setCatalog(data);
+  }, []);
+  useEffect(() => {
+    mounted.current = true;
+    const request = new AbortController();
+    Promise.resolve().then(() => refresh(request.signal)).catch(error => { if (!request.signal.aborted) setNotice(humanError(error, zh)); });
+    api<Domain[]>("/domains", { signal: request.signal }).then(setDomains).catch(() => {});
+    api<UserAction[]>("/actions", { signal: request.signal }).then(setActions).catch(() => {});
+    return () => { mounted.current = false; request.abort(); };
+  }, [refresh, zh]);
+  const restoreInitial = useRef(restore);
+  useEffect(() => {
+    if (restored) queueMicrotask(() => restoreInitial.current(restored));
+  }, [restored]);
+  useEffect(() => {
+    if (!("speechSynthesis" in window)) return;
+    const speech = window.speechSynthesis;
+    const update = () => setVoices(speech.getVoices());
+    const timer = window.setTimeout(update, 0);
+    speech.addEventListener("voiceschanged", update);
+    return () => { window.clearTimeout(timer); speech.removeEventListener("voiceschanged", update); speech.cancel(); };
+  }, []);
 
-    const translateButtonRef = useRef<HTMLButtonElement | null>(null);
-    const lastEscTimeRef = useRef(0);
+  const configuredActionModel = actions.find(action => action.id === actionId)?.model_id;
+  const actionModel = catalog?.models.some(item => item.id === configuredActionModel) ? configuredActionModel : undefined;
+  const requestedModel = actionModel || preferredModel;
+  const modelId = catalog?.models.some(model => model.id === requestedModel) ? requestedModel : catalog?.defaultId ?? "";
+  const model = catalog?.models.find(model => model.id === modelId);
+  const max = Math.min(catalog?.site.maxInput ?? 10_000, model?.maxInput ?? 10_000);
+  const chars = [...text].length;
+  const detected = useMemo(() => sourceLanguage === "auto" ? detectLanguage(text) : sourceLanguage, [sourceLanguage, text]);
+  const requestKey = JSON.stringify([text, sourceLanguage, targetLanguage, modelId, domainId, actionId]);
+  const stale = result && (result.input.text !== text || result.input.sourceLanguage !== sourceLanguage ||
+    result.input.targetLanguage !== targetLanguage || result.modelId && result.modelId !== modelId ||
+    result.input.domainId !== domainId || result.input.actionId !== actionId);
+  const ready = Boolean(modelId && text.trim() && chars <= max && !composition);
 
-    const [isTranslateButtonHovered, setIsTranslateButtonHovered] = useState(false);
+  const launch = useCallback((isAuto = false) => {
+    if (!ready || (isAuto && lastRequest.current.key === requestKey)) return;
+    lastRequest.current = { key: requestKey, time: Date.now() };
+    setNotice("");
+    setSelection(undefined);
+    void start({ requestId: crypto.randomUUID(), text, sourceLanguage, targetLanguage, modelId, domainId, actionId, saveHistory: prefs.historyEnabled })
+      .then(() => refresh()).catch(() => {});
+  }, [ready, requestKey, start, text, sourceLanguage, targetLanguage, modelId, domainId, actionId, prefs.historyEnabled, refresh]);
+  useEffect(() => {
+    if (!ready || !prefs.autoTranslate || !catalog?.site.autoTranslate || lastRequest.current.key === requestKey) return;
+    if (restored && restored.source_text === text && restored.source_language === sourceLanguage &&
+        restored.target_language === targetLanguage && restored.model_id === modelId && restored.domain_id === domainId && restored.action_id === actionId) return;
+    const delay = Math.max(800, 1000 - (Date.now() - lastRequest.current.time));
+    const timer = window.setTimeout(() => launch(true), delay);
+    return () => clearTimeout(timer);
+  }, [ready, launch, requestKey, prefs.autoTranslate, catalog?.site.autoTranslate, restored, text, sourceLanguage, targetLanguage, modelId, domainId, actionId]);
 
-    const shouldAutoScrollOutputRef = useRef(true);
+  const label = (code: string) => {
+    const language = LANGUAGES.find(language => language.code === code);
+    return language ? t(language.i18nKey, { defaultValue: language.nativeName }) : code;
+  };
+  function persist(update: Parameters<typeof save>[0]) { void save(update).catch(error => setNotice(humanError(error, zh))); }
+  function editText(value: string) { if (running) stop(); setSelection(undefined); setText(value); }
+  function selectText(input: HTMLTextAreaElement, language: string) {
+    const word = input.value.slice(input.selectionStart, input.selectionEnd).trim();
+    if (!word || [...word].length > 120) return;
+    const context = input.value.slice(Math.max(0, input.selectionStart - 800), input.selectionEnd + 800);
+    setSelection({ word, context, language });
+  }
+  function selectLanguage(side: "source" | "target", value: string) {
+    if (running) stop();
+    const recent = (values: string[]) => [value, ...values.filter(code => code !== value)].filter(code => code !== "auto").slice(0, 3);
+    if (side === "source") { setSource(value); persist({ sourceLanguage: value, recentSource: recent(prefs.recentSource) }); }
+    else { setTarget(value); persist({ targetLanguage: value, recentTarget: recent(prefs.recentTarget) }); }
+  }
+  function swap() {
+    if (!detected || running) return;
+    setSource(targetLanguage);
+    setTarget(detected);
+    const completed = result?.status === "done" && !stale;
+    const next = completed ? result.output : text;
+    setText(next);
+    lastRequest.current = { key: JSON.stringify([next, targetLanguage, detected, modelId, domainId, actionId]), time: Date.now() };
+    clear();
+    if (completed) setResult({
+      input: { ...result.input, text: next, sourceLanguage: targetLanguage, targetLanguage: detected },
+      output: text, status: "preview", detected: targetLanguage, modelName: "",
+    });
+    persist({ sourceLanguage: targetLanguage, targetLanguage: detected });
+  }
 
-    const isNearBottom = (el: HTMLTextAreaElement, threshold = 24) => {
-        return Math.abs(el.scrollHeight - el.clientHeight - el.scrollTop) <= threshold;
+  function speak(value: string, locale: string | null) {
+    if (!("speechSynthesis" in window) || !locale) { setNotice(l("没有可用的发音语言", "No speech language available")); return; }
+    const speech = window.speechSynthesis;
+    if (speaking) { speech.cancel(); setSpeaking(false); return; }
+    const prefix = locale.toLowerCase().split("-")[0];
+    const voice = voices.find(item => item.voiceURI === prefs.speechVoice && item.lang.toLowerCase().split("-")[0] === prefix)
+      ?? voices.find(item => item.lang.toLowerCase() === locale.toLowerCase())
+      ?? voices.find(item => item.lang.toLowerCase().split("-")[0] === prefix);
+    if (!voice) { setNotice(l("浏览器没有此语言的语音", "Your browser has no voice for this language")); return; }
+    const utterance = new SpeechSynthesisUtterance(value);
+    utterance.voice = voice;
+    utterance.lang = voice.lang;
+    utterance.rate = prefs.speechRate;
+    utterance.onend = () => { if (mounted.current) setSpeaking(false); };
+    utterance.onerror = event => {
+      if (!mounted.current) return;
+      setSpeaking(false);
+      if (!["interrupted", "canceled"].includes(event.error)) setNotice(l("无法播放语音", "Speech playback failed"));
     };
+    speech.speak(utterance);
+    setSpeaking(true);
+  }
+  async function clipboard(action: "copy" | "paste") {
+    try {
+      if (action === "copy") { await navigator.clipboard.writeText(result?.output ?? ""); setNotice(l("已复制译文", "Translation copied")); }
+      else editText(await navigator.clipboard.readText());
+    } catch { setNotice(l("无法访问剪贴板，请使用系统快捷键", "Clipboard unavailable. Use your system shortcut")); }
+  }
+  async function favorite() {
+    if (!result || stale || result.status !== "done") return;
+    const { input, output, modelName, detected, historyId } = result;
+    if (!result.favorite && !window.confirm(l("将当前原文和译文保存到此账号的收藏？", "Save this source text and translation to your favorites?"))) return;
+    try {
+      const next = !result.favorite;
+      let id = historyId;
+      if (id) await api("/history/" + id, { method: "PATCH", body: { favorite: next } });
+      else id = (await api<{ id: string }>("/history/favorite", { method: "POST", body: {
+        requestId: input.requestId, sourceText: input.text, outputText: output, sourceLanguage: input.sourceLanguage,
+        targetLanguage: input.targetLanguage, detectedLanguage: detected, modelName, actionId: input.actionId ?? "builtin-translate",
+        domainId: input.domainId ?? "general", format: result.format ?? "text",
+      } })).id;
+      setResult(current => current?.input.requestId === input.requestId ?
+        { ...current, historyId: next || current.input.saveHistory ? id : undefined, favorite: next } : current);
+    } catch (error) { setNotice(humanError(error, zh)); }
+  }
 
-    const syncBothTextareaHeights = () => {
-        const inputEl = inputTextareaRef.current;
-        const outputEl = outputTextareaRef.current;
-
-        if (!inputEl || !outputEl) return;
-
-        const isMobile = window.innerWidth < 768;
-        const minHeight = 300;
-        const bottomGap = 100;
-
-        // First set everything to auto to get the actual scrollHeight.
-        inputEl.style.height = "auto";
-        outputEl.style.height = "auto";
-
-        if (isMobile) {
-            const mobileMaxHeight = Math.max(220, window.innerHeight * 0.35);
-
-            const inputHeight = Math.min(
-                Math.max(inputEl.scrollHeight, minHeight),
-                mobileMaxHeight
-            );
-
-            const outputHeight = Math.min(
-                Math.max(outputEl.scrollHeight, minHeight),
-                mobileMaxHeight
-            );
-
-            inputEl.style.height = `${inputHeight}px`;
-            outputEl.style.height = `${outputHeight}px`;
-
-            inputEl.style.overflowY = inputEl.scrollHeight > inputHeight ? "auto" : "hidden";
-            outputEl.style.overflowY = outputEl.scrollHeight > outputHeight ? "auto" : "hidden";
-            return;
+  function languageBar(side: "source" | "target") {
+    const isSource = side === "source";
+    const selected = isSource ? sourceLanguage : targetLanguage;
+    const recent = isSource ? prefs.recentSource : prefs.recentTarget;
+    const codes = [...new Set([...(isSource ? ["auto"] : []), selected, ...recent, "zh-CN", "en", "ja"])].slice(0, isSource ? 4 : 3);
+    return <div className="language-bar" role="group" aria-label={isSource ? l("源语言", "Source language") : l("目标语言", "Target language")}>
+      {codes.map(code => <button type="button" className="language-tab" key={code} title={label(code)} aria-pressed={code === selected}
+        onClick={() => selectLanguage(side, code)}>{code === "auto" ? l("自动检测", "Detect language") : label(code)}</button>)}
+      <LanguageSelectorDialog value={selected} onChange={value => selectLanguage(side, value)}
+        name={isSource ? l("搜索源语言", "Search source languages") : l("搜索目标语言", "Search target languages")} />
+    </div>;
+  }
+  return <section className="workspace" onKeyDown={event => {
+    if (event.nativeEvent.isComposing || composition || event.defaultPrevented) return;
+    if ((event.ctrlKey || event.metaKey) && event.key === "Enter") { event.preventDefault(); launch(); }
+    if (event.key === "Escape") {
+      if (running) { stop(); lastEscape.current = 0; }
+      else if (Date.now() - lastEscape.current < 550) { setText(""); clear(); lastEscape.current = 0; }
+      else lastEscape.current = Date.now();
+    }
+  }}>
+    <div className="workspace-tools">
+      <h1>{l("文本翻译", "Text translation")}</h1>
+      <div className="control-row">
+        <label>{l("操作", "Action")}<select aria-label={l("操作", "Action")} value={actionId}
+          onChange={event => { stop(); setAction(event.target.value); }}>
+          {!builtinActions.some(item => item.id === actionId) && !actions.some(item => item.id === actionId) &&
+            <option value={actionId}>{l("已删除的 Action", "Deleted action")}</option>}
+          {builtinActions.filter(item => item.id !== "builtin-dictionary").map(item => <option key={item.id} value={item.id}>{l(item.zh, item.name)}</option>)}
+          {actions.map(item => <option key={item.id} value={item.id}>{item.pinned ? "★ " : ""}{item.name}</option>)}
+        </select></label>
+        <label>{l("模型", "Model")}<select aria-label={l("模型", "Model")} value={modelId} disabled={!catalog?.models.length || !!actionModel}
+          onChange={event => { stop(); setPreferredModel(event.target.value); persist({ modelId: event.target.value }); }}>
+          {!modelId && <option value="">{l("暂无可用模型", "No models available")}</option>}
+          {catalog?.models.map(item => <option key={item.id} value={item.id}>{prefs.pinned.includes(item.id) ? "★ " : ""}{item.displayName}</option>)}
+        </select></label>
+        <label>{l("领域", "Domain")}<select aria-label={l("领域", "Domain")} value={domainId} onChange={event => { stop(); setDomain(event.target.value); }}>
+          {!domains.length && <option value="general">General</option>}
+          {domains.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+        </select></label>
+        <button type="button" className="quiet" title={l("刷新模型", "Refresh models")} onClick={() => void refresh().catch(error => setNotice(humanError(error, zh)))}>↻</button>
+      </div>
+    </div>
+    <div className="translation-card surface">
+      <div className="language-row">{languageBar("source")}
+        <button type="button" className="quiet swap" onClick={swap} disabled={!detected || running}
+          aria-label={l("交换语言", "Swap languages")} title={detected ? l("交换语言", "Swap languages") : l("识别源语言后可交换", "Detect a source language before swapping")}><ArrowLeftRight size={19} /></button>
+        {languageBar("target")}
+      </div>
+      <div className="translation-columns">
+        <div className="translation-panel">
+          <textarea dir="auto" aria-label={l("原文", "Source text")} placeholder={l("输入要翻译的文本", "Enter text to translate")} value={text}
+            onSelect={event => selectText(event.currentTarget, detected ?? sourceLanguage)}
+            onChange={event => editText(event.target.value)} onCompositionStart={() => setComposition(true)} onCompositionEnd={() => setComposition(false)} />
+          <div className="text-tools">
+            <button type="button" className="quiet" disabled={!text} onClick={() => speak(text, detected)} aria-label={speaking ? l("停止发音", "Stop speech") : l("朗读原文", "Speak source")}><Volume2 size={19} /></button>
+            <button type="button" className="quiet" onClick={() => void clipboard("paste")} aria-label={l("粘贴", "Paste")}><Clipboard size={18} /></button>
+            <button type="button" className="quiet" disabled={!text} onClick={() => { setText(""); clear(); }} aria-label={l("清空", "Clear")}><X size={18} /></button>
+            <span className={chars > max ? "over-limit" : "muted"}>{chars.toLocaleString()} / {max.toLocaleString()}</span>
+          </div>
+        </div>
+        <div className="translation-panel translated">
+          {markdown && result?.output ? <Suspense fallback={<p>{result.output}</p>}><SafeMarkdown>{result.output}</SafeMarkdown></Suspense>
+            : <textarea readOnly dir="auto" aria-label={l("译文", "Translation")} placeholder={l("译文将显示在这里", "Your translation will appear here")}
+              value={result?.output ?? ""} onSelect={event => selectText(event.currentTarget, result?.input.targetLanguage ?? targetLanguage)} />}
+          <div className="text-tools">
+            <button type="button" className="quiet" disabled={!result?.output} onClick={() => speak(result?.output ?? "", result?.input.targetLanguage ?? targetLanguage)} aria-label={l("朗读译文", "Speak translation")}><Volume2 size={19} /></button>
+            <button type="button" className="quiet" disabled={!result?.output} onClick={() => void clipboard("copy")} aria-label={l("复制译文", "Copy translation")}><Copy size={18} /></button>
+            <button type="button" className="quiet" disabled={stale || result?.status !== "done"} aria-pressed={!!result?.favorite} onClick={() => void favorite()} aria-label={l("收藏译文", "Favorite translation")}><Star size={18} fill={result?.favorite ? "currentColor" : "none"} /></button>
+            {result?.output && <button type="button" className="quiet" aria-pressed={markdown} onClick={() => setMarkdown(value => !value)}>Markdown</button>}
+            {result && !running && !["done", "preview"].includes(result.status) && <button className="quiet" type="button" disabled={!ready} onClick={() => launch()}>{l("重试", "Retry")}</button>}
+          </div>
+        </div>
+      </div>
+    </div>
+    <div className="translation-footer">
+      <div role="status" aria-live="polite" className="muted">
+        {sourceLanguage === "auto" && text.trim() && <span>{l("识别", "Detected")} · {detected ? label(detected) : l("未知", "Unknown")}</span>}
+        {running && <span>{l("正在翻译…", "Translating…")}</span>}
+        {stale && !running && <span>{l("输入或设置已更改，当前译文来自上次请求", "The translation is from the previous request")}</span>}
+        {result?.status === "cancelled" && <span>{l("已停止", "Stopped")}</span>}
+        {result?.status === "done" && typeof result.elapsed === "number" && <span>{result.modelName} · {(result.elapsed / 1000).toFixed(1)}s</span>}
+      </div>
+      {running ? <button className="primary" type="button" onClick={stop}><Square size={15} />{l("停止", "Stop")}</button>
+        : <button className="primary" type="button" disabled={!ready} onClick={() => launch()}><Play size={15} />{l("翻译", "Translate")}</button>}
+    </div>
+    {catalog && !model && <p className="notice" role="status">{l("暂无可用公共模型，请联系管理员。", "No public models are available. Contact your administrator.")}</p>}
+    {model && (catalog?.defaultFallback || !!preferredModel && preferredModel !== modelId) && <p className="notice">{l("首选模型已停用，已切换至可用模型。", "The preferred model is unavailable. An available model was selected.")}</p>}
+    {((result?.failure && result.status !== "cancelled") || notice) && <p role="status" className="notice">{notice || humanError(result?.failure, zh)} <Link to="/settings">{l("设置", "Settings")}</Link></p>}
+    <div className="privacy muted">
+      <p>{l("原文会发送给所选模型服务。", "Source text is sent to the selected model service.")} {prefs.historyEnabled ? l("已开启云端历史。", "Cloud history is enabled.") : l("云端历史已关闭，主动收藏仍会保存所选原文和译文。", "Cloud history is off. Favoriting saves the selected source text and translation.")}</p>
+      {catalog && <p>{l("今日剩余额度", "Remaining today")} · {catalog.quota.requests} {l("次", "requests")} · {catalog.quota.chars.toLocaleString()} {l("字符", "characters")} · {l("UTC 午夜重置", "Resets at midnight UTC")}</p>}
+    </div>
+    <div className="control-row">
+      <button type="button" aria-expanded={!!dictionary} onClick={() => {
+        if (dictionary) setDictionary(undefined);
+        else {
+          const value = text.trim();
+          const words = typeof Intl.Segmenter === "function" ? [...new Intl.Segmenter(detected ?? undefined, { granularity: "word" }).segment(value)]
+            .filter(part => part.isWordLike).length : value.split(/\s+/).length;
+          setDictionary({ word: words <= 8 && value.length <= 120 ? value : "", context: "", language: detected ?? sourceLanguage });
         }
-
-        // Use the top of the left textarea to calculate the available height, as it's sufficient 
-        // because your left and right structures are basically aligned.
-        const rect = inputEl.getBoundingClientRect();
-        const availableHeight = window.innerHeight - rect.top - bottomGap;
-        const dynamicMaxHeight = Math.max(minHeight, availableHeight);
-
-        const inputNeededHeight = Math.max(inputEl.scrollHeight, minHeight);
-        const outputNeededHeight = Math.max(outputEl.scrollHeight, minHeight);
-
-        const sharedHeight = Math.min(
-            Math.max(inputNeededHeight, outputNeededHeight),
-            dynamicMaxHeight
-        );
-
-        inputEl.style.height = `${sharedHeight}px`;
-        outputEl.style.height = `${sharedHeight}px`;
-
-        inputEl.style.overflowY = inputEl.scrollHeight > sharedHeight ? "auto" : "hidden";
-        outputEl.style.overflowY = outputEl.scrollHeight > sharedHeight ? "auto" : "hidden";
-    };
-
-    const handleTranslateWithReset = async () => {
-        if (!sourceText.trim()) return;
-
-        setTranslateError(null);
-        shouldAutoScrollOutputRef.current = true;
-
-        const outputEl = outputTextareaRef.current;
-        if (outputEl) {
-            outputEl.scrollTop = outputEl.scrollHeight;
-        }
-
-        await handleTranslate();
-    };
-
-    const appendStoppedHint = () => {
-        const { translatedText, setTranslatedText } = usePreferences.getState();
-
-        const hint = t("common.button.stopped_hint");
-        const trimmed = translatedText.trimEnd();
-
-        if (!trimmed) {
-            setTranslatedText(`⸺ ${hint}`);
-            return;
-        }
-
-        if (trimmed.endsWith(`⸺ ${hint}`)) {
-            return;
-        }
-
-        setTranslatedText(`${trimmed}\n\n⸺ ${hint}`);
-    };
-
-    const handleTranslateButtonClick = async () => {
-        if (isTranslating) {
-            stopTranslate();
-            appendStoppedHint();
-            return;
-        }
-
-        await handleTranslateWithReset();
-    };
-
-    const translateButtonText = (() => {
-        if (!isTranslating) return t("common.button.translate");
-        if (isTranslateButtonHovered) return t("common.button.stop_translating");
-        return t("common.button.translating");
-    })();
-
-    useEffect(() => {
-        syncBothTextareaHeights();
-
-        const outputEl = outputTextareaRef.current;
-        if (!outputEl) return;
-
-        if (shouldAutoScrollOutputRef.current) {
-            outputEl.scrollTop = outputEl.scrollHeight;
-        }
-    }, [sourceText, translatedText]);
-
-    useEffect(() => {
-        const handleResize = () => {
-            syncBothTextareaHeights();
-        };
-
-        handleResize();
-        window.addEventListener("resize", handleResize);
-
-        return () => window.removeEventListener("resize", handleResize);
-    }, []);
-
-    const flashTranslateButtonPress = () => {
-        const el = translateButtonRef.current;
-        if (!el) return;
-
-        el.classList.add("apple-press-simulated");
-
-        window.setTimeout(() => {
-            el.classList.remove("apple-press-simulated");
-        }, 120);
-    };
-
-    const handleTextareaKeyDown = (
-        e: React.KeyboardEvent<HTMLTextAreaElement>
-    ) => {
-        // cmd/ctrl + enter -> translate
-        if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
-            e.preventDefault();
-            flashTranslateButtonPress();
-            handleTranslateWithReset();
-            return;
-        }
-
-        // double esc -> clear
-        if (e.key === "Escape") {
-            const now = Date.now();
-            const threshold = 500;
-
-            if (now - lastEscTimeRef.current < threshold) {
-                e.preventDefault();
-                setSourceText("");
-                setTranslatedText("");
-                lastEscTimeRef.current = 0;
-                setTranslateError(null);
-                return;
-            }
-
-            lastEscTimeRef.current = now;
-        }
-    };
-
-    return (
-        <>
-            <div className="border grid grid-cols-1 sm:grid-cols-2 rounded-md bg-[#FBFBFB] dark:bg-[#0B0B0C]">
-                <div className="border-r-0 sm:border-r border-b sm:border-0 flex flex-col min-w-0">
-                    <div className="border-b px-4 py-2 flex justify-between items-center">
-                        <div className="text-muted-foreground text-sm">{t("common.frame.input.auto_detect")}</div>
-
-                        <ModelSelectorDialog />
-                    </div>
-
-                    <textarea
-                        className="px-4 py-2 w-full bg-transparent border-0 outline-none focus:outline-none ring-0 focus:ring-0 shadow-none resize-none"
-                        ref={inputTextareaRef}
-                        value={sourceText}
-                        onChange={(e) => setSourceText(e.target.value)}
-                        onKeyDown={handleTextareaKeyDown}
-                        placeholder={t("common.frame.input.placeholder")}
-                    ></textarea>
-
-                    <div className="px-4 py-0 flex justify-end my-2">
-                        <button
-                            ref={translateButtonRef}
-                            className="apple-press text-sm flex items-center gap-1 border px-3 py-1 w-fit rounded-lg cursor-pointer hover:bg-[#ececec] dark:bg-[#2f2f2f] dark:hover:bg-[#424242] text-muted-foreground"
-                            onClick={handleTranslateButtonClick}
-                            onMouseEnter={() => setIsTranslateButtonHovered(true)}
-                            onMouseLeave={() => setIsTranslateButtonHovered(false)}
-                            disabled={!isTranslating && !sourceText.trim()}
-                        >
-                            {isTranslating ? (
-                                isTranslateButtonHovered ? (
-                                    <Square className="w-4 h-4 fill-current" />
-                                ) : (
-                                    <Spinner data-icon="inline-start" />
-                                )
-                            ) : null}
-
-                            {translateButtonText}
-                        </button>
-                    </div>
-                </div>
-
-                <div className="flex flex-col relative min-w-0">
-                    <div className="border-b px-4 py-2 flex justify-between items-center">
-                        <LanguageSelectorDialog />
-
-                        <PromptSelectorDialog />
-                    </div>
-
-                    <textarea
-                        ref={outputTextareaRef}
-                        className="px-4 py-2 w-full bg-transparent border-0 outline-none focus:outline-none ring-0 focus:ring-0 shadow-none resize-none"
-                        value={translatedText}
-                        readOnly
-                        onScroll={(e) => {
-                            shouldAutoScrollOutputRef.current = isNearBottom(e.currentTarget);
-                        }}
-                    ></textarea>
-
-                    {isTranslating && !translatedText && (
-                        <div className="absolute inset-0 flex items-center justify-center">
-                            <SpinnerOld className="size-5" />
-                        </div>
-                    )}
-
-                    {/* If there is a code, prioritize i18n; if not, display the upstream message/body */}
-                    {translateError && (
-                        <div className="absolute inset-x-4 top-16 z-10">
-                            <Alert variant="destructive">
-                                <AlertCircleIcon />
-                                <AlertTitle>{t("common.error.translate_failed")}</AlertTitle>
-                                <AlertDescription className="min-w-0 wrap-break-words whitespace-pre-wrap break-all">
-                                    {translateError.code
-                                        ? t(`common.error.${translateError.code}`)
-                                        : translateError.message}
-                                </AlertDescription>
-                            </Alert>
-                        </div>
-                    )}
-                </div>
-            </div>
-        </>
-    )
+      }}>{l("查词", "Dictionary")}</button>
+      {selection && <button type="button" onClick={() => setDictionary(selection)}>{l("解释选中短语", "Explain selection")}</button>}
+    </div>
+    {dictionary && <Suspense fallback={<p role="status">{l("正在加载…", "Loading…")}</p>}>
+      <DictionaryPanel key={JSON.stringify(dictionary)} selected={dictionary.word} context={dictionary.context}
+        source={dictionary.language} target={dictionary.language === targetLanguage && detected ? detected : targetLanguage}
+        modelId={modelId} onDone={refresh} speak={speak} />
+    </Suspense>}
+  </section>;
 }

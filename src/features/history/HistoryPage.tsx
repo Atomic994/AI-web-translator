@@ -1,0 +1,90 @@
+import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { useTranslation } from "react-i18next";
+import { api, humanError } from "@/lib/api";
+import type { HistoryItem } from "../../../shared/contracts";
+import { LANGUAGES } from "@/constants/languages";
+
+export default function HistoryPage({ favorites = false }: { favorites?: boolean }) {
+  const { i18n, t } = useTranslation();
+  const zh = i18n.language?.startsWith("zh") ?? false;
+  const l = (cn: string, en: string) => zh ? cn : en;
+  const navigate = useNavigate();
+  const [items, setItems] = useState<HistoryItem[]>();
+  const [query, setQuery] = useState("");
+  const [source, setSource] = useState("");
+  const [target, setTarget] = useState("");
+  const [action, setAction] = useState("");
+  const [model, setModel] = useState("");
+  const [models, setModels] = useState<{ id: string; displayName: string }[]>([]);
+  const [offset, setOffset] = useState(0);
+  const [revision, setRevision] = useState(0);
+  const [error, setError] = useState("");
+  const filters = new URLSearchParams({ ...(favorites ? { favorite: "1" } : {}), q: query, source, target, action, model }).toString();
+
+  useEffect(() => {
+    const request = new AbortController();
+    const timer = window.setTimeout(() => {
+      api<HistoryItem[]>(`/history?${filters}&offset=${offset}`, { signal: request.signal }).then(setItems).catch(failure => {
+        if (!request.signal.aborted) setError(humanError(failure, zh));
+      });
+    }, 180);
+    return () => { request.abort(); window.clearTimeout(timer); };
+  }, [filters, offset, revision, zh]);
+  useEffect(() => {
+    const request = new AbortController();
+    api<{ models: typeof models }>("/models", { signal: request.signal }).then(data => setModels(data.models)).catch(() => {});
+    return () => request.abort();
+  }, []);
+  async function mutate(path: string, method: string, body?: unknown) {
+    try {
+      setError("");
+      await api(path, { method, body });
+      setRevision(value => value + 1);
+    } catch (failure) { setError(humanError(failure, zh)); }
+  }
+  return <section className="page-stack">
+    <h1>{favorites ? l("收藏", "Favorites") : l("历史记录", "History")}</h1>
+    <div className="control-row">
+      <input aria-label={l("搜索原文或译文", "Search source or translation")} placeholder={l("搜索原文或译文", "Search source or translation")} type="search"
+        value={query} onChange={event => { setQuery(event.target.value); setOffset(0); }} />
+      {[[source, setSource, l("源语言", "Source language")], [target, setTarget, l("目标语言", "Target language")]].map(([value, change, label]) =>
+        <select key={String(label)} aria-label={String(label)} value={String(value)} onChange={event => { (change as typeof setSource)(event.target.value); setOffset(0); }}>
+          <option value="">{String(label)}</option>
+          {LANGUAGES.map(lang => <option key={lang.code} value={lang.code}>{t(lang.i18nKey, { defaultValue: lang.nativeName })}</option>)}
+        </select>)}
+      <select aria-label={l("筛选模型", "Filter by model")} value={model} onChange={event => { setModel(event.target.value); setOffset(0); }}>
+        <option value="">{l("所有模型", "All models")}</option>
+        {models.map(item => <option key={item.id} value={item.id}>{item.displayName}</option>)}
+      </select>
+      <select aria-label={l("筛选操作", "Filter by action")} value={action} onChange={event => { setAction(event.target.value); setOffset(0); }}>
+        <option value="">{l("所有操作", "All actions")}</option><option value="builtin-translate">{l("翻译", "Translate")}</option>
+      </select>
+      <a className="button-link" href={"/api/history/export?" + filters} download>{l("导出最近 100 条", "Export latest 100")}</a>
+      <button onClick={() => {
+        if (window.confirm(favorites ? l("删除全部收藏及对应记录？", "Delete all favorites and their history entries?")
+          : l("仅清空未收藏历史？", "Clear history entries that are not favorited?"))) {
+          setOffset(0);
+          void mutate("/history", "DELETE", { scope: favorites ? "favorites" : "history", confirm: true });
+        }
+      }}>{favorites ? l("清空收藏", "Clear favorites") : l("清空未收藏历史", "Clear unfavorited history")}</button>
+    </div>
+    {error && <p className="notice error" role="alert">{error}</p>}
+    {items?.length === 0 && <p className="muted">{l("暂无记录", "No entries")}</p>}
+    {items?.map(item => <article className="surface history-item" key={item.id}>
+      <div className="muted">{new Date(item.created_at).toLocaleString()} · {item.model_name} · {item.source_language} → {item.target_language}</div>
+      <p dir="auto">{item.source_text}</p><p dir="auto">{item.output_text}</p>
+      <div className="control-row">
+        <button onClick={() => navigate("/", { state: { historyId: item.id } })}>{l("恢复", "Restore")}</button>
+        <button onClick={() => void mutate("/history/" + item.id, "PATCH", { favorite: !item.favorite })}>
+          {item.favorite ? l("取消收藏", "Unfavorite") : l("收藏", "Favorite")}</button>
+        <button onClick={() => { if (window.confirm(l("删除此记录？", "Delete this entry?"))) void mutate("/history/" + item.id, "DELETE"); }}>
+          {l("删除", "Delete")}</button>
+      </div>
+    </article>)}
+    <div className="control-row">
+      <button disabled={!offset} onClick={() => setOffset(value => Math.max(0, value - 30))}>{l("上一页", "Previous")}</button>
+      <button disabled={items?.length !== 30} onClick={() => setOffset(value => value + 30)}>{l("下一页", "Next")}</button>
+    </div>
+  </section>;
+}

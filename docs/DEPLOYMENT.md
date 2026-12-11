@@ -1,0 +1,72 @@
+# 部署与本地开发
+
+两种方式都需要持久数据库、唯一站点 origin、数据库外保存的 256 bit 供应商主密钥。开发可用 loopback HTTP。公网服务使用 HTTPS，Cookie 自动启用 Secure。
+
+## Docker Compose 与 SQLite
+
+要求 Docker Compose v2。复制 `.env.example` 为 `.env`，设置 `PUBLIC_ORIGIN`、`WEB_LISTEN` 和 `WEB_PORT`。Compose 默认只向本机公布 Nginx 8080，API 只在容器网络上开放。配置公网入口时，由宿主机 TLS 入口反代到该端口，保持原始 Host 和 HTTPS Origin，关闭 SSE 缓冲与缓存，读取超时至少 200 秒。Nginx 会覆盖传给 API 的 X-Real-IP。若需要按公网客户端 IP 限流，需在 Nginx 配置中对确定的公网入口地址启用 real-ip 解析，然后验证日志与限流归因。默认归因于 Nginx 所见的 TCP 来源，接入外层代理时可能合并多个用户的 IP 额度。
+
+```sh
+cp .env.example .env
+mkdir -p secrets
+node -e "require('node:fs').writeFileSync('secrets/provider_master_key', require('node:crypto').randomBytes(32).toString('base64url'), {flag:'wx',mode:0o600})"
+# Linux 上确保容器内 UID 1000 可只读访问文件
+docker compose config --quiet
+docker compose up -d --build --wait
+docker compose exec api npm run admin:create -- owner
+```
+
+SQLite 在启动时执行版本化迁移，持久卷挂载到 `/data`。初始化会提示输入至少 12 字符的密码，可通过交互终端输入。再次运行时已有管理员保留。备份路径、升级和恢复见 [备份与迁移](MIGRATION.md)。
+
+Docker 默认仅允许标准端口 HTTPS 公网出站。私有 New API 可以通过 `ALLOWED_PRIVATE_UPSTREAMS` 配置精确 origin，例如 `http://gateway.lan:3000`。API 在连接前解析并固定已检查的地址，保持原始主机用于 TLS 校验。不要将允许的 origin 指向开放正向代理。
+
+## Workers、D1 与 Static Assets
+
+先验证本地。
+
+```sh
+npm ci
+npm run build
+cp .dev.vars.example .dev.vars
+# 在 .dev.vars 中设置不同于线上环境的随机 PROVIDER_MASTER_KEY
+npx wrangler d1 migrations apply DB --local
+npm run admin:create:cf -- owner --local
+npm run dev:worker
+```
+
+本地 Wrangler 默认同一站点提供 SPA 和 API。纯前端 Vite 开发时可另开终端执行 `npm run dev:api`，在 `.env.local` 设 `PUBLIC_ORIGIN=http://localhost:5170` 和 `PROVIDER_MASTER_KEY`，再执行 `npm run dev`。
+
+远端命令须针对已授权的目标账户和隔离数据库。以下是预发布顺序，远端验收的现状见 [测试报告](TEST_REPORT.md)。
+
+1. 在单独的预发布 Wrangler 配置中设不同的 Worker 名称，运行 `npx wrangler d1 create ai-web-translator-staging`，填写返回的数据库名和 ID。尽量避免在共享配置中存部署凭据。
+2. 配置预发布 Worker 的 `vars.PUBLIC_ORIGIN` 为准确 HTTPS origin。如需 New API，自定义网关的标准端口 HTTPS origin 写入逗号分隔的 `vars.UPSTREAM_ORIGINS`。Worker 仍验证域名和重定向。部署者必须信任允许域名的 DNS 与运营者。
+3. 构建并验证 Worker bundle。此步骤在本地运行。
+
+   ```sh
+   npm ci
+   npm run build
+   npx wrangler deploy --config wrangler.staging.jsonc --dry-run
+   ```
+
+4. 获得授权后在隔离环境应用迁移并初始化管理员。CLI 通过 `CLOUDFLARE_ADMIN_CONFIG` 指定同一 Wrangler 文件。
+
+   ```sh
+   npx wrangler d1 migrations apply DB --config wrangler.staging.jsonc --remote
+   CLOUDFLARE_ADMIN_CONFIG=wrangler.staging.jsonc npm run admin:create:cf -- owner --remote
+   npx wrangler deploy --config wrangler.staging.jsonc --secrets-file .deploy-secrets
+   ```
+
+   `.deploy-secrets` 使用 `NAME=value` 格式，其中 `PROVIDER_MASTER_KEY` 为单独保管的随机密钥。每个数据库使用自己的 Secret。首次发布将 Secret 与代码放入同一部署。确认模型使用、数据库、限额、CPU/内存与 SSE 后再批准生产发布。
+
+PBKDF2 的托管运行时上限可能低于任务书建议值，本项目统一采用 Argon2id 的 OWASP 最小参数，19 MiB、2 次、并行度 1。生产先按 Workers Paid 规划并实测，免费计划的 CPU 额度及托管并发内存承载未验收。[Workers 资源限制](https://developers.cloudflare.com/workers/platform/limits/) · [密码存储指南](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)
+
+## 首次使用
+
+1. 以初始化的管理员登录，进入 **管理 → 供应商**，添加协议、基址和密钥。
+2. 在 **模型** 手工填写模型 ID，或从 **拉取模型** 选一个。测试连接使用模型列表接口，列表不可用时可手工添加并用授权测试账号验证翻译。启用模型并开放给登录用户。
+3. 可在 **站点设置** 设默认模型、语言及配额，然后签发邀请码。完整邀请码在创建时显示一次。用户访问注册页，输入账号密码和邀请码。
+4. 浏览器会话按准确同源运行。若请求返回 `origin_denied`，确认 TLS 入口域名、协议、端口及 `PUBLIC_ORIGIN` 完全一致。
+
+## GitHub Actions
+
+CI 执行 lint、构建、单元测试、双运行时集成、Wrangler 本地迁移、dry run、Playwright 和 Compose 构建。Docker 手动 workflow 只构建镜像。每次真正发布由有权限的人员在独立环境中批准，Cloudflare Token 放入对应环境 Secrets，权限限制在指定账户的 Worker 与 D1。已移除上游仓库的自动发布和部署工作流。

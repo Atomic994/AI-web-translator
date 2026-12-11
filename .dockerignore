@@ -1,5 +1,13 @@
 node_modules
 dist
 .git
-.gitignore
-README.md
+.wrangler
+.dev.vars*
+.env*
+data
+secrets
+backups
+test-results
+playwright-report
+
+.deploy-secrets

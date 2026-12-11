@@ -1,0 +1,61 @@
+# 备份、恢复与迁移
+
+## SQLite
+
+在线备份用 Node SQLite 的 backup API，包含已提交的 WAL 数据，并执行 `quick_check` 与外键检查。为每次备份使用新的文件名。
+
+```sh
+mkdir -p backups
+docker compose exec api npm run backup -- /data/snapshot-2026-12-11.sqlite
+docker compose cp api:/data/snapshot-2026-12-11.sqlite ./backups/
+```
+
+记录 Git 提交、迁移版本、备份时间、数据库校验和及主密钥版本。数据库可能含历史、收藏和密码哈希，需要加密备份与访问限制。供应商主密钥通过独立 Secret 备份。
+
+还原先在新的 Compose project 验证。使用同一版本镜像、独立端口和独立命名卷，初始化卷后停止该项目的 web 与 API。将快照作为完整数据库复制进入空的 `/data` 卷，确保 UID 1000 可写。若要覆盖现有库，先完整备份旧数据库及伴随的 `-wal`、`-shm` 文件，再用停机快照替换三者。避免旧 WAL 附到新数据库。
+
+```sh
+docker compose -p translator-restore create api
+docker compose -p translator-restore run --rm --no-deps --user root \
+  -v "$PWD/backups:/backup:ro" api sh -ec \
+  'test ! -e /data/translator.sqlite; cp /backup/snapshot-2026-12-11.sqlite /data/translator.sqlite; chown 1000:1000 /data/translator.sqlite'
+WEB_PORT=8081 PUBLIC_ORIGIN=http://localhost:8081 docker compose -p translator-restore up -d --wait
+```
+
+同一主机并行运行两个项目时，请给恢复项目的 Compose 网络配置独立子网和 web IP，并同步 `TRUST_PROXY_IP`。恢复数据库时要防止测试环境向真实供应商请求，先移除公网流量与出站访问或使用模拟网关。检查用户数、历史数、邀请计数、密码验证和密钥解密。如用于生产恢复，撤销历史快照带回的会话及重置令牌，再切回流量。
+
+升级前先备份。运行 `docker compose up -d --build --wait` 后检查健康与迁移。回滚应用和回滚 schema 分开决策。旧版本不支持已更新的 schema 时，停写并用升级前快照和对应镜像恢复，同时记录切换窗口的数据差异。
+
+## D1
+
+以下是平台操作示例，需针对获授权的配置和数据库。将 `wrangler.staging.jsonc` 替换为明确的环境配置。
+
+```sh
+npx wrangler d1 export DB --config wrangler.staging.jsonc --remote --output=backups/staging.sql
+npx wrangler d1 time-travel info DB --config wrangler.staging.jsonc
+# 新建隔离库并切换导入配置后，验证 SQL 恢复
+npx wrangler d1 execute DB --config wrangler.restore.jsonc --remote --file=backups/staging.sql
+```
+
+Time Travel 的保留期限与实时方式以平台和计划为准。迁移前保存导出文件和 bookmark。Worker 代码版本回滚不会回退 D1 迁移。用于正式恢复的 time-travel 操作会修改数据库，需单独批准。导出导入时先检查目标为空，再检查数据表、外键、邀请码兑换数、哈希、加密字段版本及默认模型。[D1 导入导出](https://developers.cloudflare.com/d1/best-practices/import-export-data/) · [D1 Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/)
+
+## 跨平台移动
+
+两个运行时使用同一 SQLite 逻辑 schema。按此顺序执行跨平台迁移。
+
+1. 约定停写窗口，备份数据库与主密钥。确认目标端运行同一 Git 提交及应用 schema，使用隔离网络。
+2. 从 SQLite 快照用 `python -m sqlite3` 对源库检查完整性，使用本仓库 `npm run export:portable -- 路径.sql` 生成 SQL。生成文件包含完整业务 schema、业务数据和触发器，省略平台迁移元数据、会话与未使用的重置令牌。
+3. 导入到**空的隔离 D1**，不得预先应用创建业务表的 migration。对照同版本 `migrations/` 记录已基线化的迁移，详见下方说明，然后才应用任何更新迁移。
+4. 验证行数、外键、用户登录、样例历史及邀请审计。保留源端密钥与回滚备份。谨慎恢复公共模型与出站后再切换。
+
+D1 到 SQLite 可以用 D1 导出 SQL 导入到单独的 SQLite 文件。不要使用 SQLite 不支持的 Cloudflare 管理表字段。对照 `migrations/` 建立本地 `schema_migrations(name)`，仅登记确认已经存在的 migration。迁移时两端都应作废旧会话和重置令牌。D1 的 `d1_migrations` 表由 Wrangler 管理，基线化时先在实验库使用同锁版本 Wrangler 建表并核对 schema，再以相同迁移名称填入。导入前保留原数据和核验记录。
+
+## 浏览器旧版数据
+
+注册或登录后，账户设置提供旧版数据预览。用户可确认迁移目标语，选择 Prompt 导入私人 Action，或导出无密钥配置。管理员也可导入禁用状态的供应商基本配置，然后在管理页重新设置密钥和模型。原文、译文和本地 API Key 留在旧存储，直到用户明确删除。旧版静态服务保留在原基线 Git 提交。
+
+## 密钥更换
+
+只轮换上游密钥时，在管理页更新供应商密钥，保存后的新请求立即使用新值。先使用连接测试或授权模型 smoke test 确认新值，再在上游撤销旧值。
+
+更换平台主密钥需要维护窗口。先安全备份对应数据库及旧密钥，确认每家供应商都有可重新录入的合法上游密钥。禁用受影响的供应商，切换 Worker Secret 或 Docker Secret 并重新启动，在后台重新录入各供应商密钥，逐个测试后恢复启用。若失败，回退数据库快照及对应旧主密钥，两者需保持成对。切换期间待替换的密文会返回安全错误。当前只有一个活动主密钥版本。

@@ -1,0 +1,46 @@
+import { expect, test } from "@playwright/test";
+import { password } from "../fixtures.ts";
+
+test("custom action uses its output mode and Markdown blocks unsafe resources", async ({ page, playwright }, info) => {
+  const origin = "http://localhost:5270";
+  const admin = await playwright.request.newContext({ baseURL: origin, extraHTTPHeaders: { Origin: origin } });
+  try {
+    expect((await admin.post("/api/auth/login", { data: { username: "e2e-admin", password } })).ok()).toBeTruthy();
+    const [invite] = await (await admin.post("/api/admin/invites", { data: {} })).json();
+    const username = "learning-" + info.project.name + "-" + info.repeatEachIndex;
+    const created = await page.request.post("/api/auth/register", { headers: { Origin: origin }, data: {
+      username, password, confirmPassword: password, inviteCode: invite.code,
+    } });
+    expect(created.ok()).toBeTruthy();
+    const unexpected: string[] = [];
+    await page.route("https://unapproved.example/**", route => {
+      unexpected.push(route.request().url());
+      return route.abort();
+    });
+    await page.goto("/actions");
+    await page.getByRole("button", { name: "New", exact: true }).click();
+    await page.getByLabel("Name", { exact: true }).fill("Markdown fixture");
+    await page.getByLabel("Role and task").fill("Format {{text}} clearly.");
+    await page.getByLabel("Output format").selectOption("markdown");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.getByText("Markdown fixture", { exact: true })).toBeVisible();
+    await page.getByRole("link", { name: "AI Web Translator" }).click();
+    await page.getByLabel("Action", { exact: true }).selectOption({ label: "Markdown fixture" });
+    await page.getByRole("textbox", { name: "Source text" }).fill("Markdown rendering fixture");
+    await page.getByRole("button", { name: "Translate", exact: true }).click();
+    await page.getByRole("button", { name: "Markdown", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Preview" })).toBeVisible();
+    await expect(page.locator(".safe-markdown img")).toHaveCount(0);
+    await expect(page.locator(".safe-markdown a")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Copy code" })).toBeVisible();
+    expect(unexpected).toEqual([]);
+    await page.getByRole("link", { name: "Learning" }).click();
+    await page.getByRole("button", { name: "New", exact: true }).click();
+    await page.getByLabel("Word or phrase").fill("fixture");
+    await page.getByLabel("Definition").fill("Test definition");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await page.getByRole("button", { name: "Random review" }).click();
+    await page.getByRole("button", { name: "Reveal definition" }).click();
+    await expect(page.getByRole("button", { name: "Close", exact: true })).toBeVisible();
+  } finally { await admin.dispose(); }
+});

@@ -27,7 +27,7 @@ const LANGUAGES = [
 
 export default function LanguageSelector() {
     const { i18n, t } = useTranslation();
-    const currentLang = i18n.language || "en";
+    const currentLang = i18n.resolvedLanguage || "en";
 
     const handleChange = (lang: string) => {
         i18n.changeLanguage(lang);

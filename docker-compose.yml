@@ -1,7 +1,50 @@
 services:
-  app:
-    build: .
-    container_name: poixe-translate
-    ports:
-      - "8080:80"
+  api:
+    build:
+      context: .
+      target: api
     restart: unless-stopped
+    environment:
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-http://localhost:8080}
+      PROVIDER_MASTER_KEY_FILE: /run/secrets/provider_master_key
+      ALLOWED_PRIVATE_UPSTREAMS: ${ALLOWED_PRIVATE_UPSTREAMS:-}
+      TRUST_PROXY_IP: 172.31.157.10
+    secrets:
+      - provider_master_key
+    volumes:
+      - sqlite:/data
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8787/api/health/ready').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+    networks:
+      - app
+  web:
+    build:
+      context: .
+      target: web
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "${WEB_LISTEN:-127.0.0.1}:${WEB_PORT:-8080}:80"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/api/health/live"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+    networks:
+      app:
+        ipv4_address: 172.31.157.10
+secrets:
+  provider_master_key:
+    file: ${PROVIDER_MASTER_KEY_PATH:-./secrets/provider_master_key}
+volumes:
+  sqlite:
+networks:
+  app:
+    ipam:
+      config:
+        - subnet: 172.31.157.0/24
