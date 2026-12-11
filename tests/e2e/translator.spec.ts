@@ -13,11 +13,13 @@ test("invited account translates, restores history and signs out across widths",
     await page.goto("/");
     await expect(page).toHaveURL(/\/login$/);
     await page.getByRole("link", { name: "Register with invitation" }).click();
+    await expect(page).toHaveURL(/\/register$/);
+    await expect(page.getByRole("heading", { name: "Create an account", exact: true })).toBeVisible();
     const username = "e2e-" + info.project.name + "-" + info.repeatEachIndex;
-    await page.getByLabel("Username").pressSequentially(username);
-    await page.getByLabel("Password", { exact: true }).pressSequentially(password);
-    await page.getByLabel("Confirm password").pressSequentially(password);
-    await page.getByLabel("Invitation code").pressSequentially(invitation);
+    await page.getByLabel("Username").fill(username);
+    await page.getByLabel("Password", { exact: true }).fill(password);
+    await page.getByLabel("Confirm password").fill(password);
+    await page.getByLabel("Invitation code").fill(invitation);
     await expect(page.getByLabel("Username")).toHaveValue(username);
     await expect(page.getByLabel("Password", { exact: true })).toHaveValue(password);
     await expect(page.getByLabel("Confirm password")).toHaveValue(password);
