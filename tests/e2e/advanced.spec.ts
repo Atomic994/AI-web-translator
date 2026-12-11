@@ -1,0 +1,171 @@
+import { readFile } from "node:fs/promises";
+import { BlobWriter, TextReader, ZipWriter } from "@zip.js/zip.js";
+import { expect, test } from "@playwright/test";
+import { mockText, password } from "../fixtures.ts";
+
+test.beforeEach(async ({ page, playwright, baseURL }, info) => {
+  if (!baseURL) throw new Error("Missing browser test origin");
+  const admin = await playwright.request.newContext({ baseURL, extraHTTPHeaders: { Origin: baseURL } });
+  try {
+    expect((await admin.post("/api/auth/login", { data: { username: "e2e-admin", password } })).ok()).toBeTruthy();
+    const [invite] = await (await admin.post("/api/admin/invites", { data: {} })).json();
+    const username = `p2-${info.project.name}-${info.repeatEachIndex}-${crypto.randomUUID().slice(0, 8)}`;
+    expect((await page.request.post("/api/auth/register", { headers: { Origin: baseURL }, data: {
+      username, password, confirmPassword: password, inviteCode: invite.code,
+    } })).ok()).toBeTruthy();
+  } finally { await admin.dispose(); }
+});
+
+async function docx(macro = false) {
+  const zip = new ZipWriter(new BlobWriter());
+  await zip.add("[Content_Types].xml", new TextReader(
+    '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+    '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>',
+  ));
+  await zip.add("word/document.xml", new TextReader(
+    '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>' +
+    '<w:p><w:r><w:t>First paragraph</w:t></w:r></w:p><w:p><w:r><w:t>Second paragraph</w:t></w:r></w:p></w:body></w:document>',
+  ));
+  if (macro) await zip.add("word/vbaProject.bin", new TextReader("blocked fixture"));
+  return Buffer.from(await (await zip.close()).arrayBuffer());
+}
+
+function pdf() {
+  const stream = "BT /F1 24 Tf 60 200 Td (PDF TEXT SAMPLE) Tj ET";
+  const objects = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 300] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`,
+  ];
+  let file = "%PDF-1.4\n";
+  const entries = objects.map((value, index) => {
+    const offset = file.length;
+    file += `${index + 1} 0 obj\n${value}\nendobj\n`;
+    return String(offset).padStart(10, "0") + " 00000 n \n";
+  });
+  const offset = file.length;
+  return Buffer.from(file + `xref\n0 6\n0000000000 65535 f \n${entries.join("")}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${offset}\n%%EOF\n`);
+}
+
+test("extracts DOCX and PDF, rejects macros and translates editable Markdown sections in order", async ({ page }) => {
+  await page.goto("/document");
+  const file = page.getByLabel("Choose file");
+  const source = page.getByRole("textbox", { name: "Editable source" });
+  const output = page.getByRole("textbox", { name: "Translation", exact: true });
+  const sent: string[] = [];
+  page.on("request", request => {
+    if (new URL(request.url()).pathname === "/api/translate") sent.push(request.postDataJSON().text);
+  });
+  await file.setInputFiles({ name: "sample.docx", mimeType: "application/zip", buffer: await docx() });
+  await expect(source).toHaveValue("First paragraph\n\nSecond paragraph");
+  await file.setInputFiles({ name: "macro.docx", mimeType: "application/zip", buffer: await docx(true) });
+  await expect(page.getByRole("status").filter({ hasText: "restricted content" })).toBeVisible();
+  await file.setInputFiles({ name: "sample.pdf", mimeType: "application/pdf", buffer: pdf() });
+  await expect(source).toHaveValue("PDF TEXT SAMPLE");
+  await file.setInputFiles({ name: "sample.md", mimeType: "text/markdown", buffer: Buffer.from("# One\n\nTwo") });
+  await expect(source).toHaveValue("# One\n\nTwo");
+  expect(sent).toEqual([]);
+  await source.fill("# Edited one\n\nEdited two");
+  await page.getByRole("button", { name: "Translate", exact: true }).click();
+  await expect(output).toHaveValue(mockText + "\n\n" + mockText);
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Export UTF-8" }).click();
+  const exported = await download;
+  expect(exported.suggestedFilename()).toBe("sample-translated.md");
+  expect(await readFile(await exported.path(), "utf8")).toBe(mockText + "\n\n" + mockText);
+  expect(sent).toEqual(["# Edited one", "Edited two"]);
+
+  await source.fill("Fast part\n\nSlow fixture");
+  await page.getByRole("button", { name: "Translate", exact: true }).click();
+  await expect(page.getByText("1 / 2 sections")).toBeVisible();
+  await page.getByRole("button", { name: "Stop", exact: true }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Resume from this section" })).toBeVisible();
+  await page.getByRole("button", { name: "Resume translation" }).click();
+  await expect(page.getByRole("button", { name: "Export UTF-8" })).toBeVisible();
+  await expect(output).toHaveValue(mockText + "\n\n" + mockText);
+  expect(sent.slice(2)).toEqual(["Fast part", "Slow fixture", "Slow fixture"]);
+});
+
+test("runs same-origin image OCR before sending any text", async ({ page, baseURL }) => {
+  test.setTimeout(75_000);
+  await page.setViewportSize({ width: 360, height: 820 });
+  const outside: string[] = [];
+  const posts: string[] = [];
+  page.on("request", request => {
+    if (request.url().startsWith("http") && new URL(request.url()).origin !== baseURL) outside.push(request.url());
+    if (request.method() === "POST") posts.push(request.url());
+  });
+  await page.goto("/image");
+  const png = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 800;
+    canvas.height = 140;
+    const ctx = canvas.getContext("2d")!;
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, 800, 140);
+    ctx.fillStyle = "#000";
+    ctx.font = "56px Arial";
+    ctx.fillText("LOCAL OCR SAMPLE", 30, 90);
+    return canvas.toDataURL("image/png").split(",")[1];
+  });
+  await page.getByLabel("Choose file").setInputFiles({ name: "ocr.png", mimeType: "image/png", buffer: Buffer.from(png, "base64") });
+  await expect(page.getByRole("textbox", { name: "Editable source" })).toHaveValue(/LOCAL OCR SAMPLE/i, { timeout: 50_000 });
+  expect(posts).toEqual([]);
+  expect(outside).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  await page.getByRole("button", { name: "Translate", exact: true }).click();
+  await expect(page.getByRole("textbox", { name: "Translation", exact: true })).toHaveValue(/^你好，世界\s*$/);
+});
+
+test("compares public models, generates a vocabulary story on demand and renders LaTeX", async ({ page, baseURL }, info) => {
+  if (!baseURL) throw new Error("Missing browser test origin");
+  await page.goto("/compare");
+  await page.getByRole("checkbox", { name: "Fixture Translator", exact: true }).check();
+  await page.getByRole("checkbox", { name: "Fixture Translator B", exact: true }).check();
+  await page.getByRole("textbox", { name: "Source text" }).fill("Compare the same source.");
+  await page.getByRole("button", { name: "Compare translations" }).click();
+  await expect(page.getByRole("textbox", { name: "Fixture Translator translation", exact: true })).toHaveValue(mockText);
+  await expect(page.getByRole("textbox", { name: "Fixture Translator B translation", exact: true })).toHaveValue("您好，世界！");
+  expect(await (await page.request.get("/api/history")).json()).toEqual([]);
+  if (info.project.name === "chromium") {
+    await page.screenshot({ path: info.outputPath("model-comparison.png"), fullPage: true });
+  }
+  const { defaultId } = await (await page.request.get("/api/models")).json();
+  const release = Promise.withResolvers<void>();
+  await page.route("**/api/translate", async route => {
+    if (route.request().postDataJSON().modelId !== defaultId) return route.fallback();
+    await release.promise;
+    await route.abort().catch(() => {});
+  });
+  try {
+    await page.getByRole("textbox", { name: "Source text" }).fill("Compare cancellation.");
+    await page.getByRole("button", { name: "Compare translations" }).click();
+    const alternate = page.getByRole("textbox", { name: "Fixture Translator B translation", exact: true });
+    await expect(alternate).toHaveValue("您好，世界！");
+    const first = page.locator("article").filter({ has: page.getByRole("heading", { name: "Fixture Translator", exact: true }) });
+    await first.getByRole("button", { name: "Stop", exact: true }).click();
+    await expect(first.getByRole("status")).toContainText("Stopped");
+    await expect(alternate).toHaveValue("您好，世界！");
+  } finally {
+    release.resolve();
+    await page.unrouteAll({ behavior: "wait" });
+  }
+
+  expect((await page.request.post("/api/vocabulary", { headers: { Origin: baseURL }, data: {
+    word: "notebook", sourceLanguage: "en", meaningLanguage: "en", definition: "A book for writing.",
+  } })).ok()).toBeTruthy();
+  await page.goto("/vocabulary");
+  await page.getByRole("checkbox", { name: "Use in story" }).check();
+  await expect(page.getByRole("heading", { name: "Sample practice story" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Generate story" }).click();
+  await expect(page.getByRole("heading", { name: "Sample practice story" })).toBeVisible();
+  await expect(page.getByText("AI-generated", { exact: true })).toBeVisible();
+
+  await page.goto("/");
+  await page.getByRole("textbox", { name: "Source text" }).fill("LaTeX rendering fixture");
+  await page.getByRole("button", { name: "Translate", exact: true }).click();
+  await page.getByRole("button", { name: "Markdown", exact: true }).click();
+  await expect(page.locator(".safe-markdown .katex")).toHaveCount(1);
+});

@@ -1,6 +1,6 @@
 # v2.0 开发与验收报告
 
-**本地验收通过，远端发布验收待授权。** 开发基线为 Atomic994/AI-web-translator 的 `4db945cb4ac94f4aa94fc7af0400ba52cd1aa87b` 和本仓库的 v2.0 任务书。原工作区只有 ZIP 与解压目录，保留两者并在同一工作区拉取该 Fork，建立 `feat/multiuser-translator`。全部提交保存在本地。
+开发基线为 Atomic994/AI-web-translator 的 `4db945cb4ac94f4aa94fc7af0400ba52cd1aa87b` 和本仓库的 v2.0 任务书。下文先记录 P0/P1 本地验收，再记录 P2 的新增功能和回归结果。
 
 ## 实现
 
@@ -47,7 +47,32 @@
 - 公共模型需要管理员输入自己的上游密钥。管理员连接测试使用模型列表端点，可手工添加没有模型列表的网关模型。
 - P1 会话级译文缓存、第三方词典、推理参数细分未启用。默认采用浏览器 TTS，语音来源取决于设备。
 - 翻译历史的正文持久化、会话与一次性密码重置已验证本地行为。首屏 JS 已比原版减小，Vite 仍提示主分块超过 500 kB。
-- P2 的图片 OCR、文档翻译、多模型对照、记忆文章和 LaTeX 未纳入本次实现。
-- 没有推送分支、创建远端 PR、部署生产或写入远端数据库。生产发布仍需 staging Worker、授权模型和生产反代实测。
+- 上述为 P0/P1 基线。P2 增强及其补充测试见下节。
+- 生产发布仍需 staging Worker、授权模型和生产反代实测。
 
 操作步骤见 [部署与本地开发](DEPLOYMENT.md)，数据库升级、恢复、回滚与密钥轮换见 [备份与迁移](MIGRATION.md)，接口见 [API、数据与安全](API.md)。
+
+## P2 增强验收
+
+v2.0 第 10 节定义 Phase 4，交付范围为图片 OCR、文档翻译、多模型对照、记忆文章和 LaTeX。任务书的优先级编号截止 P2。此阶段沿用同一个翻译 API、鉴权、模型池、限额和流式协议，两种部署共用实现，无新增数据库迁移。
+
+| 功能 | 实现与核验 |
+| --- | --- |
+| 图片 OCR | 上传或粘贴 JPG、PNG、WebP，限制文件和像素。同源引擎在浏览器内识别，支持修改结果再翻译。端到端测试使用实际生成的 PNG，核对识别时没有向翻译 API 提交原文件。 |
+| 文档翻译 | 支持 UTF-8 TXT/MD、DOCX 与 PDF 文本层。测试覆盖 DOCX 宏拒绝、PDF Worker 加载、可编辑原文、段落顺序、停止后从当前段继续及 UTF-8 导出。 |
+| 模型对照 | 选择两个或三个公共模型，各自使用额度、流式输出及停止控制。测试覆盖两个模型结果、单独停止和云端历史关闭。默认单账号并发为 2，选择第三个需要管理员将并发上限提高到 3 或以上。 |
+| 记忆文章 | 从生词本手动选词，最多 12 个，按所选模型与语言生成短文并标记 AI 生成。浏览器测试使用固定模拟响应。 |
+| LaTeX | Markdown 模式中使用 KaTeX。保留 HTML、远程图片和危险链接限制。测试覆盖公式渲染和原有 Markdown 安全规则。 |
+
+构建修复包括 Tesseract.js 许可证文件名、Nginx 对 PDF Worker 的模块 MIME 类型，以及统一 KaTeX 的直接和传递依赖版本。PDF 和 OCR 大资源按需请求，API 容器从构建依赖中排除这批浏览器库。
+
+| 命令或环境 | P2 回归结果 |
+| --- | --- |
+| `npm run lint`、`npm run build` | 通过，主分块仍有大于 500 kB 的 Vite 提示。 |
+| `npm test`、`npm run test:integration` | 8 项单元测试、5 套集成通过，包括 SQLite 和 workerd/D1。 |
+| `npm run test:e2e` | Chromium、Firefox、WebKit 共 15 项通过。新增功能走真实浏览器，AI 使用模拟上游。 |
+| `npm audit` | 0 项已报告漏洞。 |
+| `wrangler deploy --dry-run`、`wrangler dev --local` | 打包通过，本地 SPA、OCR Worker、训练文件及 PDF Worker 可访问，模块 MIME 类型正确。 |
+| `docker compose config --quiet`、`docker compose build`、本地冒烟 | 两个镜像构建成功。Nginx 与 SQLite API 健康，两名邀请码用户分别收到流式结果。实测首段 383/289 ms，后续段间隔 95/115 ms。在线备份通过。Nginx 可提供 OCR 和 PDF Worker，PDF Worker 返回 `text/javascript`。 |
+
+本地预览使用 `npm run preview:local`，默认入口为 [http://localhost:5271/login](http://localhost:5271/login)。账号和路径见 [README](../README.md#本地调试站)，截图为 [双模型对照](screenshots/model-comparison.png)。扫描 PDF 可逐页截图后使用图片 OCR。复杂版式还原、双向回译和真实模型质量对照暂未纳入此阶段。远端 staging、真实 AI 网关、生产反代和计费仍需目标环境验收。

@@ -84,6 +84,11 @@ body { margin: 0; background: var(--canvas); color: var(--ink); }
 .text-tools span { margin-inline-start: auto; }
 .translation-footer > div { display: flex; flex-wrap: wrap; gap: 8px 14px; }
 .privacy { display: grid; gap: 6px; }
+.workbench-nav a { padding: 6px 10px; border: 1px solid transparent; border-radius: 7px; }
+.workbench-nav a[aria-current="page"] { border-color: var(--line); background: var(--subtle); font-weight: 600; }
+.advanced-results .translation-panel > span { padding: 10px 17px 0; color: var(--soft); font-size: .9rem; }
+.compare-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 12px; }
+.safe-markdown .katex-display { overflow: auto; padding-block: 4px; }
 .legacy-prompt { white-space: pre-wrap; overflow-wrap: anywhere; }
 .safe-markdown { white-space: normal; padding: 14px 16px; overflow-wrap: anywhere; }
 .safe-markdown p, .safe-markdown ul, .safe-markdown ol, .safe-markdown pre { margin-block: 0 10px; }

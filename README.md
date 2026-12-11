@@ -17,6 +17,12 @@
 1. **注册与登录**。使用管理员发放的邀请码注册，登录后选用站点默认模型或其他已启用的公共模型。
 2. **翻译**。输入文本，选择或自动检测源语言，选择目标语言，然后点击「翻译」。支持 `Ctrl/Cmd + Enter`、停止生成、复制和浏览器朗读。
 3. **保存与学习**。可在设置中开启云端历史，也可直接收藏单条译文。工作台提供润色、摘要、代码解释、私人 Action 和 AI 查词，学习区提供生词复习和私人术语表。
+4. **图片、文档与模型对照**。上传或粘贴图片后，可修改浏览器 OCR 提取的文字。文档支持 UTF-8 TXT/MD、DOCX 及 PDF 文本层，按段翻译并导出。选择 2 到 3 个已开放的模型可以并排比较结果。
+5. **记忆文章与公式**。在生词本选择词条后手动生成 AI 记忆文章。译文切到 Markdown 时可渲染 LaTeX 公式，建议用独立的 `$$` 行包住块级公式。
+
+### 本地调试站
+
+使用 Node.js 24 运行 `npm ci`、`npm run build` 和 `npm run preview:local`，打开 [http://localhost:5271/login](http://localhost:5271/login)。测试账号是 `e2e-admin`，密码是 `local test fixture password only`。站点仅绑定本机，使用内存 SQLite 和两个模拟公共模型，重启会清空调试数据。OCR 和文档提取会在浏览器中实际运行。
 
 ## API 配置
 
@@ -64,6 +70,8 @@ npm run dev:worker
 本地入口为 `http://localhost:8787`。远端需要独立的 D1、准确的 HTTPS `PUBLIC_ORIGIN` 和 Worker Secret。自定义 New API 网关还需配置批准的 HTTPS origin。[Cloudflare 部署说明](docs/DEPLOYMENT.md#workersd1-与-static-assets)
 
 ## 更新日志
+
+- **P2 增强**。新增本地图片 OCR、文档分段翻译和导出、公共模型对照、AI 记忆文章与安全 LaTeX。
 
 <details open>
 <summary><strong>2026-12-07 至 2026-12-13</strong> · 多账户翻译与双平台部署</summary>

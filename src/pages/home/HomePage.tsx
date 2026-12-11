@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import Translator from "@/features/translate/components/Translator";
+import { WorkbenchNav } from "@/features/advanced/components";
 import { api, humanError } from "@/lib/api";
 import type { HistoryItem } from "../../../shared/contracts";
 
@@ -23,5 +24,8 @@ function Restore({ id }: { id: string }) {
 export default function HomePage() {
   const location = useLocation();
   const id = (location.state as { historyId?: string } | null)?.historyId;
-  return id ? <Restore key={id} id={id} /> : <Translator />;
+  return <section className="page-stack">
+    <WorkbenchNav />
+    {id ? <Restore key={id} id={id} /> : <Translator />}
+  </section>;
 }

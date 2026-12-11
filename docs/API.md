@@ -27,7 +27,7 @@
 
 ## 翻译与正文
 
-`GET /api/models` 提供已启用的公共模型、默认模型、能力和用户剩余额度。供应商密码和连接详情仅在服务端处理。管理员读接口只返回密钥是否已配置。密钥使用 AES-256-GCM，provider ID 作为认证附加数据。主密钥下载或轮换前做隔离验证。更换已有供应商基址或协议时必须重新给出密钥或明确清除。
+`GET /api/models` 提供已启用的公共模型、默认模型、能力、用户剩余额度和 `quota.concurrency`，即账号与站点并发上限中的较小值。供应商密码和连接详情仅在服务端处理。管理员读接口只返回密钥是否已配置。密钥使用 AES-256-GCM，provider ID 作为认证附加数据。主密钥下载或轮换前做隔离验证。更换已有供应商基址或协议时必须重新给出密钥或明确清除。
 
 `POST /api/translate` 使用 JSON，例如
 
@@ -47,4 +47,5 @@ Worker 使用明确 HTTPS origin 列表，依赖部署者验证域名及网关�
 - `POST /api/translate` 的 `builtin-dictionary` 仅接受最多 120 字符的单词或短语，可显式携带最多 2,000 字符的 `contextText`。词典使用管理员开放的模型，计入同一份额度。页面将输出标为 AI 生成。
 - `GET/POST /api/vocabulary`、`PATCH/DELETE /api/vocabulary/:id`、`GET /api/vocabulary/random`、`POST /api/vocabulary/:id/review` 和 `GET /api/vocabulary/export` 管理私人标记、随机复习及 CSV 导出。
 - `GET/POST /api/glossary`、`PATCH/DELETE /api/glossary/:id` 与 `POST /api/glossary/import`、`GET /api/glossary/export` 管理私人词汇表。CSV 表头为 `source_lang,target_lang,source_term,target_term,case_sensitive`，最后一列为 `0` 或 `1`。导入最多 100 条，整批校验。生成提示时限定当前语言对及最多 20 项，长词和区分大小写的项优先。
-- Markdown 默认由用户切换查看。渲染接受纯 Markdown，忽略 HTML 和图片，链接只接受 HTTP/HTTPS。CSV 导出转义公式前缀。
+- Markdown 默认由用户切换查看。渲染忽略 HTML 和图片，链接只接受 HTTP/HTTPS。LaTeX 由 KaTeX 渲染，禁用受信命令并限制宏展开。CSV 导出转义公式前缀。
+- `builtin-memory-story` 接受以换行分隔的最多 12 个生词，总长不超过 1,500 个字符。工作台通过现有翻译接口提交图片或文档提取后的文本，以及各个模型的对照请求。三者在界面中均传入 `saveHistory: false`。

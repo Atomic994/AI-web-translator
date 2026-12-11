@@ -210,7 +210,8 @@ export default function Translator({ restored }: { restored?: HistoryItem }) {
           onChange={event => { stop(); setAction(event.target.value); }}>
           {!builtinActions.some(item => item.id === actionId) && !actions.some(item => item.id === actionId) &&
             <option value={actionId}>{l("已删除的 Action", "Deleted action")}</option>}
-          {builtinActions.filter(item => item.id !== "builtin-dictionary").map(item => <option key={item.id} value={item.id}>{l(item.zh, item.name)}</option>)}
+          {builtinActions.filter(item => !["builtin-dictionary", "builtin-memory-story"].includes(item.id)).map(item =>
+            <option key={item.id} value={item.id}>{l(item.zh, item.name)}</option>)}
           {actions.map(item => <option key={item.id} value={item.id}>{item.pinned ? "★ " : ""}{item.name}</option>)}
         </select></label>
         <label>{l("模型", "Model")}<select aria-label={l("模型", "Model")} value={modelId} disabled={!catalog?.models.length || !!actionModel}

@@ -5,6 +5,7 @@ export const builtinActions = [
   { id: "builtin-explain", name: "Explain", zh: "解释", format: "markdown" },
   { id: "builtin-code", name: "Explain code", zh: "解释代码", format: "markdown" },
   { id: "builtin-dictionary", name: "Dictionary", zh: "查词", format: "markdown" },
+  { id: "builtin-memory-story", name: "Vocabulary story", zh: "生词记忆文章", format: "markdown" },
 ] as const;
 export type BuiltinAction = typeof builtinActions[number]["id"];
 export interface UserAction {

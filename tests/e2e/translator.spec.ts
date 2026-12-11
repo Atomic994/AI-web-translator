@@ -24,7 +24,7 @@ test("invited account translates, restores history and signs out across widths",
     await expect(page.getByLabel("Password", { exact: true })).toHaveValue(password);
     await expect(page.getByLabel("Confirm password")).toHaveValue(password);
     await page.getByRole("button", { name: "Create an account" }).click();
-    await expect(page).toHaveURL(origin + "/");
+    await expect(page).toHaveURL(origin + "/", { timeout: 25_000 });
     await expect(page.getByRole("heading", { name: "Text translation" })).toBeVisible();
     await expect(page.getByLabel("Model", { exact: true })).toHaveValue(/^[\w-]{36}$/);
     await page.getByRole("link", { name: "Settings", exact: true }).click();

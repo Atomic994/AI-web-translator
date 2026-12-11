@@ -37,7 +37,8 @@ translation.get("/models", async c => {
     models, defaultId: models.find(model => model.id === site.defaultModel)?.id ?? models[0]?.id ?? null,
     defaultFallback: Boolean(site.defaultModel && !models.some(model => model.id === site.defaultModel)),
     site: { maxInput: site.maxInput, autoTranslate: site.autoTranslate, history: site.history },
-    quota: { requests: Math.max(0, limits.requests - (usage?.requests ?? 0)),
+    quota: { concurrency: Math.min(limits.concurrent, site.globalConcurrent),
+      requests: Math.max(0, limits.requests - (usage?.requests ?? 0)),
       chars: Math.max(0, limits.chars - (usage?.chars ?? 0)), resetsAt: (day + 1) * DAY },
   });
 });
@@ -83,6 +84,7 @@ translation.post("/translate", async c => {
   if (size > Math.min(model.max_input, site.maxInput) ||
     encoder.encode(input.text + (input.contextText ?? "")).length > 40_000) throw new Fault(413, "input_too_large");
   if (input.actionId === "builtin-dictionary" && charCount(input.text) > 120) throw new Fault(400, "phrase_too_long");
+  if (input.actionId === "builtin-memory-story" && (size > 1500 || input.text.split("\n").length > 12)) throw new Fault(400, "invalid_input");
   const domain = await first<{ instruction: string; version: number }>(db, "SELECT instruction,version FROM domains WHERE id=?", input.domainId);
   if (!domain) throw new Fault(404, "domain_missing");
   const detected = input.sourceLanguage === "auto" ? detectLanguage(input.text) : input.sourceLanguage;

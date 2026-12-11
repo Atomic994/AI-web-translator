@@ -1,7 +1,7 @@
 FROM node:24.15.0-bookworm-slim AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
-RUN npm ci
+RUN --mount=type=cache,target=/root/.npm npm ci --prefer-offline --no-audit
 
 FROM deps AS build
 COPY . .
@@ -11,7 +11,8 @@ FROM node:24.15.0-bookworm-slim AS api
 WORKDIR /app
 ENV NODE_ENV=production API_HOST=0.0.0.0 API_PORT=8787 DATABASE_PATH=/data/translator.sqlite
 COPY package.json package-lock.json ./
-RUN npm ci --omit=dev && mkdir -p /data && chown node:node /data
+RUN --mount=type=cache,target=/root/.npm npm ci --omit=dev --prefer-offline --no-audit \
+    && mkdir -p /data && chown node:node /data
 COPY server/ ./server/
 COPY shared/ ./shared/
 COPY src/constants/ ./src/constants/

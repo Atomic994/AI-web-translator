@@ -70,3 +70,15 @@ PBKDF2 的托管运行时上限可能低于任务书建议值，本项目统一�
 ## GitHub Actions
 
 CI 执行 lint、构建、单元测试、双运行时集成、Wrangler 本地迁移、dry run、Playwright 和 Compose 构建。Docker 手动 workflow 只构建镜像。每次真正发布由有权限的人员在独立环境中批准，Cloudflare Token 放入对应环境 Secrets，权限限制在指定账户的 Worker 与 D1。已移除上游仓库的自动发布和部署工作流。
+
+## P2 文件处理与本地调试
+
+图片 OCR 和 DOCX/PDF 提取都在浏览器中进行。发布时保留完整的 `dist/assets`，包括 OCR 引擎、语言数据、PDF Worker 和字体。Cloudflare Static Assets 和 Docker 构建都会包含这些文件。自定义反向代理应给 `.mjs` 返回 JavaScript MIME 类型，并允许同源 Worker、同源字体及 WebAssembly。
+
+图片支持静态 JPG、PNG、WebP，单文件上限 8 MiB，最大 1200 万像素及单边 6000 像素。OCR 可选择英语、简体中文加英语、繁体中文加英语、日语加英语。文档上限分别为 TXT/MD 512 KiB、DOCX 5 MiB、PDF 10 MiB 和 40 页。提取文字最多 60,000 个字符，一次最多生成 80 个翻译请求。分段依次处理并遵守模型输入限制与账号额度，失败或停止后可在原页继续。DOCX、PDF 导出为 UTF-8 文本，MD 导出为 UTF-8 Markdown。
+
+图片和文档原文件留在浏览器。只有点击翻译后的文字进入共享 API 和所选模型。对照每个模型计一次请求，受账号并发上限约束。两种工作台以及记忆文章均不保存云端历史。无需数据库迁移即可从 P1 升级，备份与回滚仍使用现有流程。
+
+`npm run build` 后运行 `npm run preview:local` 可预览生产构建，使用隔离的内存数据库和模拟模型。详见[本地调试站](../README.md#本地调试站)。
+
+新增浏览器依赖的许可证随构建输出（`dist/assets/licenses`）。Tesseract.js、Tesseract.js Core 与 PDF.js 使用 Apache-2.0，KaTeX 使用 MIT，zip.js 使用 BSD-3-Clause。OCR 语言包的 npm 元数据标注 MIT，语言模型及其上游条款见 [Tesseract.js 训练数据](https://github.com/naptha/tessdata/blob/gh-pages/LICENSE) 和 [Tesseract OCR 训练数据](https://github.com/tesseract-ocr/tessdata_best/blob/main/LICENSE)。PDF 字符映射的 Adobe 版权文本位于 `dist/assets/pdf-v6/cmaps/LICENSE`。

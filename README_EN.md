@@ -4,6 +4,8 @@
 
 This multi-user AI translator builds on the MIT-licensed Poixe Translate. Administrators configure the shared AI providers and issue invitation codes. Members can sign in and translate with any enabled public model. The gateway supports OpenAI Chat Completions, OpenAI Responses, Anthropic Messages, and Google Gemini Generate Content, including compatible custom gateways.
 
+The workbench supports browser OCR for images and text extraction from TXT, Markdown, DOCX and text-based PDF files. You can compare two or three public models side by side, create a practice story from vocabulary, and render LaTeX in Markdown. [Local preview and test credentials](README.md#本地调试站)
+
 ## Run locally with Docker
 
 Use Docker Compose v2. In a shell with Node.js 24 available:

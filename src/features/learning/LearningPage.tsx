@@ -1,10 +1,11 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { lazy, Suspense, useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { LANGUAGES } from "@/constants/languages";
 import { api, humanError } from "@/lib/api";
 import type { PublicModel } from "../../../shared/contracts";
 import { builtinActions } from "../../../shared/learning";
+const MemoryStory = lazy(() => import("./MemoryStory"));
 
 type Section = "actions" | "vocabulary" | "glossary";
 type Row = Record<string, string | number | null>;
@@ -73,6 +74,7 @@ export default function LearningPage({ section }: { section: Section }) {
   const [version, setVersion] = useState(0);
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
+  const [storySelection, setStorySelection] = useState<Record<string, { word: string; language: string }>>({});
   const path = "/" + section;
   const title = { actions: l("自定义 Action", "Custom actions"), vocabulary: l("生词本", "Vocabulary"), glossary: l("术语表", "Glossary") }[section];
   useEffect(() => {
@@ -118,6 +120,10 @@ export default function LearningPage({ section }: { section: Section }) {
       }} /></label>}
     </div>
     {notice && <p className="notice" role="status">{notice}</p>}
+    {section === "vocabulary" && Object.keys(storySelection).length > 0 && <Suspense>
+      <MemoryStory key={Object.keys(storySelection).sort().join(",")} words={Object.values(storySelection)} />
+      <button type="button" className="self-start" onClick={() => setStorySelection({})}>{l("清空文章选词", "Clear story selection")}</button>
+    </Suspense>}
     {review && <article className="surface settings-card page-stack"><h2>{review.word}</h2>
       {revealed ? <><p>{review.definition}</p><button onClick={() => setReview(undefined)}>{l("结束", "Close")}</button></>
         : <button disabled={busy} onClick={() => void perform(async () => {
@@ -134,9 +140,28 @@ export default function LearningPage({ section }: { section: Section }) {
         <p className="muted" dir="auto">{[item.target_term ?? item.definition ?? item.format, item.phonetic,
           item.source_lang && (item.source_lang + " → " + (item.target_lang ?? item.meaning_lang)),
           section === "vocabulary" ? l("复习次数", "Reviews") + " " + item.review_count : ""].filter(Boolean).join(" · ")}</p></div>
-      <div className="control-row"><button onClick={() => setEditing(item)}>{l("编辑", "Edit")}</button>
+      <div className="control-row">
+        {section === "vocabulary" && <label className="check"><input type="checkbox" checked={!!storySelection[String(item.id)]}
+          disabled={!storySelection[String(item.id)] && Object.keys(storySelection).length >= 12} onChange={event => {
+            const checked = event.currentTarget.checked;
+            setStorySelection(selection => {
+              const next = { ...selection };
+              const id = String(item.id);
+              if (checked) next[id] = { word: String(item.word), language: String(item.source_lang) };
+              else delete next[id];
+              return next;
+            });
+          }} />{l("用于记忆文章", "Use in story")}</label>}
+        <button onClick={() => setEditing(item)}>{l("编辑", "Edit")}</button>
         <button disabled={busy} onClick={() => {
-          if (window.confirm(l("删除此条目？", "Delete this entry?"))) void perform(() => api(path + "/" + item.id, { method: "DELETE" }));
+          if (window.confirm(l("删除此条目？", "Delete this entry?"))) void perform(async () => {
+            await api(path + "/" + item.id, { method: "DELETE" });
+            setStorySelection(selection => {
+              const next = { ...selection };
+              delete next[String(item.id)];
+              return next;
+            });
+          });
         }}>{l("删除", "Delete")}</button></div>
     </article>)}
     {section !== "actions" && <div className="control-row">
