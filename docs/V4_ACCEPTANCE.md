@@ -52,6 +52,7 @@ Windows 桌面 Chromium 实测，英语首次 1.46 秒，简中首次/再次 1.6
 | P0 补验 `npm run test:e2e -- tests/e2e/v4.spec.ts` | 三浏览器 12 项通过，6 项按计划跳过，0 失败。验证损坏图和超限图拒绝、粘贴图选区裁切、空白图提示、语言包下载失败及重试，以及断网后保留手工输入。WebKit、Firefox、Chromium 的粘贴用例均注入图片夹具并验证页面处理。另用本地模糊图确认低置信度提示保留了可编辑文字。 |
 | OCR 生命周期 `npm run test:e2e -- tests/e2e/v4.spec.ts tests/e2e/advanced.spec.ts tests/e2e/history-dictionary.spec.ts` | 三浏览器 34 项通过，8 项按计划跳过，0 失败。覆盖编码卡住后的重试、预览失败后手工翻译、停止图片翻译后的手动重试。Chromium 额外验证退出期间 OCR Worker 结束，下一账号没有旧照片、原文或译文。 |
 | 模型对照独立重试 | Chromium、Firefox、WebKit 均通过。停止一个模型后，另一个模型的译文保持可用。点击重试只为被停止的模型发送一条请求。 |
+| 历史恢复与中文组词 | `npm run test:e2e -- tests/e2e/history-dictionary.spec.ts` 三浏览器 9 项通过。打开自动翻译时，恢复停用模型和已删除 Action 的记录保持零新增请求、零额度变化。浏览器模拟中文组词，确认组词期间不会翻译，提交后仅发出一次最终文本。关闭自动翻译时，从收藏恢复维持零新增请求、零额度变化，点击「重新翻译」才提交。 |
 | 品牌升级 | 新装、旧设置缺站名、旧站名与自定义站名均验证。管理员显式恢复默认可立即更新标题。 |
 | 图片边界 | 同源资源按需加载，文件 fixture 可识别。任务开始前无翻译 POST。取消识别、换图和 HEIC 提示后手工输入均通过自动化。CJK 测试允许 Tesseract 插入字间空格，保留原始文字供用户校对。 |
 | `wrangler d1 migrations apply DB --local`、`wrangler deploy --dry-run`、`wrangler dev` | 通过。隔离 D1 应用了 `0001`–`0005`，最终构建打包了 290 个静态文件。Vite 重建后重启本地 Wrangler，验证 Static Assets 确实加载最终产物。浏览器实际加载 Worker、WASM JavaScript 和语言包，验证 MIME、CSP、认证深链、EXIF JPEG 和 WebP。 |

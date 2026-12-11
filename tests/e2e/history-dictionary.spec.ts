@@ -11,7 +11,7 @@ async function register(admin: APIRequestContext, page: Page, origin: string) {
   expect(response.status()).toBe(201);
 }
 
-test("filters by historical models and actions and restores a retired model without translating", async ({ page, playwright, baseURL }) => {
+test("restores a retired model without translating and waits for Chinese composition to finish", async ({ page, playwright, baseURL }) => {
   if (!baseURL) throw new Error("Missing browser test origin");
   const headers = { Origin: baseURL };
   const admin = await playwright.request.newContext({ baseURL, extraHTTPHeaders: { ...headers, Cookie: `translator=${browserAdminSession}` } });
@@ -61,13 +61,67 @@ test("filters by historical models and actions and restores a retired model with
     await expect(page.getByRole("textbox", { name: "Translation", exact: true })).toHaveValue(mockText);
     await expect(page.getByRole("button", { name: "Favorite translation" })).toBeEnabled();
     await expect(page.getByText("Restored translation · Archived name")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Translate again" })).toBeEnabled();
     // Allow an auto-translation debounce to elapse in the browser itself.
     await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 1300)));
     expect(requests).toEqual([]);
     expect((await (await page.request.get("/api/models")).json()).quota).toEqual(quota);
-    await expect(page.getByRole("button", { name: "Translate again" })).toBeEnabled();
-    await page.getByRole("textbox", { name: "Source text" }).fill("Edited after restoring");
-    await expect.poll(() => requests).toEqual(["Edited after restoring"]);
+    const source = page.getByRole("textbox", { name: "Source text" });
+    await source.focus();
+    await source.evaluate(input => {
+      const setValue = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!;
+      input.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }));
+      setValue.call(input, "nihao");
+      input.dispatchEvent(new InputEvent("input", { bubbles: true, data: "nihao", inputType: "insertCompositionText", isComposing: true }));
+      input.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "Enter", ctrlKey: true, isComposing: true }));
+    });
+    await expect(source).toHaveValue("nihao");
+    await expect(page.getByRole("button", { name: "Translate", exact: true })).toBeDisabled();
+    await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 1300)));
+    expect(requests).toEqual([]);
+    await source.evaluate(input => {
+      const setValue = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!;
+      setValue.call(input, "你好");
+      input.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true, data: "你好" }));
+      input.dispatchEvent(new InputEvent("input", { bubbles: true, data: "你好", inputType: "insertText" }));
+    });
+    await expect.poll(() => requests).toEqual(["你好"]);
+    await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 1300)));
+    expect(requests).toEqual(["你好"]);
+  } finally { await admin.dispose(); }
+});
+
+test("restores a favorite with auto-translation off and translates again only on request", async ({ page, playwright, baseURL }) => {
+  if (!baseURL) throw new Error("Missing browser test origin");
+  const headers = { Origin: baseURL };
+  const admin = await playwright.request.newContext({ baseURL, extraHTTPHeaders: { ...headers, Cookie: `translator=${browserAdminSession}` } });
+  try {
+    await register(admin, page, baseURL);
+    expect((await page.request.patch("/api/me/preferences", { headers, data: { autoTranslate: false, historyEnabled: true } })).ok()).toBeTruthy();
+    const original = "Favorite restored by request";
+    const stream = await page.request.post("/api/translate", { headers, data: {
+      text: original, requestId: crypto.randomUUID(), sourceLanguage: "en", targetLanguage: "zh-CN",
+    } });
+    expect(await stream.text()).toContain("event: done");
+    const [saved] = await (await page.request.get("/api/history")).json();
+    expect((await page.request.patch(`/api/history/${saved.id}`, { headers, data: { favorite: true } })).ok()).toBeTruthy();
+    const quota = (await (await page.request.get("/api/models")).json()).quota;
+
+    const requests: string[] = [];
+    page.on("request", request => {
+      if (new URL(request.url()).pathname === "/api/translate") requests.push(request.postDataJSON().text);
+    });
+    await page.goto("/favorites");
+    await page.getByRole("button", { name: "Restore", exact: true }).click();
+    await expect(page.getByRole("textbox", { name: "Translation", exact: true })).toHaveValue(mockText);
+    const translate = page.getByRole("button", { name: "Translate again" });
+    await expect(translate).toBeEnabled();
+    await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 1300)));
+    expect(requests).toEqual([]);
+    expect((await (await page.request.get("/api/models")).json()).quota).toEqual(quota);
+    await translate.click();
+    await expect.poll(() => requests).toEqual([original]);
+    await expect(page.getByRole("textbox", { name: "Translation", exact: true })).toHaveValue(mockText);
   } finally { await admin.dispose(); }
 });
 
