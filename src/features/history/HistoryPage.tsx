@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { api, humanError } from "@/lib/api";
-import type { HistoryItem } from "../../../shared/contracts";
+import type { HistoryFilterOptions, HistoryItem } from "../../../shared/contracts";
+import { builtinActions } from "../../../shared/learning";
 import { LANGUAGES } from "@/constants/languages";
 
 export default function HistoryPage({ favorites = false }: { favorites?: boolean }) {
@@ -16,10 +17,11 @@ export default function HistoryPage({ favorites = false }: { favorites?: boolean
   const [target, setTarget] = useState("");
   const [action, setAction] = useState("");
   const [model, setModel] = useState("");
-  const [models, setModels] = useState<{ id: string; displayName: string }[]>([]);
+  const [options, setOptions] = useState<HistoryFilterOptions>({ models: [], actions: [] });
   const [offset, setOffset] = useState(0);
   const [revision, setRevision] = useState(0);
   const [error, setError] = useState("");
+  const [filterError, setFilterError] = useState("");
   const filters = new URLSearchParams({ ...(favorites ? { favorite: "1" } : {}), q: query, source, target, action, model }).toString();
 
   useEffect(() => {
@@ -33,9 +35,15 @@ export default function HistoryPage({ favorites = false }: { favorites?: boolean
   }, [filters, offset, revision, zh]);
   useEffect(() => {
     const request = new AbortController();
-    api<{ models: typeof models }>("/models", { signal: request.signal }).then(data => setModels(data.models)).catch(() => {});
+    api<HistoryFilterOptions>("/history/filters" + (favorites ? "?favorite=1" : ""), { signal: request.signal }).then(data => {
+      if (request.signal.aborted) return;
+      setOptions(data);
+      setFilterError("");
+    }).catch(failure => {
+      if (!request.signal.aborted) setFilterError(humanError(failure, zh));
+    });
     return () => request.abort();
-  }, []);
+  }, [favorites, revision, zh]);
   async function mutate(path: string, method: string, body?: unknown) {
     try {
       setError("");
@@ -55,10 +63,17 @@ export default function HistoryPage({ favorites = false }: { favorites?: boolean
         </select>)}
       <select aria-label={l("筛选模型", "Filter by model")} value={model} onChange={event => { setModel(event.target.value); setOffset(0); }}>
         <option value="">{l("所有模型", "All models")}</option>
-        {models.map(item => <option key={item.id} value={item.id}>{item.displayName}</option>)}
+        {model && !options.models.some(item => item.id === model) && <option value={model}>{l("所选模型已无记录", "No records for selected model")}</option>}
+        {options.models.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
       </select>
       <select aria-label={l("筛选操作", "Filter by action")} value={action} onChange={event => { setAction(event.target.value); setOffset(0); }}>
-        <option value="">{l("所有操作", "All actions")}</option><option value="builtin-translate">{l("翻译", "Translate")}</option>
+        <option value="">{l("所有操作", "All actions")}</option>
+        {action && !options.actions.some(item => item.id === action) && <option value={action}>{l("所选操作已无记录", "No records for selected action")}</option>}
+        {options.actions.map(item => {
+          const builtin = builtinActions.find(candidate => candidate.id === item.id);
+          return <option key={item.id} value={item.id}>{builtin ? l(builtin.zh, builtin.name)
+            : item.name ?? l("已删除的操作", "Deleted action") + " · " + item.id.slice(0, 8)}</option>;
+        })}
       </select>
       <a className="button-link" href={"/api/history/export?" + filters} download>{l("导出最近 100 条", "Export latest 100")}</a>
       <button onClick={() => {
@@ -70,6 +85,7 @@ export default function HistoryPage({ favorites = false }: { favorites?: boolean
       }}>{favorites ? l("清空收藏", "Clear favorites") : l("清空未收藏历史", "Clear unfavorited history")}</button>
     </div>
     {error && <p className="notice error" role="alert">{error}</p>}
+    {filterError && <p className="notice error" role="alert">{filterError}</p>}
     {items?.length === 0 && <p className="muted">{l("暂无记录", "No entries")}</p>}
     {items?.map(item => <article className="surface history-item" key={item.id}>
       <div className="muted">{new Date(item.created_at).toLocaleString()} · {item.model_name} · {item.source_language} → {item.target_language}</div>

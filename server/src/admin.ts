@@ -215,23 +215,26 @@ admin.delete("/domains/:id", async c => {
 });
 admin.get("/domains", async c => c.json(await c.env.db.all("SELECT * FROM domains ORDER BY name,id LIMIT 500")));
 
-async function usage(db: Database, since: number) {
+async function usage(db: Database, firstDay: number, lastDay: number) {
   return first(db, `SELECT count(*) AS requests,COALESCE(sum(input_chars),0) AS characters,
     sum(input_tokens) AS inputTokens,sum(output_tokens) AS outputTokens,
     count(input_tokens) AS knownInputRequests,count(output_tokens) AS knownOutputRequests,
     avg(CASE WHEN status='running' THEN NULL WHEN status='error' THEN 1.0 ELSE 0.0 END) AS failureRate,
-    avg(ttft_ms) AS meanTtftMs FROM translation_requests WHERE started_at>=?`, since);
+    avg(ttft_ms) AS meanTtftMs FROM translation_requests WHERE day BETWEEN ? AND ?`, firstDay, lastDay);
 }
 admin.get("/usage", async c => {
   const { db } = c.env;
   const now = Date.now();
   const date = new Date(now);
-  return c.json({
-    counts: await first(db, `SELECT count(*) AS users, COALESCE(sum(enabled),0) AS enabled,
+  const day = Math.floor(now / DAY);
+  const monthStart = Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1) / DAY;
+  const [counts, today, month] = await Promise.all([
+    first(db, `SELECT count(*) AS users, COALESCE(sum(enabled),0) AS enabled,
       COALESCE(sum(last_login_at>=?),0) AS active FROM users`, now - 30 * DAY),
-    today: await usage(db, Math.floor(now / DAY) * DAY),
-    month: await usage(db, Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1)),
-  });
+    usage(db, day, day),
+    usage(db, monthStart, day),
+  ]);
+  return c.json({ counts, today, month });
 });
 admin.get("/audit", async c => {
   const { limit, offset } = page(c);

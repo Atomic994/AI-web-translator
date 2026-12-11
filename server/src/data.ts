@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { DAY, Fault, flag, id, json, page, preferences, settings, source, target, text, type App, type Ctx } from "./common.ts";
 import { first, type Value } from "./db/index.ts";
-import type { HistoryItem } from "../../shared/contracts.ts";
+import type { HistoryFilterOptions, HistoryItem } from "../../shared/contracts.ts";
 
 const pref = z.strictObject({
   sourceLanguage: source, targetLanguage: target, modelId: z.union([id, z.literal("")]), historyEnabled: flag, autoTranslate: flag,
@@ -23,9 +23,14 @@ data.patch("/me/preferences", async c => {
 
 const fields = `id,request_id,source_text,output_text,source_language,detected_language,target_language,model_id,model_name,
   action_id,domain_id,favorite,created_at,format`;
-function historyFilter(c: Ctx) {
+function historyScope(c: Ctx) {
   const filters = ["user_id=?", "(favorite=1 OR expires_at>?)"];
   const values: Value[] = [c.get("user").id, Date.now()];
+  if (c.req.query("favorite") === "1") filters.push("favorite=1");
+  return { filters, values };
+}
+function historyFilter(c: Ctx) {
+  const { filters, values } = historyScope(c);
   const search = c.req.query("q")?.trim().slice(0, 200);
   if (search) {
     filters.push("(instr(lower(source_text),lower(?))>0 OR instr(lower(output_text),lower(?))>0)");
@@ -35,7 +40,6 @@ function historyFilter(c: Ctx) {
     const value = c.req.query(query);
     if (value) { filters.push(`${column}=?`); values.push(value.slice(0, 100)); }
   }
-  if (c.req.query("favorite") === "1") filters.push("favorite=1");
   return { where: filters.join(" AND "), values };
 }
 data.get("/history", async c => {
@@ -50,6 +54,24 @@ data.get("/history/export", async c => {
     `SELECT ${fields} FROM history WHERE ${where} ORDER BY created_at DESC,id DESC LIMIT 100`, ...values);
   c.header("Content-Disposition", 'attachment; filename="translation-history.json"');
   return c.json(rows);
+});
+data.get("/history/filters", async c => {
+  const { filters, values } = historyScope(c);
+  const where = filters.join(" AND ");
+  const { db } = c.env;
+  const [models, actions] = await Promise.all([
+    db.all<HistoryFilterOptions["models"][number]>(`
+      SELECT model_id AS id, model_name AS name FROM (
+        SELECT model_id, model_name, row_number() OVER (PARTITION BY model_id ORDER BY created_at DESC,id DESC) AS position
+        FROM history WHERE ${where}
+      ) WHERE position=1 ORDER BY name,id`, ...values),
+    db.all<HistoryFilterOptions["actions"][number]>(`
+      SELECT used.action_id AS id, a.name FROM (
+        SELECT DISTINCT action_id FROM history WHERE ${where}
+      ) used LEFT JOIN actions a ON a.id=used.action_id AND a.user_id=?
+      ORDER BY COALESCE(a.name,used.action_id),used.action_id`, ...values, c.get("user").id),
+  ]);
+  return c.json({ models, actions } satisfies HistoryFilterOptions);
 });
 data.delete("/history", async c => {
   const input = await json(c, z.strictObject({ scope: z.enum(["history", "favorites"]), confirm: z.literal(true) }));

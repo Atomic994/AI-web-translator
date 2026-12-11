@@ -39,6 +39,8 @@
 
 `GET/PATCH /api/me/preferences` 只操作当前账户。历史默认关闭。仅保存完成的结果，主动收藏单独保存。使用 `GET /api/history` 查询，支持 `q`、`source`、`target`、`model`、`action`、`favorite=1` 和分页。用 `GET/PATCH/DELETE /api/history/:id` 读、收藏与删除，`POST /api/history/favorite` 主动保存已完成请求。导出 `GET /api/history/export` 限最近 100 条匹配记录。清空用 `DELETE /api/history`，传 `{ "scope": "history", "confirm": true }` 或 `scope: "favorites"`。Cron 或 Node 定时维护分批清理过期记录及租约。
 
+`GET /api/history/filters` 返回当前账号可见记录的模型和操作选项。传入 `favorite=1` 只返回收藏选项。模型使用最新可见记录里的名称，停用或删除后仍可筛选。内置操作由界面按 ID 翻译名称，已删除的私人操作使用 ID 区分。
+
 Worker 使用明确 HTTPS origin 列表，依赖部署者验证域名及网关。Node 在 DNS 解析后限制公网 IP 范围并固定连接地址。两端均拒绝重定向。不要让已批准网关提供开放代理。TLS 外层入口负责 HSTS。[Workers Static Assets](https://developers.cloudflare.com/workers/static-assets/routing/single-page-application/) · [D1 批处理](https://developers.cloudflare.com/d1/worker-api/d1-database/)
 
 ## 专业操作与学习

@@ -1,0 +1,93 @@
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { mockText, password } from "../fixtures.ts";
+
+async function register(admin: APIRequestContext, page: Page, origin: string) {
+  expect((await admin.post("/api/auth/login", { data: { username: "e2e-admin", password } })).ok()).toBeTruthy();
+  const [invite] = await (await admin.post("/api/admin/invites", { data: {} })).json();
+  const username = "regression-" + crypto.randomUUID().slice(0, 8);
+  const response = await page.request.post("/api/auth/register", { headers: { Origin: origin }, data: {
+    username, password, confirmPassword: password, inviteCode: invite.code,
+  } });
+  expect(response.status()).toBe(201);
+}
+
+test("filters by historical models and actions and restores a retired model without translating", async ({ page, playwright, baseURL }) => {
+  if (!baseURL) throw new Error("Missing browser test origin");
+  const headers = { Origin: baseURL };
+  const admin = await playwright.request.newContext({ baseURL, extraHTTPHeaders: headers });
+  try {
+    await register(admin, page, baseURL);
+    const [provider] = await (await admin.get("/api/admin/providers")).json();
+    const definition = { providerId: provider.id, upstreamModel: "retiring-" + crypto.randomUUID(), displayName: "Archived name",
+      enabled: true, public: true, order: 10, maxInput: 1000, maxOutput: 1000 };
+    const retired = await admin.post("/api/admin/models", { data: definition });
+    expect(retired.status()).toBe(201);
+    const { id: modelId } = await retired.json();
+    const action = await page.request.post("/api/actions", { headers, data: {
+      name: "Private notes", instruction: "Summarize the supplied text.", format: "text", modelId: null, order: 0, pinned: false,
+    } });
+    expect(action.status()).toBe(201);
+    const { id: actionId } = await action.json();
+    expect((await page.request.patch("/api/me/preferences", { headers, data: { autoTranslate: true, historyEnabled: true } })).ok()).toBeTruthy();
+    for (const record of [
+      { text: "Historical fixture input", modelId, actionId },
+      { text: "Unrelated summarized input", actionId: "builtin-summarize" },
+    ]) {
+      const stream = await page.request.post("/api/translate", { headers, data: {
+        ...record, requestId: crypto.randomUUID(), sourceLanguage: "en", targetLanguage: "zh-CN",
+      } });
+      expect(await stream.text()).toContain("event: done");
+    }
+    expect((await admin.patch("/api/admin/models/" + modelId, { data: {
+      ...definition, displayName: "Renamed and disabled", enabled: false,
+    } })).status()).toBe(204);
+
+    const requests: string[] = [];
+    page.on("request", request => {
+      if (new URL(request.url()).pathname === "/api/translate") requests.push(request.postDataJSON().text);
+    });
+    await page.goto("/history");
+    await expect(page.getByRole("option", { name: "Archived name" })).toHaveCount(1);
+    await expect(page.getByRole("option", { name: "Private notes" })).toHaveCount(1);
+    await expect(page.getByRole("option", { name: "Summarize" })).toHaveCount(1);
+    await page.getByLabel("Filter by action").selectOption(actionId);
+    await page.getByLabel("Filter by model").selectOption(modelId);
+    await expect(page.getByText("Unrelated summarized input")).toHaveCount(0);
+    await page.getByRole("button", { name: "Restore", exact: true }).click();
+    await expect(page.getByRole("textbox", { name: "Translation", exact: true })).toHaveValue(mockText);
+    await expect(page.getByRole("button", { name: "Favorite translation" })).toBeEnabled();
+    await expect(page.getByText("Restored translation · Archived name")).toBeVisible();
+    // Allow an auto-translation debounce to elapse in the browser itself.
+    await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 1300)));
+    expect(requests).toEqual([]);
+    await page.getByRole("textbox", { name: "Source text" }).fill("Edited after restoring");
+    await expect.poll(() => requests).toEqual(["Edited after restoring"]);
+  } finally { await admin.dispose(); }
+});
+
+test("requires a new dictionary lookup after a language change before saving", async ({ page, playwright, baseURL }) => {
+  if (!baseURL) throw new Error("Missing browser test origin");
+  const admin = await playwright.request.newContext({ baseURL, extraHTTPHeaders: { Origin: baseURL } });
+  try {
+    await register(admin, page, baseURL);
+    await page.goto("/");
+    await page.getByRole("button", { name: "Dictionary", exact: true }).click();
+    await page.getByRole("textbox", { name: "Word or phrase" }).fill("notebook");
+    const language = page.getByLabel("Word language");
+    const lookup = page.getByRole("button", { name: "Look up", exact: true });
+    const save = page.getByRole("button", { name: "Save to vocabulary", exact: true });
+    await language.selectOption("en");
+    await lookup.click();
+    await expect(save).toBeVisible();
+    await language.selectOption("ja");
+    await expect(page.getByText("Lookup settings changed.", { exact: false })).toBeVisible();
+    await expect(save).toHaveCount(0);
+    expect(await (await page.request.get("/api/vocabulary")).json()).toEqual([]);
+    await lookup.click();
+    await expect(save).toBeVisible();
+    await save.click();
+    await expect(page.getByText("Saved to vocabulary", { exact: true })).toBeVisible();
+    const vocabulary = await (await page.request.get("/api/vocabulary")).json();
+    expect(vocabulary).toEqual([expect.objectContaining({ word: "notebook", source_lang: "ja", meaning_lang: "en" })]);
+  } finally { await admin.dispose(); }
+});

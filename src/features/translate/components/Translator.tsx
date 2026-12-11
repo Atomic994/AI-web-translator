@@ -31,6 +31,7 @@ export default function Translator({ restored }: { restored?: HistoryItem }) {
   const [preferredModel, setPreferredModel] = useState(restored?.model_id ?? prefs.modelId);
   const [domainId, setDomain] = useState(restored?.domain_id ?? "general");
   const [actionId, setAction] = useState(restored?.action_id ?? "builtin-translate");
+  const [viewingHistory, setViewingHistory] = useState(Boolean(restored));
   const [actions, setActions] = useState<UserAction[]>([]);
   const [markdown, setMarkdown] = useState(false);
   const [selection, setSelection] = useState<{ word: string; context: string; language: string }>();
@@ -81,12 +82,13 @@ export default function Translator({ restored }: { restored?: HistoryItem }) {
   const detected = useMemo(() => sourceLanguage === "auto" ? detectLanguage(text) : sourceLanguage, [sourceLanguage, text]);
   const requestKey = JSON.stringify([text, sourceLanguage, targetLanguage, modelId, domainId, actionId]);
   const stale = result && (result.input.text !== text || result.input.sourceLanguage !== sourceLanguage ||
-    result.input.targetLanguage !== targetLanguage || result.modelId && result.modelId !== modelId ||
+    result.input.targetLanguage !== targetLanguage || !viewingHistory && result.modelId && result.modelId !== modelId ||
     result.input.domainId !== domainId || result.input.actionId !== actionId);
   const ready = Boolean(modelId && text.trim() && chars <= max && !composition);
 
   const launch = useCallback((isAuto = false) => {
     if (!ready || (isAuto && lastRequest.current.key === requestKey)) return;
+    setViewingHistory(false);
     lastRequest.current = { key: requestKey, time: Date.now() };
     setNotice("");
     setSelection(undefined);
@@ -94,20 +96,24 @@ export default function Translator({ restored }: { restored?: HistoryItem }) {
       .then(() => refresh()).catch(() => {});
   }, [ready, requestKey, start, text, sourceLanguage, targetLanguage, modelId, domainId, actionId, prefs.historyEnabled, refresh]);
   useEffect(() => {
-    if (!ready || !prefs.autoTranslate || !catalog?.site.autoTranslate || lastRequest.current.key === requestKey) return;
-    if (restored && restored.source_text === text && restored.source_language === sourceLanguage &&
-        restored.target_language === targetLanguage && restored.model_id === modelId && restored.domain_id === domainId && restored.action_id === actionId) return;
+    if (viewingHistory || !ready || !prefs.autoTranslate || !catalog?.site.autoTranslate || lastRequest.current.key === requestKey) return;
     const delay = Math.max(800, 1000 - (Date.now() - lastRequest.current.time));
     const timer = window.setTimeout(() => launch(true), delay);
     return () => clearTimeout(timer);
-  }, [ready, launch, requestKey, prefs.autoTranslate, catalog?.site.autoTranslate, restored, text, sourceLanguage, targetLanguage, modelId, domainId, actionId]);
+  }, [viewingHistory, ready, launch, requestKey, prefs.autoTranslate, catalog?.site.autoTranslate]);
 
   const label = (code: string) => {
     const language = LANGUAGES.find(language => language.code === code);
     return language ? t(language.i18nKey, { defaultValue: language.nativeName }) : code;
   };
   function persist(update: Parameters<typeof save>[0]) { void save(update).catch(error => setNotice(humanError(error, zh))); }
-  function editText(value: string) { if (running) stop(); setSelection(undefined); setText(value); }
+  function editText(value: string) {
+    if (value === text) return;
+    if (running) stop();
+    setViewingHistory(false);
+    setSelection(undefined);
+    setText(value);
+  }
   function selectText(input: HTMLTextAreaElement, language: string) {
     const word = input.value.slice(input.selectionStart, input.selectionEnd).trim();
     if (!word || [...word].length > 120) return;
@@ -115,7 +121,9 @@ export default function Translator({ restored }: { restored?: HistoryItem }) {
     setSelection({ word, context, language });
   }
   function selectLanguage(side: "source" | "target", value: string) {
+    if (value === (side === "source" ? sourceLanguage : targetLanguage)) return;
     if (running) stop();
+    setViewingHistory(false);
     const recent = (values: string[]) => [value, ...values.filter(code => code !== value)].filter(code => code !== "auto").slice(0, 3);
     if (side === "source") { setSource(value); persist({ sourceLanguage: value, recentSource: recent(prefs.recentSource) }); }
     else { setTarget(value); persist({ targetLanguage: value, recentTarget: recent(prefs.recentTarget) }); }
@@ -126,6 +134,7 @@ export default function Translator({ restored }: { restored?: HistoryItem }) {
     setTarget(detected);
     const completed = result?.status === "done" && !stale;
     const next = completed ? result.output : text;
+    setViewingHistory(false);
     setText(next);
     lastRequest.current = { key: JSON.stringify([next, targetLanguage, detected, modelId, domainId, actionId]), time: Date.now() };
     clear();
@@ -199,7 +208,7 @@ export default function Translator({ restored }: { restored?: HistoryItem }) {
     if ((event.ctrlKey || event.metaKey) && event.key === "Enter") { event.preventDefault(); launch(); }
     if (event.key === "Escape") {
       if (running) { stop(); lastEscape.current = 0; }
-      else if (Date.now() - lastEscape.current < 550) { setText(""); clear(); lastEscape.current = 0; }
+      else if (Date.now() - lastEscape.current < 550) { editText(""); clear(); lastEscape.current = 0; }
       else lastEscape.current = Date.now();
     }
   }}>
@@ -207,7 +216,7 @@ export default function Translator({ restored }: { restored?: HistoryItem }) {
       <h1>{l("文本翻译", "Text translation")}</h1>
       <div className="control-row">
         <label>{l("操作", "Action")}<select aria-label={l("操作", "Action")} value={actionId}
-          onChange={event => { stop(); setAction(event.target.value); }}>
+          onChange={event => { stop(); setViewingHistory(false); setAction(event.target.value); }}>
           {!builtinActions.some(item => item.id === actionId) && !actions.some(item => item.id === actionId) &&
             <option value={actionId}>{l("已删除的 Action", "Deleted action")}</option>}
           {builtinActions.filter(item => !["builtin-dictionary", "builtin-memory-story"].includes(item.id)).map(item =>
@@ -215,11 +224,12 @@ export default function Translator({ restored }: { restored?: HistoryItem }) {
           {actions.map(item => <option key={item.id} value={item.id}>{item.pinned ? "★ " : ""}{item.name}</option>)}
         </select></label>
         <label>{l("模型", "Model")}<select aria-label={l("模型", "Model")} value={modelId} disabled={!catalog?.models.length || !!actionModel}
-          onChange={event => { stop(); setPreferredModel(event.target.value); persist({ modelId: event.target.value }); }}>
+          onChange={event => { stop(); setViewingHistory(false); setPreferredModel(event.target.value); persist({ modelId: event.target.value }); }}>
           {!modelId && <option value="">{l("暂无可用模型", "No models available")}</option>}
           {catalog?.models.map(item => <option key={item.id} value={item.id}>{prefs.pinned.includes(item.id) ? "★ " : ""}{item.displayName}</option>)}
         </select></label>
-        <label>{l("领域", "Domain")}<select aria-label={l("领域", "Domain")} value={domainId} onChange={event => { stop(); setDomain(event.target.value); }}>
+        <label>{l("领域", "Domain")}<select aria-label={l("领域", "Domain")} value={domainId}
+          onChange={event => { stop(); setViewingHistory(false); setDomain(event.target.value); }}>
           {!domains.length && <option value="general">General</option>}
           {domains.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
         </select></label>
@@ -240,7 +250,7 @@ export default function Translator({ restored }: { restored?: HistoryItem }) {
           <div className="text-tools">
             <button type="button" className="quiet" disabled={!text} onClick={() => speak(text, detected)} aria-label={speaking ? l("停止发音", "Stop speech") : l("朗读原文", "Speak source")}><Volume2 size={19} /></button>
             <button type="button" className="quiet" onClick={() => void clipboard("paste")} aria-label={l("粘贴", "Paste")}><Clipboard size={18} /></button>
-            <button type="button" className="quiet" disabled={!text} onClick={() => { setText(""); clear(); }} aria-label={l("清空", "Clear")}><X size={18} /></button>
+            <button type="button" className="quiet" disabled={!text} onClick={() => { editText(""); clear(); }} aria-label={l("清空", "Clear")}><X size={18} /></button>
             <span className={chars > max ? "over-limit" : "muted"}>{chars.toLocaleString()} / {max.toLocaleString()}</span>
           </div>
         </div>
@@ -263,6 +273,7 @@ export default function Translator({ restored }: { restored?: HistoryItem }) {
         {sourceLanguage === "auto" && text.trim() && <span>{l("识别", "Detected")} · {detected ? label(detected) : l("未知", "Unknown")}</span>}
         {running && <span>{l("正在翻译…", "Translating…")}</span>}
         {stale && !running && <span>{l("输入或设置已更改，当前译文来自上次请求", "The translation is from the previous request")}</span>}
+        {viewingHistory && result && <span>{l("已恢复历史译文", "Restored translation")} · {result.modelName}</span>}
         {result?.status === "cancelled" && <span>{l("已停止", "Stopped")}</span>}
         {result?.status === "done" && typeof result.elapsed === "number" && <span>{result.modelName} · {(result.elapsed / 1000).toFixed(1)}s</span>}
       </div>

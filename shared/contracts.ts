@@ -48,3 +48,8 @@ export interface HistoryItem {
   action_id: string; domain_id: string; favorite: number; created_at: number;
   format: "text" | "markdown";
 }
+
+export interface HistoryFilterOptions {
+  models: { id: string; name: string }[];
+  actions: { id: string; name: string | null }[];
+}

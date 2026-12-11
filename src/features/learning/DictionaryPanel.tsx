@@ -17,13 +17,18 @@ export default function DictionaryPanel({ selected, context, source, target, mod
   const [withContext, setContext] = useState(false);
   const [message, setMessage] = useState("");
   const { result, start, stop } = useTranslate();
-  const from = sourceLanguage !== "auto" ? sourceLanguage : result?.detected ?? "";
-  const valid = word.trim().length > 0 && [...word].length <= 120;
+  const queryWord = word.trim();
+  const contextText = withContext ? context.slice(0, 2000) : undefined;
+  const stale = result && (result.input.text !== queryWord || result.input.sourceLanguage !== sourceLanguage ||
+    result.input.targetLanguage !== target || result.input.contextText !== contextText || result.input.modelId !== modelId);
+  const resultLanguage = result?.input.sourceLanguage === "auto" ? result.detected : result?.input.sourceLanguage;
+  const speechLanguage = sourceLanguage === "auto" ? (stale ? null : resultLanguage) : sourceLanguage;
+  const valid = queryWord.length > 0 && [...queryWord].length <= 120;
   async function save() {
-    if (!result || !from || result.status !== "done") return;
+    if (!result || stale || !resultLanguage || result.status !== "done") return;
     try {
       await api("/vocabulary", { method: "POST", body: {
-        word: result.input.text, sourceLanguage: from, meaningLanguage: target,
+        word: result.input.text, sourceLanguage: resultLanguage, meaningLanguage: result.input.targetLanguage,
         definition: result.output.slice(0, 4000), context: result.input.contextText ?? "",
       } });
       setMessage(l("已加入生词本", "Saved to vocabulary"));
@@ -33,11 +38,10 @@ export default function DictionaryPanel({ selected, context, source, target, mod
     <h2>{l("AI 词典", "AI dictionary")}</h2>
     <form className="control-row" onKeyDown={event => { if (event.key === "Enter") event.stopPropagation(); }} onSubmit={event => {
       event.preventDefault();
-      if (!valid || !modelId) return;
+      if (!valid || !modelId || result?.status === "running") return;
       setMessage("");
       void start({ requestId: crypto.randomUUID(), actionId: "builtin-dictionary", domainId: "general",
-        text: word.trim(), sourceLanguage, targetLanguage: target, modelId, saveHistory: false,
-        contextText: withContext ? context.slice(0, 2000) : undefined }).then(onDone).catch(() => {});
+        text: queryWord, sourceLanguage, targetLanguage: target, modelId, saveHistory: false, contextText }).then(onDone).catch(() => {});
     }}>
       <input aria-label={l("单词或短语", "Word or phrase")} maxLength={120} value={word} onChange={event => setWord(event.target.value)} />
       <label>{l("词条语言", "Word language")}<select value={sourceLanguage} onChange={event => setSourceLanguage(event.target.value)}>
@@ -48,12 +52,14 @@ export default function DictionaryPanel({ selected, context, source, target, mod
         {l("将上下文发送给模型", "Send context to the model")}</label>}
       <button className="primary" disabled={!valid || !modelId || result?.status === "running"}>{l("查询", "Look up")}</button>
       {result?.status === "running" && <button type="button" onClick={stop}>{l("停止", "Stop")}</button>}
-      <button type="button" disabled={!word.trim() || !from} onClick={() => speak(word, from)}>{l("发音", "Speak")}</button>
+      <button type="button" disabled={!queryWord || !speechLanguage} onClick={() => { if (speechLanguage) speak(queryWord, speechLanguage); }}>{l("发音", "Speak")}</button>
     </form>
     {result?.failure && result.status !== "cancelled" && <p role="status" className="notice error">{humanError(result.failure, zh)}</p>}
     {result?.output && <Suspense fallback={<p>{result.output}</p>}><SafeMarkdown>{result.output}</SafeMarkdown></Suspense>}
-    {result?.status === "done" && from && <button type="button" onClick={() => void save()}>{l("加入生词本", "Save to vocabulary")}</button>}
-    {result?.status === "done" && !from && <p>{l("保存生词前请选择源语言。", "Choose a source language before saving the word.")}</p>}
-    {message && <p role="status">{message}</p>}
+    {result?.status === "done" && stale && <p role="status">{l("查词条件已更改，请重新查询后再收藏。", "Lookup settings changed. Look up the word again before saving.")}</p>}
+    {result?.status === "done" && !stale && (resultLanguage
+      ? <button type="button" onClick={() => void save()}>{l("加入生词本", "Save to vocabulary")}</button>
+      : <p>{l("未识别出词条语言。请选择语言并重新查询。", "The word language is unknown. Select it and look up the word again.")}</p>)}
+    {message && !stale && <p role="status">{message}</p>}
   </section>;
 }

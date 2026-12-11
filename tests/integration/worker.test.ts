@@ -110,8 +110,28 @@ test("workerd + D1 runs portable migrations, hashes passwords, serializes invite
   }
   times.sort((a, b) => a - b);
   t.diagnostic(`workerd request-to-first-delta, including 100 ms mock intervals, n=${times.length}, p50=${Math.round(times[Math.ceil(times.length * .5) - 1])} ms, p95=${Math.round(times.at(-1)!)} ms`);
-  assert.equal((await (await dispatch("/api/history", "GET", undefined, a)).json() as unknown[]).length, 4);
+  const history = await (await dispatch("/api/history", "GET", undefined, a)).json() as {
+    id: string; model_id: string; model_name: string;
+  }[];
+  assert.equal(history.length, 4);
   assert.equal((await (await dispatch("/api/history", "GET", undefined, b)).json() as unknown[]).length, 0);
+  const filters = await dispatch("/api/history/filters", "GET", undefined, a);
+  assert.equal(filters.status, 200, await filters.clone().text());
+  const visible = await filters.json() as { models: { name: string }[]; actions: object[] };
+  assert.deepEqual(visible.models.map(model => model.name).sort(), [...protocols].sort());
+  assert.deepEqual(visible.actions, [{ id: "builtin-translate", name: null }]);
+  assert.deepEqual(await (await dispatch("/api/history/filters", "GET", undefined, b)).json(), { models: [], actions: [] });
+  const favorite = history[0];
+  assert.equal((await dispatch("/api/history/" + favorite.id, "PATCH", { favorite: true }, a)).status, 204);
+  assert.deepEqual(await (await dispatch("/api/history/filters?favorite=1", "GET", undefined, a)).json(), {
+    models: [{ id: favorite.model_id, name: favorite.model_name }],
+    actions: [{ id: "builtin-translate", name: null }],
+  });
+  const usage = await dispatch("/api/admin/usage", "GET", undefined, admin);
+  assert.equal(usage.status, 200, await usage.clone().text());
+  const totals = await usage.json() as { today: { requests: number }; month: { requests: number } };
+  assert.equal(totals.today.requests, 8);
+  assert.equal(totals.month.requests, 8);
   const options = await (await dispatch("/api/admin/settings", "GET", undefined, admin)).json() as object;
   assert.equal((await dispatch("/api/admin/settings", "PATCH", { ...options, globalRequests: 9 }, admin)).status, 200);
   const competing = await Promise.all([a, b].map(session => dispatch("/api/translate", "POST", {
