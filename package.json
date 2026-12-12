@@ -1,7 +1,7 @@
 {
   "name": "translate",
   "private": true,
-  "version": "0.5.0",
+  "version": "0.5.1",
   "type": "module",
   "scripts": {
     "dev": "vite --port 5170",
@@ -13,6 +13,7 @@
     "dev:api": "node --disable-warning=ExperimentalWarning --experimental-transform-types --env-file-if-exists=.env.local server/src/entry/node.ts",
     "start": "node --disable-warning=ExperimentalWarning --experimental-transform-types server/src/entry/node.ts",
     "admin:create": "node --experimental-transform-types scripts/admin.ts node",
+    "admin:initial-password": "node --disable-warning=ExperimentalWarning --experimental-transform-types scripts/initial-admin-password.ts",
     "admin:create:cf": "node --experimental-transform-types scripts/admin.ts cf",
     "backup": "node --experimental-transform-types scripts/backup.ts",
     "test": "node --experimental-transform-types --test tests/*.test.ts",

@@ -17,10 +17,12 @@ node -e "require('node:fs').writeFileSync('secrets/provider_master_key', require
 # Linux 上确保容器内 UID 1000 可只读访问文件
 docker compose config --quiet
 docker compose up -d --build --wait
-docker compose exec api npm run admin:create -- owner
+docker compose exec api npm --silent run admin:initial-password
 ```
 
-SQLite 在启动时执行版本化迁移，持久卷挂载到 `/data`。初始化会提示输入至少 12 字符的密码，可通过交互终端输入。再次运行时已有管理员保留。备份路径、升级和恢复见 [备份与迁移](MIGRATION.md)。
+SQLite 在启动时执行版本化迁移，持久卷挂载到 `/data`。空库会按 `.env` 的 `ADMIN_USERNAME` 创建管理员，默认 `admin`。上面的终端命令只在首次配置使用临时密码时执行。预设初始密码时，用 `docker compose -f docker-compose.yml -f compose.admin-password.yml up -d --build --wait` 启动，通过 `ADMIN_PASSWORD_PATH` 指定可供容器 UID 1000 读取的私有文件。使用临时密码的管理员必须在首次登录后换密码，改名可选。使用预设密码时也可直接保留凭据。已有账户继续使用数据库中的凭据。备份路径、升级和恢复见 [备份与迁移](MIGRATION.md)。
+
+回滚到 `v0.5.0` 时使用升级前的数据库和对应的供应商主密钥。旧版无法强制完成首次设置，回滚前请完成临时密码替换，或使用升级前的备份恢复到隔离库后再切换。
 
 Docker 默认仅允许标准端口 HTTPS 公网出站。私有 New API 可以通过 `ALLOWED_PRIVATE_UPSTREAMS` 配置精确 origin，例如 `http://gateway.lan:3000`。API 在连接前解析并固定已检查的地址，保持原始主机用于 TLS 校验。不要将允许的 origin 指向开放正向代理。
 
@@ -34,20 +36,19 @@ Docker 默认仅允许标准端口 HTTPS 公网出站。私有 New API 可以通
 npm ci
 npm run build
 cp .dev.vars.example .dev.vars
-# 在 .dev.vars 中设置不同于线上环境的随机 PROVIDER_MASTER_KEY
+# 在 .dev.vars 中设置独立的随机 PROVIDER_MASTER_KEY 和测试 ADMIN_PASSWORD
 npx wrangler d1 migrations apply DB --local
-npm run admin:create:cf -- owner --local
 npm run dev:worker
 ```
 
 本地 Wrangler 默认同一站点提供 SPA 和 API。纯前端 Vite 开发时可另开终端执行 `npm run dev:api`，在 `.env.local` 设 `PUBLIC_ORIGIN=http://localhost:5170` 和 `PROVIDER_MASTER_KEY`，再执行 `npm run dev`。
 
-V5 两种部署均使用 `0006_extensions.sql` 和 `0007_extension_cancellation.sql`。Workers 的 `DB` 绑定使用 D1，并以 `ASSETS` 绑定提供编译后的 `dist/`。`npx wrangler deploy --dry-run` 可校验构建产物与绑定。正式环境请设置该实例的 `PUBLIC_ORIGIN`，浏览器扩展按同一 origin 配对。扩展的安装和回滚见 [网页翻译扩展](EXTENSION.md)。
+`v0.5.1` 新增 `0008_admin_setup.sql`。Workers 的 `DB` 绑定使用 D1，并以 `ASSETS` 绑定提供编译后的 `dist/`。`npx wrangler deploy --dry-run` 可校验构建产物与绑定。正式环境请设置该实例的 `PUBLIC_ORIGIN`，浏览器扩展按同一 origin 配对。扩展的安装和回滚见 [网页翻译扩展](EXTENSION.md)。
 
 远端命令须针对已授权的目标账户和隔离数据库。以下是预发布顺序，远端验收的现状见 [测试报告](TEST_REPORT.md)。
 
 1. 在单独的预发布 Wrangler 配置中设不同的 Worker 名称，运行 `npx wrangler d1 create ai-web-translator-staging`，填写返回的数据库名和 ID。尽量避免在共享配置中存部署凭据。
-2. 配置预发布 Worker 的 `vars.PUBLIC_ORIGIN` 为准确 HTTPS origin。如需 New API，自定义网关的标准端口 HTTPS origin 写入逗号分隔的 `vars.UPSTREAM_ORIGINS`。Worker 仍验证域名和重定向。部署者必须信任允许域名的 DNS 与运营者。
+2. 配置预发布 Worker 的 `vars.PUBLIC_ORIGIN` 为准确 HTTPS origin。需要自选管理员名时设置 `vars.ADMIN_USERNAME`，默认 `admin`。如需 New API，自定义网关的标准端口 HTTPS origin 写入逗号分隔的 `vars.UPSTREAM_ORIGINS`。Worker 仍验证域名和重定向。部署者必须信任允许域名的 DNS 与运营者。
 3. 构建并验证 Worker bundle。此步骤在本地运行。
 
    ```sh
@@ -56,15 +57,20 @@ V5 两种部署均使用 `0006_extensions.sql` 和 `0007_extension_cancellation.
    npx wrangler deploy --config wrangler.staging.jsonc --dry-run
    ```
 
-4. 获得授权后在隔离环境应用迁移并初始化管理员。CLI 通过 `CLOUDFLARE_ADMIN_CONFIG` 指定同一 Wrangler 文件。
+4. 应用迁移并部署。将 `PROVIDER_MASTER_KEY` 和自选的 `ADMIN_PASSWORD`（12–128 字符）放入本地私有的 `.deploy-secrets` 文件，使用 JSON 对象保存两项键值，可避免密码中的 `$` 被 dotenv 展开。`ADMIN_PASSWORD` 是 Worker Secret，更新已有 Worker 也可通过 Cloudflare 控制台的 **Settings → Variables and Secrets** 或交互式 `wrangler secret put` 添加。每个数据库使用独立供应商主密钥。
 
    ```sh
    npx wrangler d1 migrations apply DB --config wrangler.staging.jsonc --remote
-   CLOUDFLARE_ADMIN_CONFIG=wrangler.staging.jsonc npm run admin:create:cf -- owner --remote
    npx wrangler deploy --config wrangler.staging.jsonc --secrets-file .deploy-secrets
    ```
 
-   `.deploy-secrets` 使用 `NAME=value` 格式，其中 `PROVIDER_MASTER_KEY` 为单独保管的随机密钥。每个数据库使用自己的 Secret。首次发布将 Secret 与代码放入同一部署。确认模型使用、数据库、限额、CPU/内存与 SSE 后再批准生产发布。
+5. 打开站点，用预设用户名和密码登录。空 D1 会创建管理员，随后可改名、改密码，或保留预设凭据。完成设置后可删除 `ADMIN_PASSWORD` Secret，并从私有部署文件中移除它。`PROVIDER_MASTER_KEY` 要继续保留。已有账号以 D1 中的凭据为准。确认模型使用、数据库、限额、CPU/内存与 SSE 后再上线。
+
+   ```sh
+   npx wrangler secret delete ADMIN_PASSWORD --config wrangler.staging.jsonc
+   ```
+
+也可采用 CLI。在应用迁移后、部署前执行 `CLOUDFLARE_ADMIN_CONFIG=wrangler.staging.jsonc npm run admin:create:cf -- owner --remote`，并按终端提示输入密码。此时 `.deploy-secrets` 只需配置 `PROVIDER_MASTER_KEY`。本地对应命令为 `npm run admin:create:cf -- owner --local`。[Worker Secrets](https://developers.cloudflare.com/workers/configuration/secrets/) · [D1 迁移](https://developers.cloudflare.com/d1/reference/migrations/)
 
 PBKDF2 的托管运行时上限可能低于任务书建议值，本项目统一采用 Argon2id 的 OWASP 最小参数，19 MiB、2 次、并行度 1。生产先按 Workers Paid 规划并实测，免费计划的 CPU 额度及托管并发内存承载未验收。[Workers 资源限制](https://developers.cloudflare.com/workers/platform/limits/) · [密码存储指南](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)
 
@@ -79,9 +85,9 @@ PBKDF2 的托管运行时上限可能低于任务书建议值，本项目统一�
 
 CI 执行 lint、构建、单元测试、双运行时集成、Wrangler 本地迁移、dry-run、Playwright 和 Compose 构建。
 
-发布 Docker 版本时，在 `main` 更新 `package.json`、`package-lock.json` 与 README 更新日志。将 Compose 默认版本和文档示例同步到本次发布号。提交后打与 `package.json` 一致的 `vMAJOR.MINOR.PATCH` 标签并推送。当前起点为 `v0.5.0`。例如发布下一次修复版时使用 `npm version 0.5.1 --no-git-tag-version`，提交后运行 `git tag -a v0.5.1 -m "TransStack v0.5.1"` 和 `git push --atomic origin main v0.5.1`。
+发布 Docker 版本时，在 `main` 更新 `package.json`、`package-lock.json` 与 README 更新日志，将 Compose 默认版本和文档示例同步到本次发布号。提交后打与 `package.json` 一致的 `vMAJOR.MINOR.PATCH` 标签并推送。例如发布 `v0.5.1` 使用 `npm version 0.5.1 --no-git-tag-version`，提交后运行 `git tag -a v0.5.1 -m "TransStack v0.5.1"` 和 `git push --atomic origin main v0.5.1`。
 
-标签推送会触发 **Publish Docker images**，分别为 API 和 Web 构建 Linux `amd64` 与 `arm64` 镜像并推送到 GHCR，工作流摘要会列出镜像标签和 digest。需要重跑时，可以在该工作流中选同一个版本标签手动执行。发布使用仓库的 `GITHUB_TOKEN` 及作业的 `packages: write` 权限。`0.5.0` 的两个镜像均可匿名拉取。如果使用私有包，需用有包访问权限的账号执行 `docker login ghcr.io`，并在密码提示中输入带 `read:packages` 权限的 GitHub 经典个人访问令牌。
+标签推送会触发 **Publish Docker images**，分别为 API 和 Web 构建 Linux `amd64` 与 `arm64` 镜像并推送到 GHCR。工作流摘要会列出镜像标签和 digest，后续作业会拉取镜像验证首次管理员设置。需要重跑时，可以在该工作流中选同一个版本标签手动执行。发布使用仓库的 `GITHUB_TOKEN` 及作业的 `packages: write` 权限。公开镜像可匿名拉取。如果使用私有包，需用有包访问权限的账号执行 `docker login ghcr.io`，并在密码提示中输入带 `read:packages` 权限的 GitHub 经典个人访问令牌。
 
 生产部署由有权限的人员在对应环境执行。Cloudflare Token 放入环境 Secrets，权限限制在指定账户的 Worker 与 D1。
 

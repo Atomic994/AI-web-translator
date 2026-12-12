@@ -66,6 +66,9 @@ jobs:
       packages: read
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.15.0'
       - uses: docker/login-action@v3
         with:
           registry: ghcr.io
@@ -83,14 +86,4 @@ jobs:
           "${compose[@]}" pull
           "${compose[@]}" up -d --no-build --wait --wait-timeout 90
           curl --fail --silent --show-error http://localhost:8080/api/health/ready
-          SMOKE_PASSWORD="$(openssl rand -base64 24)"
-          export SMOKE_PASSWORD
-          printf '%s\n' "$SMOKE_PASSWORD" | "${compose[@]}" exec -T api npm run admin:create -- release-owner
-          node --input-type=module -e '
-            const response = await fetch("http://localhost:8080/api/auth/login", {
-              method: "POST",
-              headers: { Origin: "http://localhost:8080", "Content-Type": "application/json" },
-              body: JSON.stringify({ username: "release-owner", password: process.env.SMOKE_PASSWORD }),
-            });
-            if (!response.ok) throw new Error("Administrator sign-in failed: " + response.status);
-          '
+          node tests/docker-admin-smoke.ts -f docker-compose.yml -f compose.release.yml

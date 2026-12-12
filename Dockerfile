@@ -9,7 +9,7 @@ RUN npm run build
 
 FROM node:24.15.0-bookworm-slim AS api
 WORKDIR /app
-ENV NODE_ENV=production API_HOST=0.0.0.0 API_PORT=8787 DATABASE_PATH=/data/translator.sqlite
+ENV NODE_ENV=production API_HOST=0.0.0.0 API_PORT=8787 DATABASE_PATH=/data/translator.sqlite ADMIN_BOOTSTRAP=1
 COPY package.json package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci --omit=dev --prefer-offline --no-audit \
     && mkdir -p /data && chown node:node /data

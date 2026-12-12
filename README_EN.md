@@ -17,17 +17,19 @@ Open **More tools** for document translation and model comparison. The workbench
 
 ## Deploy with Docker Compose
 
-Use Docker Compose v2 and the first tagged release, `v0.5.0`. GitHub Actions publishes the API and Web images for Linux `amd64` and `arm64`. The `0.5.0` images can be pulled from GHCR without signing in.
+Use Docker Compose v2 and release `v0.5.1`. GitHub Actions publishes the API and Web images for Linux `amd64` and `arm64`. Public images can be pulled from GHCR without signing in.
 
 Copy `.env.example` to `.env` and prepare the master key file once. The [Chinese Docker guide](README.md#docker-快速启动) includes the key generation command and a standalone `docker run` example.
 
 ```sh
 docker compose -f docker-compose.yml -f compose.release.yml pull
 docker compose -f docker-compose.yml -f compose.release.yml up -d --no-build --wait
-docker compose -f docker-compose.yml -f compose.release.yml exec api npm run admin:create -- owner
+docker compose -f docker-compose.yml -f compose.release.yml exec api npm --silent run admin:initial-password
 ```
 
-Docker deployments require you to create the administrator. Enter a password of at least 12 characters at the hidden terminal prompt. Use `.env` for `TRANSSTACK_VERSION`, `PUBLIC_ORIGIN`, and port settings. On Linux, give container UID 1000 read access to the master key file. Visit `http://localhost:8080`, sign in, and configure a provider and public model. Use the exact HTTPS `PUBLIC_ORIGIN` behind a TLS proxy.
+On an empty database, the API creates an administrator with the username `admin` or the `ADMIN_USERNAME` set in `.env`. Read the generated temporary password with the final command in your own terminal. Visit `http://localhost:8080`, sign in, and set a new password. You can also change the username during setup.
+
+For a preset initial password, save a password of 12–128 characters in a private file and add `-f compose.admin-password.yml` to the Compose startup command. Set `ADMIN_PASSWORD_PATH` if you use a path other than `./secrets/admin_password`. On Linux, give container UID 1000 read access to the password file and the master key file. Existing accounts keep their credentials when upgrading. Use the exact HTTPS `PUBLIC_ORIGIN` behind a TLS proxy.
 
 ## Run locally with Cloudflare Workers and D1
 
@@ -38,11 +40,10 @@ npm ci
 npm run build
 cp .dev.vars.example .dev.vars
 npx wrangler d1 migrations apply DB --local
-npm run admin:create:cf -- owner --local
 npm run dev:worker
 ```
 
-Set a random 32-byte base64url `PROVIDER_MASTER_KEY` in `.dev.vars` before starting the Worker. With a Cloudflare staging account, create an isolated D1 database, replace the placeholder database ID, set the canonical origin and any approved upstream origins, apply remote migrations, initialize the administrator and deploy with the secret file. The [deployment guide](docs/DEPLOYMENT.md) lists the commands and the remaining remote release checks.
+Set a random 32-byte base64url `PROVIDER_MASTER_KEY` and a test `ADMIN_PASSWORD` in `.dev.vars` before starting the Worker. Set `ADMIN_USERNAME` to use a name other than `admin`. For a hosted Worker, configure `ADMIN_PASSWORD` as a Worker Secret, apply the D1 migrations, and sign in with the chosen credentials. You can update or keep the preset credentials on the setup page. The [deployment guide](docs/DEPLOYMENT.md) covers deploying to Cloudflare and creating an administrator with the alternative CLI.
 
 ## Project details
 

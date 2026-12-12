@@ -9,6 +9,8 @@ interface Env {
   PUBLIC_ORIGIN?: string;
   PROVIDER_MASTER_KEY?: string;
   UPSTREAM_ORIGINS?: string;
+  ADMIN_USERNAME?: string;
+  ADMIN_PASSWORD?: string;
 }
 export default {
   fetch(request: Request, env: Env, context: { waitUntil(promise: Promise<unknown>): void }) {
@@ -17,6 +19,7 @@ export default {
     const origin = env.PUBLIC_ORIGIN || (["localhost", "127.0.0.1", "[::1]"].includes(url.hostname) ? url.origin : "");
     return api.fetch(request, {
       db: d1(env.DB), origin, masterKey: env.PROVIDER_MASTER_KEY ?? "",
+      initialAdmin: env.ADMIN_PASSWORD === undefined ? undefined : { username: env.ADMIN_USERNAME ?? "admin", password: env.ADMIN_PASSWORD },
       upstream: (input, init) => fetch(input, init),
       validateUpstream: workerEgress(env.UPSTREAM_ORIGINS),
       validateLoginPhotoUpstream: workerEgress("https://api.unsplash.com"),

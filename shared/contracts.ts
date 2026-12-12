@@ -1,7 +1,7 @@
 export const protocols = ["openai_completions", "openai_responses", "anthropic_messages", "google_gemini_content"] as const;
 export type Protocol = typeof protocols[number];
 export type Role = "admin" | "user";
-export interface Identity { id: string; username: string; role: Role }
+export interface Identity { id: string; username: string; role: Role; adminSetup?: "profile" | "password" }
 export interface PublicModel {
   id: string;
   displayName: string;

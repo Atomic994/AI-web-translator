@@ -9,8 +9,8 @@ const fieldsForError: Record<string, ErrorField> = {
   invite_unavailable: "inviteCode", reset_unavailable: "token", password_mismatch: "confirmPassword", username_unavailable: "username",
 };
 
-export default function AuthForm({ mode, registration, siteFailed, retrySite, onAuth }: {
-  mode: string; registration?: boolean; siteFailed: boolean; retrySite: () => void; onAuth: () => void;
+export default function AuthForm({ mode, registration, siteFailed, adminSetupDone, retrySite, onAuth }: {
+  mode: string; registration?: boolean; siteFailed: boolean; adminSetupDone: boolean; retrySite: () => void; onAuth: () => void;
 }) {
   const { t } = useTranslation();
   const register = mode === "/register";
@@ -63,6 +63,7 @@ export default function AuthForm({ mode, registration, siteFailed, retrySite, on
   return <section className="auth-form" aria-labelledby="auth-title">
     <h1 id="auth-title">{title}</h1>
     {!register && !reset && location.state?.reset && <p className="notice" role="status">{t("v3.auth.resetDone")}</p>}
+    {!register && !reset && adminSetupDone && <p className="notice" role="status">{t("v3.adminSetup.done")}</p>}
     {register && (siteFailed ? <p className="notice error" role="alert">{t("v3.errors.network_error")} <button type="button" onClick={retrySite}>{t("v3.navigation.retry")}</button></p>
       : <p className="muted" role={allowed ? undefined : "status"}>
         {t(`v3.auth.${registration === undefined ? "checkingRegistration" : allowed ? "inviteIntro" : "registrationClosed"}`)}

@@ -78,29 +78,39 @@ fi
 
 | `.env` 配置 | 默认值与用途 |
 | --- | --- |
-| `TRANSSTACK_VERSION` | `0.5.0`，Compose 用它拉取相同版本的 API 和 Web 镜像 |
+| `TRANSSTACK_VERSION` | `0.5.1`，Compose 用它拉取相同版本的 API 和 Web 镜像 |
 | `PUBLIC_ORIGIN` | `http://localhost:8080`，填浏览器实际访问的完整地址。公网和局域网地址需要 HTTPS |
 | `WEB_LISTEN` / `WEB_PORT` | `127.0.0.1` / `8080`，控制 Compose 的宿主机监听地址和端口 |
 | `PROVIDER_MASTER_KEY_PATH` | `./secrets/provider_master_key`，用于加密模型供应商和 Unsplash 密钥。Linux 上确保容器 UID 1000 可读 |
 | `ALLOWED_PRIVATE_UPSTREAMS` | 留空。使用私有模型网关时填获准的完整 origin |
+| `ADMIN_USERNAME` | `admin`，只在空数据库首次启动时使用，可改为自选用户名 |
+| `ADMIN_PASSWORD_PATH` | 可选，配合 `compose.admin-password.yml` 挂载初始密码文件。默认路径为 `./secrets/admin_password` |
 
-**Docker 部署没有默认账号或密码。** `.env` 管理站点与镜像配置。第一次启动后，在终端运行下方的初始化命令，输入至少 12 字符的密码，输入内容不会回显。命令中的 `owner` 可以换成你的管理员用户名。`admin` / `password` 是本地模拟预览专用的测试账号。
+Linux 主机上请让容器 UID 1000 可读取两个 Secret 文件，例如将文件所有者设为 UID 1000、权限设为 `0600`。初始密码采用单独的 Secret 文件，内容为一行 12–128 字符的密码。空库首次启动会自动创建管理员。未挂载初始密码时，容器自动生成独立临时密码。
 
 ### 方式一 · Docker Compose（推荐）
 
-GitHub Actions 已将 `0.5.0` 的 API 和 Web 镜像发布到 GitHub Container Registry（GHCR）。两个镜像都支持 Linux `amd64` 和 `arm64`，可直接拉取，无需登录 GHCR。
+GitHub Actions 将 API 和 Web 镜像发布到 GitHub Container Registry（GHCR）。两个镜像都支持 Linux `amd64` 和 `arm64`，可直接拉取，无需登录 GHCR。
 
 ```bash
 docker compose -f docker-compose.yml -f compose.release.yml pull
 docker compose -f docker-compose.yml -f compose.release.yml up -d --no-build --wait
-docker compose -f docker-compose.yml -f compose.release.yml exec api npm run admin:create -- owner
+docker compose -f docker-compose.yml -f compose.release.yml exec api npm --silent run admin:initial-password
 ```
 
-浏览器打开 `http://localhost:8080`，使用刚创建的管理员账号登录。升级时先备份 SQLite 和主密钥，把 `.env` 中的 `TRANSSTACK_VERSION` 改为目标版本，再执行上面的 `pull` 和 `up`。沿用原 Compose 项目和持久卷。
+末行只在使用临时密码时执行，请在部署者自己的终端读取。打开 `http://localhost:8080` 登录，设置新密码，可同时更改用户名。修改完成后用新凭据重新登录，临时密码随即失效。
+
+如已准备初始密码文件，可用三份配置启动。首次登录后可改名、改密码，或保留部署者预设的凭据继续使用。完成设置后，可以在下次重建时移除第三份配置及初始密码文件。
+
+```bash
+docker compose -f docker-compose.yml -f compose.release.yml -f compose.admin-password.yml up -d --no-build --wait
+```
+
+升级时先备份 SQLite 和主密钥，把 `.env` 中的 `TRANSSTACK_VERSION` 改为目标版本，再执行 `pull` 和 `up`。沿用原 Compose 项目、持久卷和已有管理员账号。修改初始化配置只对空库生效。
 
 ### 方式二 · Docker 命令行
 
-下例使用 `0.5.0`，并把 Web 绑定到本机的 8080 端口。若调整 `-p`，同步修改 `.env` 的 `PUBLIC_ORIGIN`。如果示例网段已被占用，把 `SUBNET` 和 `WEB_IP` 换成可用网段及其中的固定地址。
+下例使用 `0.5.1`，并把 Web 绑定到本机的 8080 端口。若调整 `-p`，同步修改 `.env` 的 `PUBLIC_ORIGIN`。如果示例网段已被占用，把 `SUBNET` 和 `WEB_IP` 换成可用网段及其中的固定地址。
 
 ```bash
 SUBNET=172.31.160.0/24
@@ -114,17 +124,17 @@ docker run -d --name transstack-api --restart unless-stopped \
   -e PROVIDER_MASTER_KEY_FILE=/run/secrets/provider_master_key \
   --mount "type=bind,source=$(pwd)/secrets/provider_master_key,target=/run/secrets/provider_master_key,readonly" \
   --mount type=volume,source=transstack-sqlite,target=/data \
-  ghcr.io/atomic994/ai-web-translator-api:0.5.0
+  ghcr.io/atomic994/ai-web-translator-api:0.5.1
 
 docker run -d --name transstack-web --restart unless-stopped \
   --network transstack --ip "$WEB_IP" -p 127.0.0.1:8080:80 \
-  ghcr.io/atomic994/ai-web-translator-web:0.5.0
+  ghcr.io/atomic994/ai-web-translator-web:0.5.1
 
 curl -fsS http://localhost:8080/api/health/ready
-docker exec -it transstack-api npm run admin:create -- owner
+docker exec -it transstack-api npm --silent run admin:initial-password
 ```
 
-手动部署使用 `.env` 中的 `PUBLIC_ORIGIN` 和 `ALLOWED_PRIVATE_UPSTREAMS`。镜像版本、宿主机端口和主密钥挂载路径以 `docker run` 的参数为准。若刚启动时健康检查还未就绪，稍等后重试。公网反代、从源码构建、备份和发版步骤见 [部署指南](docs/DEPLOYMENT.md#docker-compose-与-sqlite)。
+使用预设密码时，在 API 容器的启动参数中加入 `-e ADMIN_PASSWORD_FILE=/run/secrets/admin_password` 和 `--mount "type=bind,source=$(pwd)/secrets/admin_password,target=/run/secrets/admin_password,readonly"`，然后以预设密码登录。手动部署从 `.env` 读取 `PUBLIC_ORIGIN`、`ADMIN_USERNAME` 和 `ALLOWED_PRIVATE_UPSTREAMS`。公网反代、从源码构建、备份和发版步骤见 [部署指南](docs/DEPLOYMENT.md#docker-compose-与-sqlite)。
 
 ## Cloudflare Workers
 
@@ -136,17 +146,22 @@ npm run build
 cp .dev.vars.example .dev.vars
 ```
 
-在 `.dev.vars` 中设置独立的 32 字节 Base64URL 随机 `PROVIDER_MASTER_KEY`，再初始化本地 D1 和管理员。
+在 `.dev.vars` 中设置独立的 32 字节 Base64URL 随机 `PROVIDER_MASTER_KEY` 和测试用的 `ADMIN_PASSWORD`，也可通过 `ADMIN_USERNAME` 自选用户名。应用迁移后，首次登录会在空 D1 创建管理员。
 
 ```sh
 npx wrangler d1 migrations apply DB --local
-npm run admin:create:cf -- owner --local
 npm run dev:worker
 ```
 
-本地入口为 `http://localhost:8787`。远端需要独立的 D1、准确的 HTTPS `PUBLIC_ORIGIN` 和 Worker Secret。自定义 New API 网关还需配置批准的 HTTPS origin。[Cloudflare 部署说明](docs/DEPLOYMENT.md#workersd1-与-static-assets)
+本地入口为 `http://localhost:8787`。Cloudflare 线上使用 **Worker Secret `ADMIN_PASSWORD`**，可通过 `vars.ADMIN_USERNAME` 修改默认的 `admin`。应用 D1 迁移后用预设凭据首次登录，可在设置页改用户名和密码。完成初次设置后即可移除 `ADMIN_PASSWORD`，保留 `PROVIDER_MASTER_KEY`。也可用原有 `admin:create:cf` 命令初始化。[Cloudflare 部署说明](docs/DEPLOYMENT.md#workersd1-与-static-assets)
 
 ## 更新日志
+
+### 2026-12-13 · `v0.5.1` 首次管理员设置
+
+- Docker 空库自动创建管理员。支持自选用户名和初始密码文件。没有密码文件时，部署者从终端读取随机临时密码，首次登录必须换密码。
+- Cloudflare 用 Worker Secret 引导空 D1 创建管理员。预设密码和临时密码均支持首次改名，改动凭据后需要重新登录。已有部署保留原账号。
+- Docker 镜像发布后，Actions 拉取镜像验证 Compose 启动、首次设置权限、临时凭据失效和新凭据登录。
 
 ### 2026-12-13 · Docker `v0.5.0` 首发
 

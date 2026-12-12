@@ -1,8 +1,9 @@
 import { Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
+import { initializeAdmin } from "./admin-bootstrap.ts";
 import { audit, Fault, json, password, publicIdentity, settings, text, username, type App, type Ctx, type User } from "./common.ts";
-import { first, type Database } from "./db/index.ts";
+import { first, type Database, type Query } from "./db/index.ts";
 import { digest, hashPassword, token, verifyPassword } from "./security.ts";
 
 const hour = 3_600_000;
@@ -40,16 +41,16 @@ async function startSession(c: Ctx, user: IdentityWithHash) {
   const db = c.env.db;
   const changes = await db.batch([
     ["DELETE FROM sessions WHERE token_hash=?", prior ?? ""],
-    [`INSERT INTO sessions SELECT ?,id,?,?,? FROM users WHERE id=? AND enabled=1 AND password_hash=?`,
-      hash, now, now, now + config.absoluteHours * hour, user.id, user.password_hash],
+    [`INSERT INTO sessions SELECT ?,id,?,?,? FROM users WHERE id=? AND enabled=1 AND password_hash=? AND username=?`,
+      hash, now, now, now + config.absoluteHours * hour, user.id, user.password_hash, user.username],
     ["UPDATE users SET last_login_at=? WHERE id=? AND EXISTS(SELECT 1 FROM sessions WHERE token_hash=?)", now, user.id, hash],
   ]);
   if (!changes[1]) throw new Fault(401, "invalid_credentials");
   setCookie(c, sessionCookie(c), raw, { ...cookieOptions(c), maxAge: config.absoluteHours * 3600 });
 }
 
-type IdentityWithHash = Pick<User, "id" | "password_hash">;
-export async function authenticate(c: Ctx) {
+type IdentityWithHash = Pick<User, "id" | "password_hash" | "username">;
+export async function authenticate(c: Ctx, allowSetup = false) {
   const hash = await sessionHash(c);
   if (!hash) throw new Fault(401, "login_required");
   const now = Date.now();
@@ -58,6 +59,7 @@ export async function authenticate(c: Ctx) {
     SELECT u.*,s.last_seen_at FROM sessions s JOIN users u ON u.id=s.user_id
     WHERE s.token_hash=? AND s.expires_at>? AND s.last_seen_at>? AND u.enabled=1`, hash, now, now - config.idleHours * hour);
   if (!user) throw new Fault(401, "login_required");
+  if (user.admin_setup && !allowSetup) throw new Fault(403, "admin_setup_required");
   if (now - user.last_seen_at > 60_000) await c.env.db.run("UPDATE sessions SET last_seen_at=? WHERE token_hash=?", now, hash);
   c.set("user", user);
   c.set("session", hash);
@@ -81,7 +83,7 @@ auth.post("/register", async c => {
   const invite = await first<{ id: string }>(db, `SELECT id FROM invites
     WHERE code_hash=? AND revoked_at IS NULL AND expires_at>? AND used_count<max_uses`, await digest(input.inviteCode), Date.now());
   if (!invite) throw new Fault(400, "invite_unavailable");
-  const user = { id: crypto.randomUUID(), password_hash: await hashPassword(input.password) };
+  const user = { id: crypto.randomUUID(), username: input.username, password_hash: await hashPassword(input.password) };
   const now = Date.now();
   try {
     await db.batch([
@@ -102,6 +104,7 @@ auth.post("/login", async c => {
   const input = await json(c, credentials);
   const ip = c.env.clientIp(c.req.raw);
   await limit(c, [[`login-ip:${ip}`, 30], [`login-account:${input.username}`, 5]]);
+  if (c.env.initialAdmin) await initializeAdmin(c.env.db, c.env.initialAdmin.username, c.env.initialAdmin);
   const user = await first<User>(c.env.db, "SELECT * FROM users WHERE username=?", input.username);
   if (!(await verifyPassword(input.password, user?.password_hash)) || !user?.enabled) {
     await c.env.db.run(...audit(null, "login_failed"));
@@ -113,7 +116,7 @@ auth.post("/login", async c => {
 });
 
 auth.get("/me", async c => {
-  await authenticate(c);
+  await authenticate(c, true);
   return c.json(publicIdentity(c.get("user")));
 });
 auth.post("/logout", async c => {
@@ -121,6 +124,37 @@ auth.post("/logout", async c => {
   if (hash) await c.env.db.run("DELETE FROM sessions WHERE token_hash=?", hash);
   deleteCookie(c, sessionCookie(c), cookieOptions(c));
   return c.body(null, 204);
+});
+auth.post("/admin-setup", async c => {
+  await authenticate(c, true);
+  const user = c.get("user");
+  if (user.role !== "admin" || !user.admin_setup) throw new Fault(403, "admin_setup_unavailable");
+  const input = await json(c, z.strictObject({ username, password: password.optional(), confirmPassword: password.optional() }));
+  if (input.password !== input.confirmPassword) throw new Fault(400, "password_mismatch");
+  if (user.admin_setup === 2 && !input.password) throw new Fault(400, "new_password_required");
+  await limit(c, [[`admin-setup:${user.id}`, 12]]);
+  if (input.password && await verifyPassword(input.password, user.password_hash)) throw new Fault(400, "password_unchanged");
+  const replacement = input.password ? await hashPassword(input.password) : user.password_hash;
+  const signInAgain = input.username !== user.username || replacement !== user.password_hash;
+  const logId = crypto.randomUUID();
+  const operations: Query[] = [
+    ["UPDATE users SET username=?,password_hash=?,admin_setup=0,initial_password=NULL WHERE id=? AND admin_setup=? AND password_hash=? AND role='admin' AND enabled=1",
+      input.username, replacement, user.id, user.admin_setup, user.password_hash],
+    ["INSERT INTO audit SELECT ?,?,'administrator_setup_completed',?,? WHERE changes()=1", logId, user.id, user.id, Date.now()],
+  ];
+  if (signInAgain) operations.push(
+    ["DELETE FROM sessions WHERE user_id=? AND EXISTS(SELECT 1 FROM audit WHERE id=?)", user.id, logId],
+    ["DELETE FROM reset_tokens WHERE user_id=? AND EXISTS(SELECT 1 FROM audit WHERE id=?)", user.id, logId],
+  );
+  try {
+    const [updated] = await c.env.db.batch(operations);
+    if (!updated) throw new Fault(409, "admin_setup_unavailable");
+  } catch (error) {
+    if (/UNIQUE constraint failed: users.username/i.test(String(error))) throw new Fault(409, "username_unavailable");
+    throw error;
+  }
+  if (signInAgain) deleteCookie(c, sessionCookie(c), cookieOptions(c));
+  return c.json({ signInAgain });
 });
 auth.post("/change-password", async c => {
   await authenticate(c);
@@ -153,7 +187,8 @@ auth.post("/reset-password", async c => {
   try {
     const result = await c.env.db.batch([
       ["UPDATE reset_tokens SET used_at=? WHERE token_hash=?", now, hash],
-      ["UPDATE users SET password_hash=? WHERE id=? AND EXISTS(SELECT 1 FROM reset_tokens WHERE token_hash=? AND used_at=?)",
+      [`UPDATE users SET password_hash=?,initial_password=NULL,admin_setup=CASE WHEN admin_setup=2 THEN 1 ELSE admin_setup END
+        WHERE id=? AND EXISTS(SELECT 1 FROM reset_tokens WHERE token_hash=? AND used_at=?)`,
         replacement, row.user_id, hash, now],
       ["DELETE FROM sessions WHERE user_id=? AND EXISTS(SELECT 1 FROM users WHERE id=? AND password_hash=?)", row.user_id, row.user_id, replacement],
       ["DELETE FROM reset_tokens WHERE user_id=? AND EXISTS(SELECT 1 FROM users WHERE id=? AND password_hash=?)", row.user_id, row.user_id, replacement],

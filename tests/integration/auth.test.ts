@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { api } from "../../server/src/app.ts";
+import { initialAdminCredentials, initializeAdmin } from "../../server/src/admin-bootstrap.ts";
 import { bootstrap } from "../../server/src/auth.ts";
 import { sqlite } from "../../server/src/db/sqlite.ts";
+import { hashPassword } from "../../server/src/security.ts";
 import { masterKey, origin, password } from "../fixtures.ts";
 
 test("password changes, one-time reset, disabled accounts and expired sessions", async t => {
@@ -49,4 +51,53 @@ test("password changes, one-time reset, disabled accounts and expired sessions",
   assert.equal((await login("member", replacement)).status, 401);
   const identity = await (await call("/auth/me", "GET", undefined, admin)).json() as { id: string };
   assert.equal((await call("/admin/users/" + identity.id, "PATCH", { ...disable, role: "admin" }, admin)).status, 409);
+});
+
+test("first administrator setup is atomic and the temporary password cannot reach protected APIs", async t => {
+  const { db, connection } = sqlite(":memory:");
+  t.after(() => connection.close());
+  const runtime = { db, origin, masterKey, clientIp: () => "setup-fixture", validateUpstream: () => {}, upstream: fetch };
+  const call = (path: string, method = "GET", body?: unknown, session = "") => api.fetch(new Request(origin + "/api" + path, {
+    method, headers: { Cookie: session, Origin: origin, "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  }), runtime);
+  const login = (username: string, password: string) => call("/auth/login", "POST", { username, password });
+  const cookie = (response: Response) => response.headers.get("Set-Cookie")?.split(";")[0] ?? "";
+
+  await Promise.all([1, 2].map(() => initializeAdmin(db, "Admin", { masterKey })));
+  const rows = await db.all<{ username: string; admin_setup: number }>("SELECT username,admin_setup FROM users");
+  assert.deepEqual(rows.map(row => ({ ...row })), [{ username: "admin", admin_setup: 2 }]);
+  const initial = await initialAdminCredentials(db, masterKey);
+  assert.ok(initial);
+  await initializeAdmin(db, "different", { password: "a different test password" });
+  assert.deepEqual(await initialAdminCredentials(db, masterKey), initial);
+  await db.run("INSERT INTO users(id,username,password_hash,role,created_at) VALUES (?,?,?,'user',?)",
+    crypto.randomUUID(), "taken", await hashPassword(password), Date.now());
+
+  const authenticated = await login(initial.username, initial.password);
+  assert.equal(authenticated.status, 200);
+  const { id, adminSetup } = await authenticated.json();
+  assert.equal(adminSetup, "password");
+  const session = cookie(authenticated);
+  const other = cookie(await login(initial.username, initial.password));
+  assert.equal((await call("/admin/invites", "GET", undefined, other)).status, 403);
+  assert.equal((await call("/me/preferences", "GET", undefined, session)).status, 403);
+  assert.equal((await call("/auth/admin-setup", "POST", { username: "renamed" }, session)).status, 400);
+  assert.equal((await call("/auth/admin-setup", "POST",
+    { username: "admin", password: initial.password, confirmPassword: initial.password }, session)).status, 400);
+  assert.equal((await call("/auth/admin-setup", "POST",
+    { username: "taken", password, confirmPassword: password }, session)).status, 409);
+  assert.deepEqual(await initialAdminCredentials(db, masterKey), initial);
+
+  const complete = await call("/auth/admin-setup", "POST", { username: "renamed", password, confirmPassword: password }, session);
+  assert.equal(complete.status, 200);
+  assert.deepEqual(await complete.json(), { signInAgain: true });
+  assert.equal(await initialAdminCredentials(db, masterKey), undefined);
+  for (const stale of [session, other]) assert.equal((await call("/auth/me", "GET", undefined, stale)).status, 401);
+  assert.equal((await login(initial.username, initial.password)).status, 401);
+  assert.equal((await login("renamed", initial.password)).status, 401);
+  const updated = await login("renamed", password);
+  assert.equal(updated.status, 200);
+  assert.deepEqual(await updated.json(), { id, username: "renamed", role: "admin" });
+  assert.equal((await call("/admin/invites", "GET", undefined, cookie(updated))).status, 200);
 });

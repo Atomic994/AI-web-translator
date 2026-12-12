@@ -4,8 +4,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { Miniflare, convertV4MiniflareOptions } from "miniflare";
 import { unstable_splitSqlQuery } from "wrangler";
-import { bootstrapSQL } from "../../server/src/auth.ts";
-import { digest, hashPassword, token } from "../../server/src/security.ts";
+import { digest, token } from "../../server/src/security.ts";
 import { readSSE } from "../../shared/sse.ts";
 import { protocols } from "../../shared/contracts.ts";
 import { fixtureResponse, key, masterKey, mockOrigin, mockText, origin, password } from "../fixtures.ts";
@@ -19,7 +18,8 @@ test("workerd + D1 runs portable migrations, hashes passwords, serializes invite
     workers: [{
       name: "translator", scriptPath: ".wrangler/integration-bundle/worker.js", modules: true,
       compatibilityDate: "2026-11-22", d1Databases: { DB: "worker-test" },
-      bindings: { PUBLIC_ORIGIN: origin, PROVIDER_MASTER_KEY: masterKey, UPSTREAM_ORIGINS: mockOrigin },
+      bindings: { PUBLIC_ORIGIN: origin, PROVIDER_MASTER_KEY: masterKey, UPSTREAM_ORIGINS: mockOrigin,
+        ADMIN_USERNAME: "owner", ADMIN_PASSWORD: password },
       serviceBindings: { ASSETS: () => new Response("<html>SPA fixture</html>", { headers: { "Content-Type": "text/html" } }) },
       outboundService: "fixture",
     }, {
@@ -72,7 +72,6 @@ test("workerd + D1 runs portable migrations, hashes passwords, serializes invite
     const sql = readFileSync("migrations/" + name, "utf8");
     await db.batch(unstable_splitSqlQuery(sql).map(query => db.prepare(query)));
   }
-  await db.prepare(bootstrapSQL).bind(crypto.randomUUID(), "owner", await hashPassword(password), Date.now()).run();
   async function dispatch(path: string, method = "GET", body?: unknown, session = "", bearer?: string) {
     return worker.dispatchFetch(origin + path, {
       method, headers: { Origin: origin, Cookie: session, "Content-Type": "application/json",
@@ -89,6 +88,13 @@ test("workerd + D1 runs portable migrations, hashes passwords, serializes invite
   assert.equal(login.status, 200, await login.clone().text());
   t.diagnostic(`workerd login wall time: ${Math.round(performance.now() - authStarted)} ms`);
   const admin = session(login);
+  assert.equal((await login.json()).adminSetup, "profile");
+  assert.equal((await dispatch("/api/admin/invites", "GET", undefined, admin)).status, 403);
+  const complete = await dispatch("/api/auth/admin-setup", "POST", { username: "owner" }, admin);
+  assert.equal(complete.status, 200);
+  assert.deepEqual(await complete.json(), { signInAgain: false });
+  assert.equal(Object.hasOwn(await (await dispatch("/api/auth/me", "GET", undefined, admin)).json(), "adminSetup"), false);
+  assert.equal(await db.prepare("SELECT COUNT(*) AS count FROM users").first("count"), 1);
   assert.equal((await dispatch("/api/xyz", "GET", undefined, admin)).status, 404);
   const create = async (maxUses: number) => {
     const event = await dispatch("/api/admin/invites", "POST", { maxUses }, admin);

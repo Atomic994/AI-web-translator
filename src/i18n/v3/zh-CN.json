@@ -12,6 +12,11 @@
   "auth": {
     "login": "登录", "register": "邀请码注册", "reset": "重置密码", "resetDone": "密码已重置，请使用新密码登录。", "checkingRegistration": "正在检查邀请码注册状态…", "inviteIntro": "使用管理员发放的邀请码开通账号。", "registrationClosed": "暂未开放邀请码注册。", "resetIntro": "请输入管理员签发的重置令牌。", "username": "用户名", "password": "密码", "confirm": "确认密码", "token": "重置令牌", "invite": "邀请码", "show": "显示密码", "hide": "隐藏密码", "working": "处理中…", "back": "返回登录", "registerLink": "邀请码注册", "resetLink": "使用重置令牌", "photoBy": "摄影", "photoOn": "来自"
   },
+  "adminSetup": {
+    "title": "设置管理员账号", "required": "请设置新密码以替换临时密码。你也可以修改用户名。",
+    "optional": "你可以修改用户名。如果沿用部署时的密码，请将密码栏留空。",
+    "password": "新密码", "submit": "保存并继续", "done": "设置完成，请用更新后的账号和密码登录。"
+  },
   "errors": {
     "invalid_credentials": "用户名或密码错误", "invite_unavailable": "邀请码无效、已用完、过期或撤销", "username_unavailable": "此用户名已被使用", "password_mismatch": "两次输入的密码不一致", "invalid_input": "请检查字段格式和长度", "rate_limited": "操作过于频繁，请稍后再试", "reset_unavailable": "重置令牌已失效", "registration_paused": "暂未开放邀请码注册", "network_error": "请求失败，请检查连接并重试", "request_failed": "请求失败，请重试。", "preference_account_changed": "登录账号已切换，请重新打开设置。",
     "unsplash_key_required": "请先填写 Unsplash Access Key。", "unsplash_key_unavailable": "无法读取已保存的 Access Key，请填写新 Key。", "unsplash_key_rejected": "Unsplash 拒绝了该 Access Key，请检查密钥和应用状态。", "unsplash_not_found": "Unsplash 图集或照片不存在或不可用。", "unsplash_rate_limited": "Unsplash 请求已达到限额，请在额度恢复后重试。", "unsplash_unavailable": "暂时无法访问 Unsplash，请稍后重试。", "unsplash_timeout": "等待 Unsplash 响应超时。", "unsplash_invalid_photo": "Unsplash 返回的照片数据无效。", "unsplash_photo_unavailable": "这张照片在当前图集中已不可用，请重新测试连接。", "unsplash_selection_required": "请填写图集并选择一张照片。", "unsplash_empty_collection": "此 Unsplash 图集中没有照片。", "unsplash_no_suitable_photos": "图集前 12 张照片中没有合适的封面。请选择竖图尺寸至少为 1200 × 1440 的图集。", "unsplash_download_failed": "Unsplash 下载记录提交失败，当前已发布的背景继续使用。", "unsplash_revision_changed": "配置已更新或另一位管理员正在应用。请重新加载已发布配置后核对草稿。", "upstream_origin_denied": "部署环境无法访问 Unsplash，请检查服务端出站配置。"

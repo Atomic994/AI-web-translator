@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
-import { Link, Navigate, Outlet, useLocation } from "react-router-dom";
+import { Link, Navigate, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { api, ApiError, humanError } from "@/lib/api";
 import { saveAccountAppearance, wallpaperImage, type Palette } from "@/lib/appearance";
 import { useThemeStore } from "@/stores/theme.store";
+import AdminSetupForm from "@/features/auth/AdminSetupForm";
 import AuthForm from "@/features/auth/AuthForm";
 import AuthShell from "@/features/auth/AuthShell";
 import { WorkspaceHeader, WorkspaceSectionNav } from "./WorkspaceNavigation";
@@ -11,11 +12,12 @@ import type { Identity, Preferences } from "../../../shared/contracts";
 import type { PublicSite } from "../../../shared/loginBackground";
 import { brand, siteTitle } from "../../../shared/brand";
 
-interface Session { user: Identity; prefs: Preferences }
+interface Session { user: Identity; prefs: Preferences | null }
 interface Owner { id: string; confirmedMode: Preferences["theme"]; themeExplicit?: boolean; themeVersion: number }
 
 export default function AppLayout() {
   const { pathname: path, search, hash } = useLocation();
+  const navigate = useNavigate();
   const { i18n, t } = useTranslation();
   const zh = i18n.language?.startsWith("zh") ?? false;
   const [session, setSession] = useState<Session | null>();
@@ -29,6 +31,7 @@ export default function AppLayout() {
   const generation = useRef(0);
   const [refresh, setRefresh] = useState(0);
   const [ending, setEnding] = useState(false);
+  const [adminSetupDone, setAdminSetupDone] = useState(false);
   const wallpaper = useThemeStore(state => state.wallpaper);
   const title = siteTitle(site?.name, i18n.language);
 
@@ -56,6 +59,11 @@ export default function AppLayout() {
     const current = generation.current;
     const options = { signal: request.signal };
     const accept = async (user: Identity) => {
+      if (request.signal.aborted || generation.current !== current) return;
+      if (user.adminSetup) {
+        setSession({ user, prefs: null });
+        return;
+      }
       const prefs = await api<Preferences>("/me/preferences", { ...options, headers: { "X-Translator-Account": user.id } });
       if (request.signal.aborted || generation.current !== current) return;
       activeUser.current = { id: user.id, confirmedMode: prefs.theme, themeExplicit: prefs.themeExplicit, themeVersion: 0 };
@@ -141,6 +149,8 @@ export default function AppLayout() {
   const authPath = ["/login", "/register", "/reset-password"].includes(path);
   const extensionReturn = new URLSearchParams(search).get("extension") === "1" &&
     /^#pair=[\da-f-]{36}$/i.test(hash) ? `/extensions${hash}` : "/";
+  const loginPath = (path === "/extensions" || extensionReturn !== "/") && /^#pair=[\da-f-]{36}$/i.test(hash)
+    ? `/login?extension=1${hash}` : "/login";
   const adminPath = path === "/admin" || path.startsWith("/admin/");
   const adminDenied = adminPath && !!session && session.user.role !== "admin";
   const settingsRoute = path === "/settings" || (adminPath && !adminDenied);
@@ -155,11 +165,25 @@ export default function AppLayout() {
   if (session === undefined || ending) return <AuthShell site={site}>{loading}</AuthShell>;
   if (!session) return authPath ? <AuthShell site={site} loadImage={!!site || siteFailed}>
     <AuthForm key={path} mode={path} registration={site?.registration} siteFailed={siteFailed}
+      adminSetupDone={adminSetupDone}
       retrySite={() => { setSiteFailed(false); retrySite(value => value + 1); }} onAuth={() => {
       channel.current?.postMessage("changed");
       window.location.replace(extensionReturn);
     }} />
-  </AuthShell> : <Navigate to={path === "/extensions" && /^#pair=[\da-f-]{36}$/i.test(hash) ? `/login?extension=1${hash}` : "/login"} replace />;
+  </AuthShell> : <Navigate to={loginPath} replace />;
+  if (!session.prefs) return <AuthShell site={site} loadImage={!!site || siteFailed}>
+    <AdminSetupForm key={session.user.id} user={session.user} onSignOut={() => void logout()} onComplete={signInAgain => {
+      if (signInAgain) {
+        setAdminSetupDone(true);
+        endEverywhere();
+        if (authPath && path !== "/login") void navigate(loginPath, { replace: true });
+      } else {
+        channel.current?.postMessage("changed");
+        setSession(undefined);
+        setRefresh(value => value + 1);
+      }
+    }} />
+  </AuthShell>;
   if (authPath) return <Navigate to={extensionReturn} replace />;
 
   return <>

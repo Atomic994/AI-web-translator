@@ -14,10 +14,11 @@ export interface Runtime {
   validateLoginPhotoUpstream?: (url: URL) => void;
   clientIp: (request: Request) => string;
   waitUntil?: (promise: Promise<unknown>) => void;
+  initialAdmin?: { username: string; password: string };
 }
 export interface User extends Identity {
   enabled: number; password_hash: string; request_limit: number | null;
-  char_limit: number | null; concurrent_limit: number | null;
+  char_limit: number | null; concurrent_limit: number | null; admin_setup: number;
 }
 export type App = { Bindings: Runtime; Variables: { user: User; session: string } };
 export type Ctx = Context<App>;
@@ -96,8 +97,10 @@ export async function preferences(db: Database, userId: string): Promise<Prefere
 export function audit(actor: string | null, event: string, object: string | null = null): Query {
   return ["INSERT INTO audit VALUES (?,?,?,?,?)", crypto.randomUUID(), actor, event, object, Date.now()];
 }
-export function publicIdentity(user: Identity): Identity {
-  return { id: user.id, username: user.username, role: user.role };
+export function publicIdentity(user: User): Identity {
+  const { id, username, role } = user;
+  const adminSetup = user.admin_setup === 2 ? "password" : user.admin_setup === 1 ? "profile" : undefined;
+  return { id, username, role, adminSetup };
 }
 export function page(c: Ctx) {
   const limit = Number(c.req.query("limit") ?? 30);

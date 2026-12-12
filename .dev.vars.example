@@ -3,3 +3,6 @@ PROVIDER_MASTER_KEY=
 # Set the canonical public origin for a remote Worker.
 # PUBLIC_ORIGIN=https://translate.example.com
 UPSTREAM_ORIGINS=
+# Optional first administrator for an empty local D1 database.
+# ADMIN_USERNAME=admin
+# ADMIN_PASSWORD=

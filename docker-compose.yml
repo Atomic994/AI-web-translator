@@ -6,6 +6,7 @@ services:
     restart: unless-stopped
     environment:
       PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-http://localhost:8080}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
       PROVIDER_MASTER_KEY_FILE: /run/secrets/provider_master_key
       ALLOWED_PRIVATE_UPSTREAMS: ${ALLOWED_PRIVATE_UPSTREAMS:-}
       TRUST_PROXY_IP: 172.31.157.10

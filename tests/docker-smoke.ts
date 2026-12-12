@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createServer } from "node:http";
 import { once } from "node:events";
+import { verifyDockerAdmin } from "./docker-admin-smoke.ts";
 import { fixtureProgram, frames, key, mockText, password } from "./fixtures.ts";
 import { readSSE } from "../shared/sse.ts";
 import { digest, token } from "../server/src/security.ts";
@@ -38,8 +39,8 @@ const upstream = createServer((request, response) => {
 });
 upstream.listen(Number(gateway.port), "0.0.0.0");
 await once(upstream, "listening");
-const run = (args: string[], input?: string) => execFileSync("docker", ["compose", "-p", project, ...args], {
-  encoding: "utf8", input, stdio: [input ? "pipe" : "ignore", "pipe", "pipe"],
+const run = (args: string[]) => execFileSync("docker", ["compose", "-p", project, ...args], {
+  encoding: "utf8", stdio: ["ignore", "pipe", "pipe"],
 });
 const call = (path: string, method = "GET", body?: unknown, cookie = "", bearer?: string) => fetch(origin + "/api" + path, {
   method, body: body === undefined ? undefined : JSON.stringify(body), headers: {
@@ -69,8 +70,7 @@ try {
   const cover = await fetch(origin + "/login-cover/between-languages-960.webp", { redirect: "manual" });
   assert.equal(cover.status, 200);
   assert.match(cover.headers.get("Content-Type") ?? "", /image\/webp/);
-  run(["exec", "-T", "api", "npm", "run", "admin:create", "--", "docker-owner"], password + "\n");
-  const admin = session(await checked(await call("/auth/login", "POST", { username: "docker-owner", password }), 200));
+  const admin = await verifyDockerAdmin(origin, ["-p", project]);
   assert.ok(admin);
   await checked(await call("/absent", "GET", undefined, admin), 404);
   const data = await (await checked(await call("/admin/providers", "POST", { name: "Docker fixture", protocol: "openai_completions",

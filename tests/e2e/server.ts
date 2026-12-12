@@ -27,6 +27,10 @@ if (preview) {
 } else {
   await bootstrap(db, "e2e-admin", password);
   const fixtureTime = Date.now();
+  const setupHash = await hashPassword(password);
+  for (const browser of ["chromium", "firefox", "webkit"]) await db.run(
+    "INSERT INTO users(id,username,password_hash,role,created_at,admin_setup) VALUES (?,?,?,'admin',?,2)",
+    crypto.randomUUID(), `setup-${browser}`, setupHash, fixtureTime);
   await db.run("INSERT INTO sessions SELECT ?,id,?,?,? FROM users WHERE username='e2e-admin'",
     await digest(browserAdminSession), fixtureTime, fixtureTime, fixtureTime + 86400_000);
 }

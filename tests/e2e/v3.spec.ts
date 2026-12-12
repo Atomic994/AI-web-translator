@@ -35,6 +35,28 @@ async function signIn(page: Page, username: string, newPassword = password) {
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
 }
 
+test("a temporary administrator must finish setup and can rename the account", async ({ page }, info) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/login");
+  const original = `setup-${info.project.name}`;
+  const renamed = `ready-${info.project.name}`;
+  const newPassword = `${password} changed`;
+  await signIn(page, original);
+  await expect(page.getByRole("heading", { name: "Set up your administrator account" })).toBeVisible();
+  await page.goto("/admin");
+  await expect(page.getByRole("heading", { name: "Set up your administrator account" })).toBeVisible();
+  await expect(page.getByLabel("New password", { exact: true })).toHaveAttribute("required", "");
+  await expect(page.getByLabel("Username", { exact: true })).toHaveValue(original);
+  await page.getByLabel("Username", { exact: true }).fill(renamed);
+  await page.getByLabel("New password", { exact: true }).fill(newPassword);
+  await page.getByLabel("Confirm password", { exact: true }).fill(newPassword);
+  await page.getByRole("button", { name: "Save and continue" }).click();
+  await expect(page.getByRole("status")).toContainText("Setup complete");
+  await signIn(page, renamed, newPassword);
+  await expect(page.getByRole("heading", { name: "Text translation" })).toBeVisible();
+  await expect(page.getByRole("button", { name: `Account menu for ${renamed}` })).toBeVisible();
+});
+
 test("auth splits at 768 pixels, fetches one desktop asset and tolerates missing backgrounds", async ({ page }) => {
   await page.setViewportSize({ width: 767, height: 844 });
   const photos: string[] = [];

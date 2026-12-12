@@ -1,8 +1,10 @@
 import { readFileSync } from "node:fs";
 import { serve } from "@hono/node-server";
 import { api } from "../app.ts";
+import { initializeAdmin } from "../admin-bootstrap.ts";
 import { cleanup, type Runtime } from "../common.ts";
 import { sqlite } from "../db/sqlite.ts";
+import { nodeMasterKey } from "./node-config.ts";
 import { nodeEgress } from "./node-egress.ts";
 
 const { db, connection } = sqlite(process.env.DATABASE_PATH ?? "data/translator.sqlite");
@@ -11,10 +13,12 @@ const origin = new URL(process.env.PUBLIC_ORIGIN ?? `http://localhost:${port}`).
 if (!origin.startsWith("https:") && !["localhost", "127.0.0.1", "[::1]"].includes(new URL(origin).hostname)) {
   throw new Error("PUBLIC_ORIGIN must use HTTPS outside loopback");
 }
-const key = process.env.PROVIDER_MASTER_KEY_FILE
-  ? readFileSync(process.env.PROVIDER_MASTER_KEY_FILE, "utf8").trim()
-  : process.env.PROVIDER_MASTER_KEY?.trim() ?? "";
-if (!/^[A-Za-z0-9_-]{43}$/.test(key)) throw new Error("Configure a 32-byte base64url PROVIDER_MASTER_KEY");
+const key = nodeMasterKey();
+if (process.env.ADMIN_BOOTSTRAP === "1") {
+  const file = process.env.ADMIN_PASSWORD_FILE;
+  await initializeAdmin(db, process.env.ADMIN_USERNAME ?? "admin", () =>
+    file ? { password: readFileSync(file, "utf8").replace(/\r?\n$/, "") } : { masterKey: key });
+}
 const egress = nodeEgress(process.env.ALLOWED_PRIVATE_UPSTREAMS);
 const app = api;
 const server = serve({
