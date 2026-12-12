@@ -87,19 +87,6 @@
 .account-menu-item svg { flex: none; }
 .account-menu-item[data-highlighted] { color: var(--primary); background: var(--accent); outline: none; }
 .workspace-main { padding-block-start: 26px; padding-block-end: max(26px, env(safe-area-inset-bottom)); }
-.workbench-modes {
-  display: flex; flex-wrap: wrap; gap: 8px;
-  margin-block-end: 18px;
-}
-.main-content .workbench-modes a {
-  display: inline-flex; align-items: center; gap: 7px; min-height: 40px; padding: 6px 12px;
-  border: 1px solid var(--line); border-radius: 10px; background: var(--panel);
-  color: var(--soft); font-size: .9rem; font-weight: 610;
-}
-.main-content .workbench-modes a:hover { background: var(--subtle); text-decoration: none; }
-.main-content .workbench-modes a[aria-current] {
-  color: var(--primary); background: var(--accent); border-color: transparent;
-}
 .workspace-section-nav {
   display: flex;
   flex-wrap: wrap;
@@ -275,20 +262,11 @@
   .language-options { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .language-options button { padding-inline: 5px; gap: 4px; }
 }
-:root[data-palette=classic] body:has([data-workbench], #root:empty) {
-  --background: #fcfdff; --card: #fff; --muted: #f0f4fa;
-  --foreground: #232b3a; --muted-foreground: #536078; --border: #dbe2ec;
-  --primary: #244f9d; --accent: #e0ebfc; --popover: #fff; --popover-foreground: var(--foreground);
-  --canvas: var(--background); --panel: var(--card); --subtle: var(--muted);
-  --ink: var(--foreground); --soft: var(--muted-foreground); --line: var(--border); --blue: var(--primary);
-}
 :root[data-palette=classic] .workspace-main[data-workbench] {
   width: min(calc(100% - 48px), 1240px);
   padding-block-start: 15px;
 }
 :root[data-palette=classic] body:has([data-workbench]) .workspace-header { min-height: 60px; }
-:root[data-palette=classic] [data-workbench] .workbench-modes { margin-block-end: 9px; }
-:root[data-palette=classic] [data-workbench] .workbench-modes a { min-height: 36px; border-radius: 22px; }
 :root[data-palette=classic] [data-workbench] .workspace { gap: 8px; }
 :root[data-palette=classic] [data-workbench] .workspace-tools h1 { font-size: 1.25rem; }
 :root[data-palette=classic] [data-workbench] .workspace-tools { row-gap: 4px; }
@@ -348,6 +326,4 @@
     white-space: nowrap;
   }
   :root[data-palette=classic] body:has([data-workbench]) .account-trigger { grid-column: 3; max-width: min(104px, 31vw); }
-  :root[data-palette=classic] [data-workbench] .workbench-modes { gap: 4px; }
-  :root[data-palette=classic] [data-workbench] .workbench-modes a { padding-inline: 8px; gap: 4px; }
 }

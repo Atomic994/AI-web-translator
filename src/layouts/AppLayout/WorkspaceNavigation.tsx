@@ -9,6 +9,7 @@ const modes = [
   { to: "/", label: "text", icon: TextCursor },
   { to: "/image", label: "image", icon: Image },
   { to: "/document", label: "document", icon: FileText },
+  { to: "/extensions", label: "extension", icon: Puzzle },
   { to: "/compare", label: "compare", icon: SplitSquareHorizontal },
 ];
 const library = [
@@ -19,7 +20,7 @@ const library = [
 const learningRoutes = ["/vocabulary", "/actions", "/glossary"];
 
 function navigationSection(path: string) {
-  if (path === "/extensions" || modes.some(mode => mode.to === path)) return "translate";
+  if (modes.some(mode => mode.to === path)) return "translate";
   if (library.some(item => item.to === path) || learningRoutes.includes(path)) return "library";
 }
 
@@ -74,9 +75,6 @@ export function WorkspaceHeader({ name, user, path, onLogout }: { name: string; 
             <DropdownMenu.Item asChild className="account-menu-item">
               <Link to="/settings"><Settings size={17} aria-hidden="true" />{t("v3.navigation.settings")}</Link>
             </DropdownMenu.Item>
-            <DropdownMenu.Item asChild className="account-menu-item">
-              <Link to="/extensions"><Puzzle size={17} aria-hidden="true" />{t("v3.workbench.extension")}</Link>
-            </DropdownMenu.Item>
             <DropdownMenu.Item className="account-menu-item" onSelect={onLogout}>
               <LogOut size={17} aria-hidden="true" />{t("v3.navigation.signOut")}
             </DropdownMenu.Item>
@@ -89,12 +87,6 @@ export function WorkspaceHeader({ name, user, path, onLogout }: { name: string; 
 
 export function WorkspaceSectionNav({ path }: { path: string }) {
   const { t } = useTranslation();
-  if (navigationSection(path) === "translate") return <nav className="workbench-modes" aria-label={t("v3.workbench.modes")}>
-    {modes.slice(0, 3).map(({ to, label, icon: Icon }) => <NavLink to={to} end key={to}>
-      <Icon size={17} aria-hidden="true" />{t(`v3.workbench.${label}`)}
-    </NavLink>)}
-    <NavLink to="/extensions"><Puzzle size={17} aria-hidden="true" />{t("v3.workbench.extension")}</NavLink>
-  </nav>;
   if (navigationSection(path) !== "library") return null;
   return <nav className="workspace-section-nav" aria-label={t("v3.workbench.library")}>
     {library.map(({ to, label, icon: Icon }) => <Link key={to} to={to}

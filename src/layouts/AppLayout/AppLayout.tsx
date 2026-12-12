@@ -142,7 +142,7 @@ export default function AppLayout() {
   const adminPath = path === "/admin" || path.startsWith("/admin/");
   const adminDenied = adminPath && !!session && session.user.role !== "admin";
   const settingsRoute = path === "/settings" || (adminPath && !adminDenied);
-  const workspace = ["/", "/image", "/document", "/compare"].includes(path);
+  const workspace = ["/", "/image", "/document", "/extensions", "/compare"].includes(path);
   const displayError = error != null && <p role="alert" className="notice error">{humanError(error, zh)} <button onClick={() => {
     setError(undefined); setRefresh(value => value + 1);
   }}>{t("v3.navigation.retry")}</button></p>;

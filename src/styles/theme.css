@@ -43,6 +43,11 @@
   --blue: var(--primary);
   --on-blue: var(--primary-foreground);
 }
+:root[data-palette="classic"]:has([data-workbench], #root:empty) {
+  --background: #fcfdff; --card: #fff; --muted: #f0f4fa;
+  --foreground: #232b3a; --muted-foreground: #536078; --border: #dbe2ec;
+  --primary: #0842a0; --accent: #d3e3fd;
+}
 :root[data-palette="lavender"] {
   --background: #ebe9f7; --card: #fcfbfe; --muted: #f0edf8;
   --foreground: #281f3a; --muted-foreground: #5c526d; --border: #d9d1e7; --primary: #593aa1;

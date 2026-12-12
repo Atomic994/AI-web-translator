@@ -3,7 +3,7 @@ import { imageInfo, MAX_IMAGE_BYTES } from "../../shared/fileLimits";
 export type ThemeMode = "system" | "light" | "dark";
 
 export const palettes = {
-  classic: { mode: "light", colors: ["#fbfcff", "#ffffff", "#244f9d"] },
+  classic: { mode: "light", colors: ["#fcfdff", "#ffffff", "#0842a0"] },
   system: { mode: "system", colors: ["#f8f6f2", "#ffffff", "#ad4106"] },
   lavender: { mode: "light", colors: ["#ebe9f7", "#fcfbfe", "#593aa1"] },
   dark: { mode: "dark", colors: ["#171513", "#211e1b", "#ffad72"] },

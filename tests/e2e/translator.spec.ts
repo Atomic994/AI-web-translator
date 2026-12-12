@@ -128,8 +128,7 @@ test("language menus search both sides and stay usable on a narrow screen", asyn
   const moreTools = header.getByRole("button", { name: "More tools" });
   const sidebar = page.getByRole("dialog", { name: "More tools" });
   const modes = page.getByRole("main").getByRole("navigation", { name: "Translation modes" });
-  await expect(modes.getByRole("link", { name: "Text", exact: true })).toHaveAttribute("aria-current", "page");
-  await expect(modes.getByRole("link", { name: "Web pages", exact: true })).toHaveAttribute("href", "/extensions");
+  await expect(modes).toHaveCount(0);
   expect((await moreTools.boundingBox())!.x).toBeLessThan((await header.getByRole("link", { name: "TransStack", exact: true }).boundingBox())!.x);
   await moreTools.press("Enter");
   await expect(sidebar.getByRole("link", { name: "Text", exact: true })).toHaveAttribute("aria-current", "page");
@@ -150,7 +149,26 @@ test("language menus search both sides and stay usable on a narrow screen", asyn
     await targetMenu.getByRole("button", { name: "Close language list" }).click();
     await expect(targetMenu).toHaveCount(0);
   }
-  await header.getByRole("navigation", { name: "Site navigation" }).getByRole("link", { name: "Translate" }).click();
+  await moreTools.click();
+  await sidebar.getByRole("link", { name: "Web pages", exact: true }).click();
+  await expect(page).toHaveURL(/\/extensions$/);
+  await expect(sidebar).toHaveCount(0);
+  await expect(page.getByText("This account has no paired devices.")).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  const translate = header.getByRole("navigation", { name: "Site navigation" }).getByRole("link", { name: "Translate" });
+  for (const width of [320, 390, 1440]) {
+    await page.setViewportSize({ width, height: 860 });
+    await expect(modes).toHaveCount(0);
+    await expect(translate).toHaveCSS("color", "rgb(8, 66, 160)");
+    await expect(translate).toHaveCSS("background-color", "rgb(211, 227, 253)");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    await moreTools.click();
+    const currentMode = sidebar.getByRole("link", { name: "Web pages", exact: true });
+    await expect(currentMode).toHaveAttribute("aria-current", "page");
+    await expect(currentMode).toHaveCSS("background-color", "rgb(211, 227, 253)");
+    await page.keyboard.press("Escape");
+  }
+  await translate.click();
   await page.reload();
   await expect(page.getByRole("heading", { name: "Text translation" })).toBeVisible();
   await expect(sidebar).toHaveCount(0);
