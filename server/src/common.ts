@@ -13,6 +13,7 @@ export interface Runtime {
   validateUpstream: (url: URL) => void;
   validateLoginPhotoUpstream?: (url: URL) => void;
   clientIp: (request: Request) => string;
+  waitUntil?: (promise: Promise<unknown>) => void;
 }
 export interface User extends Identity {
   enabled: number; password_hash: string; request_limit: number | null;
@@ -72,13 +73,14 @@ export const siteSchema = z.strictObject({
   concurrentLimit: int(1, 50), globalRequests: int(1, 10_000_000),
   globalChars: int(1, 2_000_000_000), globalConcurrent: int(1, 1000),
   maxInput: int(1, 10_000), firstTimeout: int(1000, 60_000),
-  absoluteHours: int(1, 720), idleHours: int(1, 168),
+  absoluteHours: int(1, 720), idleHours: int(1, 168), extensionEnabled: flag.optional(),
 });
 export const defaults = {
   name: brand.chinese, registration: true, defaultModel: "", sourceLanguage: "auto", targetLanguage: "en",
   autoTranslate: true, retentionDays: 90, history: true, requestLimit: 100, charLimit: 100_000,
   concurrentLimit: 2, globalRequests: 10_000, globalChars: 10_000_000, globalConcurrent: 25,
   maxInput: 10_000, firstTimeout: 60_000, absoluteHours: 168, idleHours: 24,
+  extensionEnabled: true,
 };
 export async function settings(db: Database) {
   const row = await first<{ value: string }>(db, "SELECT value FROM site_settings WHERE key='site'");
@@ -87,8 +89,9 @@ export async function settings(db: Database) {
 export async function preferences(db: Database, userId: string): Promise<Preferences> {
   const row = await first<{ value: string }>(db, "SELECT value FROM preferences WHERE user_id=?", userId);
   const site = await settings(db);
+  const stored: Partial<Preferences> = row ? JSON.parse(row.value) : {};
   return { ...defaultPreferences, sourceLanguage: site.sourceLanguage, targetLanguage: site.targetLanguage,
-    ...(row ? JSON.parse(row.value) : {}) };
+    ...stored, themeExplicit: stored.themeExplicit ?? Object.hasOwn(stored, "theme") };
 }
 export function audit(actor: string | null, event: string, object: string | null = null): Query {
   return ["INSERT INTO audit VALUES (?,?,?,?,?)", crypto.randomUUID(), actor, event, object, Date.now()];
@@ -109,6 +112,8 @@ export async function cleanup(db: Database, now = Date.now()) {
     ["DELETE FROM sessions WHERE token_hash IN (SELECT token_hash FROM sessions WHERE expires_at<? OR last_seen_at<? LIMIT 500)", now, now - 7 * DAY],
     ["DELETE FROM reset_tokens WHERE token_hash IN (SELECT token_hash FROM reset_tokens WHERE expires_at<? LIMIT 500)", now],
     ["DELETE FROM rate_limits WHERE bucket IN (SELECT bucket FROM rate_limits WHERE expires_at<? LIMIT 500)", now],
+    ["DELETE FROM extension_pairings WHERE id IN (SELECT id FROM extension_pairings WHERE expires_at<=? LIMIT 500)", now],
+    ["DELETE FROM extension_devices WHERE id IN (SELECT id FROM extension_devices WHERE expires_at<=? LIMIT 500)", now],
     ["DELETE FROM history WHERE id IN (SELECT id FROM history WHERE favorite=0 AND expires_at<=? LIMIT 500)", now],
     ["UPDATE translation_requests SET status='error' WHERE rowid IN (SELECT rowid FROM translation_requests WHERE status='running' AND lease_until<=? LIMIT 500)", now],
   ]);

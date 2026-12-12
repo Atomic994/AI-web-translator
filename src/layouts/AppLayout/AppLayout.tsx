@@ -12,10 +12,10 @@ import type { PublicSite } from "../../../shared/loginBackground";
 import { brand, siteTitle } from "../../../shared/brand";
 
 interface Session { user: Identity; prefs: Preferences }
-interface Owner { id: string; confirmedMode: Preferences["theme"]; themeVersion: number }
+interface Owner { id: string; confirmedMode: Preferences["theme"]; themeExplicit?: boolean; themeVersion: number }
 
 export default function AppLayout() {
-  const { pathname: path } = useLocation();
+  const { pathname: path, search, hash } = useLocation();
   const { i18n, t } = useTranslation();
   const zh = i18n.language?.startsWith("zh") ?? false;
   const [session, setSession] = useState<Session | null>();
@@ -58,8 +58,8 @@ export default function AppLayout() {
     const accept = async (user: Identity) => {
       const prefs = await api<Preferences>("/me/preferences", { ...options, headers: { "X-Translator-Account": user.id } });
       if (request.signal.aborted || generation.current !== current) return;
-      activeUser.current = { id: user.id, confirmedMode: prefs.theme, themeVersion: 0 };
-      useThemeStore.getState().activate(user.id, prefs.theme);
+      activeUser.current = { id: user.id, confirmedMode: prefs.theme, themeExplicit: prefs.themeExplicit, themeVersion: 0 };
+      useThemeStore.getState().activate(user.id, prefs.theme, undefined, prefs.themeExplicit);
       if (prefs.uiLanguage) void i18n.changeLanguage(prefs.uiLanguage);
       setSession({ user, prefs });
     };
@@ -107,18 +107,19 @@ export default function AppLayout() {
     const operation = queue.current.then(async () => {
       if (!owner || activeUser.current !== owner) return;
       try {
-        const prefs = await api<Preferences>("/me/preferences", { method: "PATCH", body: update,
+        const prefs = await api<Preferences>("/me/preferences", { method: "PATCH", body: palette ? { ...update, themeExplicit: palette !== "classic" } : update,
           headers: { "X-Translator-Account": owner.id } });
         if (activeUser.current !== owner) return;
         setSession(value => value?.user.id === owner.id ? { ...value, prefs } : value);
         owner.confirmedMode = prefs.theme;
+        owner.themeExplicit = prefs.themeExplicit;
         if (mode) {
           if (palette) saveAccountAppearance(owner.id, { palette });
-          if (version === owner.themeVersion) theme.activate(owner.id, prefs.theme);
+          if (version === owner.themeVersion) theme.activate(owner.id, prefs.theme, undefined, prefs.themeExplicit);
         }
         if (update.uiLanguage !== undefined) void i18n.changeLanguage(update.uiLanguage || navigator.language);
       } catch (failure) {
-        if (mode && activeUser.current === owner && version === owner.themeVersion) theme.activate(owner.id, owner.confirmedMode);
+        if (mode && activeUser.current === owner && version === owner.themeVersion) theme.activate(owner.id, owner.confirmedMode, undefined, owner.themeExplicit);
         throw failure;
       }
     });
@@ -136,6 +137,8 @@ export default function AppLayout() {
     finally { setEnding(false); }
   }
   const authPath = ["/login", "/register", "/reset-password"].includes(path);
+  const extensionReturn = new URLSearchParams(search).get("extension") === "1" &&
+    /^#pair=[\da-f-]{36}$/i.test(hash) ? `/extensions${hash}` : "/";
   const adminPath = path === "/admin" || path.startsWith("/admin/");
   const adminDenied = adminPath && !!session && session.user.role !== "admin";
   const settingsRoute = path === "/settings" || (adminPath && !adminDenied);
@@ -143,21 +146,23 @@ export default function AppLayout() {
   const displayError = error != null && <p role="alert" className="notice error">{humanError(error, zh)} <button onClick={() => {
     setError(undefined); setRefresh(value => value + 1);
   }}>{t("v3.navigation.retry")}</button></p>;
-  if (session === undefined || ending) return <AuthShell site={site}>{displayError || <p role="status" className="muted">
+  const loading = displayError || <p role="status" className="muted">
     {t(`v3.navigation.${ending ? "signingOut" : "loading"}`)}
-  </p>}</AuthShell>;
+  </p>;
+  if (session === undefined && workspace) return <main className="shell main-content workspace-main" data-workbench>{loading}</main>;
+  if (session === undefined || ending) return <AuthShell site={site}>{loading}</AuthShell>;
   if (!session) return authPath ? <AuthShell site={site} loadImage={!!site || siteFailed}>
     <AuthForm key={path} mode={path} registration={site?.registration} siteFailed={siteFailed}
       retrySite={() => { setSiteFailed(false); retrySite(value => value + 1); }} onAuth={() => {
       channel.current?.postMessage("changed");
-      window.location.replace("/");
+      window.location.replace(extensionReturn);
     }} />
-  </AuthShell> : <Navigate to="/login" replace />;
-  if (authPath) return <Navigate to="/" replace />;
+  </AuthShell> : <Navigate to={path === "/extensions" && /^#pair=[\da-f-]{36}$/i.test(hash) ? `/login?extension=1${hash}` : "/login"} replace />;
+  if (authPath) return <Navigate to={extensionReturn} replace />;
 
   return <>
     {!settingsRoute && <WorkspaceHeader name={title} user={session.user} path={path} onLogout={() => void logout()} />}
-    <main className={settingsRoute ? "main-content settings-route" : "shell main-content workspace-main"}>
+    <main data-workbench={workspace || undefined} className={settingsRoute ? "main-content settings-route" : "shell main-content workspace-main"}>
       {workspace && wallpaper.kind !== "default" && <div className="workspace-wallpaper" aria-hidden="true" style={{
         "--wallpaper": wallpaperImage(wallpaper), "--wallpaper-opacity": wallpaper.strength / 100,
       } as CSSProperties} />}

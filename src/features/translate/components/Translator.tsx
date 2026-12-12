@@ -48,7 +48,7 @@ export default function Translator({ restored }: { restored?: HistoryItem }) {
   const lastEscape = useRef(0);
   const lastRequest = useRef({ key: "", time: 0 });
   const mounted = useRef(true);
-  const { result, start, stop, clear, restore, setResult } = useTranslate();
+  const { result, start, stop, clear, setResult } = useTranslate(restored);
   const running = result?.status === "running";
   const refresh = useCallback(async (signal?: AbortSignal) => {
     const data = await api<Catalog>("/models", { signal });
@@ -62,10 +62,6 @@ export default function Translator({ restored }: { restored?: HistoryItem }) {
     api<UserAction[]>("/actions", { signal: request.signal }).then(setActions).catch(() => {});
     return () => { mounted.current = false; request.abort(); };
   }, [refresh, zh]);
-  const restoreInitial = useRef(restore);
-  useEffect(() => {
-    if (restored) queueMicrotask(() => restoreInitial.current(restored));
-  }, [restored]);
   useEffect(() => {
     if (!("speechSynthesis" in window)) return;
     const speech = window.speechSynthesis;
@@ -247,7 +243,7 @@ export default function Translator({ restored }: { restored?: HistoryItem }) {
       </Popover.Root>
     </div>
     <div className="translation-card surface">
-      <LanguagePairPicker source={sourceLanguage} target={targetLanguage} recentSource={prefs.recentSource} recentTarget={prefs.recentTarget}
+      <LanguagePairPicker quick source={sourceLanguage} target={targetLanguage} recentSource={prefs.recentSource} recentTarget={prefs.recentTarget}
         onSourceChange={value => selectLanguage("source", value)} onTargetChange={value => selectLanguage("target", value)}
         swap={{ onClick: swap, disabled: !detected || running }} />
       <div className="translation-columns">

@@ -18,7 +18,7 @@ const tabs = ["usage", "users", "invites", "providers", "models", "domains", "se
 type Tab = typeof tabs[number];
 const tabIcons = [Activity, Users, KeyRound, Package, Cpu, BookOpen, Settings, ScrollText];
 const siteGroups = {
-  site: ["name", "registration", "history", "autoTranslate"],
+  site: ["name", "registration", "history", "autoTranslate", "extensionEnabled"],
   defaults: ["defaultModel", "sourceLanguage", "targetLanguage"],
   usage: ["requestLimit", "charLimit", "concurrentLimit", "maxInput", "globalRequests", "globalChars", "globalConcurrent"],
   retention: ["retentionDays", "firstTimeout"],
@@ -77,6 +77,7 @@ function fields(tab: Tab, row: Row, l: Label, providers: Row[], models: Row[]): 
       return [
         f("name", l("站点名称", "Site name")), b("registration", l("允许邀请码注册", "Allow invited registration")),
         b("history", l("允许历史", "Allow history")), b("autoTranslate", l("允许自动翻译", "Allow automatic translation")),
+        b("extensionEnabled", l("允许浏览器扩展连接和翻译", "Allow browser extension pairing and translation")),
         s("defaultModel", l("默认模型", "Default model"), row.defaultModel, [["", l("第一个可用模型", "First available model")], ...options(models, "display_name")]),
         s("sourceLanguage", l("默认源语言", "Default source"), row.sourceLanguage, [["auto", l("自动检测", "Detect language")], ...langs]),
         s("targetLanguage", l("默认目标语言", "Default target"), row.targetLanguage, langs),

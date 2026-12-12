@@ -20,6 +20,7 @@ export interface Preferences {
   historyEnabled: boolean;
   autoTranslate: boolean;
   theme: "system" | "light" | "dark";
+  themeExplicit?: boolean;
   uiLanguage: string;
   pinned: string[];
   recentSource: string[];

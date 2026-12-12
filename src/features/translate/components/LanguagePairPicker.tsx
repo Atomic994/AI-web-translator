@@ -13,12 +13,13 @@ interface Props {
   recentSource?: string[];
   recentTarget?: string[];
   disabled?: boolean;
+  quick?: boolean;
   swap?: { onClick: () => void; disabled?: boolean };
 }
 
 const normalize = (value: string) => value.normalize("NFKD").replace(/\p{Mark}/gu, "").toLowerCase();
 
-export default function LanguagePairPicker({ source, target, onSourceChange, onTargetChange, recentSource = [], recentTarget = [], disabled, swap }: Props) {
+export default function LanguagePairPicker({ source, target, onSourceChange, onTargetChange, recentSource = [], recentTarget = [], disabled, quick, swap }: Props) {
   const { t, i18n } = useTranslation();
   const id = useId();
   const bar = useRef<HTMLDivElement>(null);
@@ -77,6 +78,19 @@ export default function LanguagePairPicker({ source, target, onSourceChange, onT
       <ChevronDown size={17} aria-hidden="true" />
     </button>;
   }
+  function languageSide(next: Side, code: string, recent: string[]) {
+    const shortcuts = [...new Set([...(next === "source" ? ["auto"] : []), ...recent, "en", "zh-CN"])]
+      .filter(item => item !== code).slice(0, 2);
+    return <div className="language-side">
+      {pickerButton(next, code)}
+      {quick && <div className="language-shortcuts">
+        {shortcuts.map(item => <button key={item} type="button" disabled={disabled} className="quiet"
+          onClick={() => { setSide(null); (next === "source" ? onSourceChange : onTargetChange)(item); }}>
+          {item === "auto" ? automatic.label : languageNames.find(language => language.code === item)?.label}
+        </button>)}
+      </div>}
+    </div>;
+  }
   const languageOptions = (options: typeof languageNames) => options.map(item => <button type="button" key={item.code}
     aria-pressed={selected === item.code} onClick={() => choose(item.code)}>
     <Check size={16} aria-hidden="true" />
@@ -86,10 +100,10 @@ export default function LanguagePairPicker({ source, target, onSourceChange, onT
   return <Popover.Root open={open} onOpenChange={next => { if (!next) setSide(null); }}>
     <Popover.Anchor asChild>
       <div ref={bar} className="language-pair-bar" role="group" aria-label={text("pair")}>
-        {pickerButton("source", source)}
+        {languageSide("source", source, recentSource)}
         {swap && <button type="button" className="quiet language-swap" onClick={swap.onClick} disabled={swap.disabled || disabled}
           aria-label={text("swap")} title={text(swap.disabled ? "swapUnavailable" : "swap")}><ArrowLeftRight size={19} aria-hidden="true" /></button>}
-        {pickerButton("target", target)}
+        {languageSide("target", target, recentTarget)}
       </div>
     </Popover.Anchor>
     <Popover.Portal>

@@ -11,7 +11,7 @@ interface Env {
   UPSTREAM_ORIGINS?: string;
 }
 export default {
-  fetch(request: Request, env: Env) {
+  fetch(request: Request, env: Env, context: { waitUntil(promise: Promise<unknown>): void }) {
     const url = new URL(request.url);
     if (url.pathname !== "/api" && !url.pathname.startsWith("/api/")) return env.ASSETS.fetch(request);
     const origin = env.PUBLIC_ORIGIN || (["localhost", "127.0.0.1", "[::1]"].includes(url.hostname) ? url.origin : "");
@@ -21,6 +21,7 @@ export default {
       validateUpstream: workerEgress(env.UPSTREAM_ORIGINS),
       validateLoginPhotoUpstream: workerEgress("https://api.unsplash.com"),
       clientIp: () => request.headers.get("CF-Connecting-IP") ?? "local",
+      waitUntil: promise => context.waitUntil(promise),
     });
   },
   scheduled(_event: unknown, env: Env, context: { waitUntil(promise: Promise<unknown>): void }) {

@@ -1,0 +1,116 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { api } from "../../server/src/app.ts";
+import { bootstrap } from "../../server/src/auth.ts";
+import { sqlite } from "../../server/src/db/sqlite.ts";
+import { digest, encryptSecret, token } from "../../server/src/security.ts";
+import { capabilities } from "../../server/src/providers.ts";
+import { fixtureResponse, key, masterKey, mockOrigin, origin, password } from "../fixtures.ts";
+
+const prefix = "/extension/v1";
+
+test("extension pairing is scoped and atomic, and admitted requests never save content", async t => {
+  const { db, connection } = sqlite(":memory:");
+  t.after(() => connection.close());
+  await bootstrap(db, "owner", password);
+  const providerId = crypto.randomUUID(), modelId = crypto.randomUUID();
+  await db.batch([
+    ["INSERT INTO providers(id,name,protocol,base_url,secret,enabled,timeout_ms) VALUES (?,?,?,?,?,1,5000)",
+      providerId, "Synthetic gateway", "openai_completions", mockOrigin, await encryptSecret(masterKey, providerId, key)],
+    ["INSERT INTO models VALUES (?,?,?,?,1,1,0,10000,4096,?)", modelId, providerId, "fixture", "Fixture", JSON.stringify(capabilities)],
+  ]);
+  let upstreamRequests = 0;
+  const runtime = { db, origin, masterKey, clientIp: () => "fixture",
+    validateUpstream: (url: URL) => assert.equal(url.origin, mockOrigin),
+    upstream: async (input: RequestInfo | URL, options?: RequestInit) => {
+      upstreamRequests++;
+      if (String(options?.body).includes("Output only a JSON array of objects with the exact same id")) {
+        const text = JSON.stringify([{ id: "ok", text: "<b>纯文本</b>" }, { id: "duplicate", text: "A" },
+          { id: "extra", text: "ignored" }, { id: "duplicate", text: "B" }]);
+        return new Response(`data: ${JSON.stringify({ choices: [{ delta: { content: text }, finish_reason: "stop" }] })}\n\ndata: [DONE]\n\n`,
+          { headers: { "Content-Type": "text/event-stream" } });
+      }
+      return fixtureResponse(new URL(String(input)).pathname);
+    },
+  };
+  const call = (path: string, method = "GET", body?: unknown, headers: Record<string, string> = {}) =>
+    api.fetch(new Request(origin + "/api" + path, { method, headers: { "Content-Type": "application/json", ...headers },
+      body: body === undefined ? undefined : JSON.stringify(body) }), runtime);
+  const loggedIn = await call("/auth/login", "POST", { username: "owner", password }, { Origin: origin });
+  assert.equal(loggedIn.status, 200);
+  const website = { Cookie: loggedIn.headers.get("Set-Cookie")!.split(";")[0], Origin: origin };
+  await call("/me/preferences", "PATCH", { historyEnabled: true, targetLanguage: "zh-CN", modelId }, website);
+  const verifier = token();
+  const started = await call(prefix + "/pairings", "POST", { challenge: await digest(verifier) });
+  assert.equal(started.status, 201);
+  const { id } = await started.json();
+  const redeemPath = prefix + `/pairings/${id}/redeem`;
+  const confirm = `/extension-devices/pairings/${id}`;
+  assert.equal((await call(redeemPath, "POST", { verifier })).status, 409);
+  assert.equal((await call(confirm, "POST", undefined, { ...website, Origin: "https://third-party.example" })).status, 403);
+  assert.equal((await call(confirm, "POST", undefined, website)).status, 204);
+  assert.equal((await call(redeemPath, "POST", { verifier: token() })).status, 404);
+  const responses = await Promise.all([call(redeemPath, "POST", { verifier }), call(redeemPath, "POST", { verifier })]);
+  assert.equal(responses.filter(response => response.ok).length, 1);
+  const device = await responses.find(response => response.ok)!.json();
+  const bearer = { Authorization: `Bearer ${device.token}`, Origin: "chrome-extension://fixture" };
+  assert.equal((await call(prefix + "/models", "GET", undefined, website)).status, 401);
+  const catalog = await (await call(prefix + "/models", "GET", undefined, bearer)).json();
+  assert.equal(catalog.target, "zh-CN");
+  assert.equal(catalog.modelId, modelId);
+  assert.doesNotMatch(JSON.stringify(catalog), /fixture-key|token_hash/);
+  assert.equal((await call("/history", "GET", undefined, bearer)).status, 401);
+  assert.equal((await call("/admin/settings", "GET", undefined, bearer)).status, 401);
+
+  const translation = { requestId: crypto.randomUUID(), modelId, sourceLanguage: "de", targetLanguage: "zh-CN",
+    text: "Guten Tag, dies ist ein Test." };
+  const body = await (await call(prefix + "/translate", "POST", translation, bearer)).text();
+  assert.match(body, /event: done/);
+  assert.match(body, /你好，世界/);
+  assert.equal((await call(prefix + "/translate", "POST", translation, bearer)).status, 409);
+  assert.equal(upstreamRequests, 1);
+  assert.equal((await call(prefix + "/translate", "POST", { ...translation, saveHistory: true }, bearer)).status, 400);
+  assert.equal((await call(prefix + "/translate", "POST", { ...translation, url: "https://fixture.example", title: "Fixture" }, bearer)).status, 400);
+  const { text: _selection, ...batch } = translation;
+  assert.ok(_selection);
+  batch.requestId = crypto.randomUUID();
+  for (const segments of [[{ id: "too-large", text: "x".repeat(2001) }],
+    Array.from({ length: 9 }, (_, index) => ({ id: `p${index}`, text: "x" })),
+    [{ id: "same", text: "x" }, { id: "same", text: "y" }]]) {
+    assert.equal((await call(prefix + "/batch", "POST", { ...batch, segments }, bearer)).status, 400);
+  }
+  const segments = [{ id: "missing", text: "ab" }, { id: "duplicate", text: "cde" }, { id: "ok", text: "🙂f" }];
+  const batchStream = await (await call(prefix + "/batch", "POST", { ...batch, segments }, bearer)).text();
+  const done = JSON.parse(/^event: done\ndata: (.+)$/m.exec(batchStream)![1]);
+  assert.deepEqual(done.segments, [{ id: "missing", text: null }, { id: "duplicate", text: null },
+    { id: "ok", text: "<b>纯文本</b>" }]);
+  assert.equal((await call(prefix + "/batch", "POST", { ...batch, segments }, bearer)).status, 409);
+  assert.equal(upstreamRequests, 2);
+  assert.deepEqual(await (await call("/history", "GET", undefined, website)).json(), []);
+  const usage = await db.all<{ requests: number; chars: number }>("SELECT requests,chars FROM usage_daily WHERE scope!='site'");
+  assert.equal(usage.length, 1);
+  assert.equal(usage[0].requests, 2);
+  assert.equal(usage[0].chars, [...translation.text].length + 7);
+  const saved = await db.all<{ token_hash: string }>("SELECT token_hash FROM extension_devices");
+  assert.deepEqual(saved.map(row => row.token_hash), [await digest(device.token)]);
+  await db.run("UPDATE extension_devices SET expires_at=? WHERE id=?", Date.now() - 1, device.deviceId);
+  assert.equal((await call(prefix + "/models", "GET", undefined, bearer)).status, 401);
+  await db.run("UPDATE extension_devices SET expires_at=? WHERE id=?", device.expiresAt, device.deviceId);
+  await db.run("UPDATE users SET enabled=0 WHERE username='owner'");
+  assert.equal((await call(prefix + "/models", "GET", undefined, bearer)).status, 401);
+  await db.run("UPDATE users SET enabled=1 WHERE username='owner'");
+  await db.run("UPDATE models SET enabled=0 WHERE id=?", modelId);
+  const unavailable = await (await call(prefix + "/models", "GET", undefined, bearer)).json();
+  assert.deepEqual(unavailable.models, []);
+  assert.equal(unavailable.modelId, modelId);
+  assert.equal((await call(prefix + "/translate", "POST", { ...translation, requestId: crypto.randomUUID() }, bearer)).status, 404);
+  await db.run("UPDATE models SET enabled=1 WHERE id=?", modelId);
+
+  const settings = await (await call("/admin/settings", "GET", undefined, website)).json();
+  assert.equal((await call("/admin/settings", "PATCH", { ...settings, extensionEnabled: false }, website)).status, 200);
+  assert.equal((await call(prefix + "/models", "GET", undefined, bearer)).status, 403);
+  assert.equal((await call("/models", "GET", undefined, website)).status, 200);
+  assert.equal((await call(`/extension-devices/${device.deviceId}`, "DELETE", undefined, website)).status, 204);
+  await call("/admin/settings", "PATCH", { ...settings, extensionEnabled: true }, website);
+  assert.equal((await call(prefix + "/models", "GET", undefined, bearer)).status, 401);
+});

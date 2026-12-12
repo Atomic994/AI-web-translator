@@ -43,6 +43,8 @@ const types: Record<string, string> = {
   ".svg": "image/svg+xml", ".png": "image/png",
 };
 const standaloneAssets = new Set(["/theme-init.js", "/favicon.svg", "/favicon-32.png", "/apple-touch-icon.png"]);
+const batchRequests: { ids: string[]; lengths: number[]; excluded: boolean; slow: boolean; aborted: boolean }[] = [];
+const triedFailures = new Set<string>();
 
 function textFixture(text: string) {
   return new Response(`data: ${JSON.stringify({ choices: [{ delta: { content: text }, finish_reason: "stop" }] })}\n\ndata: [DONE]\n\n`,
@@ -51,6 +53,12 @@ function textFixture(text: string) {
 
 function handleRequest(request: Request, origin: string) {
   const path = new URL(request.url).pathname;
+  if (path === "/__fixtures/help.html" || path === "/__fixtures/help.js") {
+    return new Response(readFileSync(`tests/extension/${path.split("/").pop()}`), {
+      headers: { "Content-Type": types[extname(path)], "X-Content-Type-Options": "nosniff" },
+    });
+  }
+  if (path === "/__fixtures/batch-requests" && preview) return Response.json(batchRequests);
   if (path.startsWith("/api/")) return api.fetch(request, { db, origin, masterKey,
     clientIp: incoming => incoming.headers.get("user-agent") ?? "browser-fixture",
     validateUpstream(url) { if (url.origin !== mockOrigin && url.origin !== unsplashOrigin) throw new Error("unapproved fixture"); },
@@ -66,6 +74,37 @@ function handleRequest(request: Request, origin: string) {
       }
       const body = JSON.parse(String(options?.body ?? "{}"));
       const serialized = JSON.stringify(body);
+      if (serialized.includes("Output only a JSON array of objects with the exact same id")) {
+        const input = JSON.parse(body.messages.at(-1).content) as { id: string; text: string }[];
+        const source = input.map(entry => entry.text).join("\n");
+        const trace = {
+          ids: input.map(entry => entry.id), lengths: input.map(entry => [...entry.text].length),
+          excluded: /NOT FOR TRANSLATION/.test(source), slow: /Deliberate slow fixture/.test(source), aborted: false,
+        };
+        batchRequests.push(trace);
+        if (batchRequests.length > 300) batchRequests.shift();
+        if (trace.slow) {
+          await new Promise<void>((resolve, reject) => {
+            const signal = options?.signal;
+            const timer = setTimeout(() => { signal?.removeEventListener("abort", abort); resolve(); }, 2000);
+            function abort() {
+              trace.aborted = true;
+              clearTimeout(timer);
+              reject(signal?.reason);
+            }
+            if (signal?.aborted) abort();
+            else signal?.addEventListener("abort", abort, { once: true });
+          });
+        }
+        const failed = (entry: { id: string; text: string }) => {
+          const key = /^Fail once fixture ([a-f0-9-]{36})\.$/.exec(entry.text)?.[1];
+          if (!key || triedFailures.has(key)) return false;
+          triedFailures.add(key);
+          return true;
+        };
+        return textFixture(JSON.stringify(input.filter(entry => !failed(entry))
+          .map(entry => ({ id: entry.id, text: `测试译文 ${entry.id}` })).reverse()));
+      }
       if (serialized.includes("Markdown rendering fixture")) {
         const text = "# Preview\n\n<img src=\"https://unapproved.example/image.png\" />\n\n![Blocked](https://unapproved.example/image.png)\n\n[Unsafe](javascript:void(0))\n\n```js\nconst answer = 42;\n```";
         return textFixture(text);

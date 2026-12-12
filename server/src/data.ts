@@ -7,6 +7,7 @@ import type { HistoryFilterOptions, HistoryItem } from "../../shared/contracts.t
 const pref = z.strictObject({
   sourceLanguage: source, targetLanguage: target, modelId: z.union([id, z.literal("")]), historyEnabled: flag, autoTranslate: flag,
   theme: z.enum(["system", "light", "dark"]), uiLanguage: z.enum(["", "ar", "de", "en", "es", "fr", "hi", "id", "it", "ja", "ko", "nl", "pt", "ru", "zh-CN", "zh-TW"]),
+  themeExplicit: flag,
   pinned: z.array(id).max(50), recentSource: z.array(target).max(3), recentTarget: z.array(target).max(3),
   speechRate: z.number().min(0.5).max(2), speechVoice: z.string().max(240),
 });
@@ -20,7 +21,9 @@ function preferenceAccount(c: Ctx) {
 data.get("/me/preferences", async c => c.json(await preferences(c.env.db, preferenceAccount(c))));
 data.patch("/me/preferences", async c => {
   const user = preferenceAccount(c);
-  const diff = await json(c, pref.partial());
+  const diff = await json(c, pref.partial().refine(value => value.themeExplicit === undefined ||
+    !!value.theme && (value.themeExplicit || value.theme === "light")));
+  if (diff.theme && diff.themeExplicit === undefined) diff.themeExplicit = true;
   const baseline = await preferences(c.env.db, user);
   await c.env.db.run(`INSERT INTO preferences VALUES (?,?) ON CONFLICT(user_id)
     DO UPDATE SET value=json_patch(preferences.value,?)`, user, JSON.stringify({ ...baseline, ...diff }), JSON.stringify(diff));

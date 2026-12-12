@@ -125,7 +125,7 @@ test("auth handles closed registration, bad credentials and a one-time password 
   } finally { await admin.dispose(); }
 });
 
-test("six palettes, system changes, save rollback, workspace backgrounds and account isolation", async ({ page, playwright }) => {
+test("classic is the default, explicit palettes survive refresh and account switching", async ({ page, playwright }) => {
   const admin = await adminRequest(playwright);
   try {
     await page.addInitScript(() => {
@@ -137,8 +137,14 @@ test("six palettes, system changes, save rollback, workspace backgrounds and acc
     await page.goto("/settings?section=appearance");
     const theme = (name: string) => page.getByRole("button", { name, exact: true });
     const saved = page.getByRole("status").filter({ hasText: /^Saved$/ });
-    await expect(page.getByRole("group", { name: "Theme", exact: true }).getByRole("button")).toHaveCount(6);
+    await expect(page.getByRole("group", { name: "Theme", exact: true }).getByRole("button")).toHaveCount(7);
     await page.emulateMedia({ colorScheme: "dark" });
+    await expect(html(page)).toHaveAttribute("data-palette", "classic");
+    await expect(html(page)).not.toHaveClass("dark");
+    await theme("Follow system").click();
+    await expect(saved).toBeVisible();
+    await page.reload();
+    await expect(html(page)).toHaveAttribute("data-palette", "system");
     await expect(html(page)).toHaveClass("dark");
     await page.emulateMedia({ colorScheme: "light" });
     await expect(html(page)).not.toHaveClass("dark");
@@ -195,9 +201,29 @@ test("six palettes, system changes, save rollback, workspace backgrounds and acc
     await secondTab.close();
 
     const accountB = await createMember(page, admin);
-    await page.goto("/");
-    await expect(html(page)).toHaveAttribute("data-palette", "system");
+    await page.evaluate(() => sessionStorage.removeItem("translator.appearance.session"));
+    const pending = Promise.withResolvers<void>();
+    await page.route("**/api/me/preferences", async route => {
+      await pending.promise;
+      await route.continue();
+    }, { times: 1 });
+    try {
+      await page.goto("/", { waitUntil: "domcontentloaded" });
+      await expect(page.getByRole("status")).toContainText("Loading");
+      await expect(html(page)).toHaveAttribute("data-palette", "classic");
+      await expect(page.locator("body")).toHaveCSS("background-color", "rgb(252, 253, 255)");
+    } finally {
+      pending.resolve();
+    }
+    await expect(html(page)).toHaveAttribute("data-palette", "classic");
     await expect(page.locator(".workspace-main .workspace-wallpaper")).toHaveCount(0);
+    for (const [width, columns] of [[1440, 2], [768, 2], [390, 1], [320, 1]]) {
+      await page.setViewportSize({ width, height: 844 });
+      const panels = page.locator(".translation-columns");
+      await expect(panels).toBeVisible();
+      expect(await panels.evaluate(node => getComputedStyle(node).gridTemplateColumns.split(" ").length)).toBe(columns);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    }
     await page.getByRole("button", { name: `Account menu for ${accountB}` }).click();
     await page.getByRole("menuitem", { name: "Sign out" }).click();
     await signIn(page, accountA);
@@ -205,7 +231,7 @@ test("six palettes, system changes, save rollback, workspace backgrounds and acc
     await page.goto("/settings?section=appearance");
     await page.getByRole("button", { name: "Restore default appearance" }).click();
     await expect(saved).toBeVisible();
-    await expect(html(page)).toHaveAttribute("data-palette", "system");
+    await expect(html(page)).toHaveAttribute("data-palette", "classic");
     await expect(page.locator(".wallpaper-preview .workspace-wallpaper")).toHaveCount(0);
   } finally { await admin.dispose(); }
 });

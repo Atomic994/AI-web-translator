@@ -127,7 +127,9 @@ test("language menus search both sides and stay usable on a narrow screen", asyn
   const header = page.getByRole("banner");
   const moreTools = header.getByRole("button", { name: "More tools" });
   const sidebar = page.getByRole("dialog", { name: "More tools" });
-  await expect(page.getByRole("main").getByRole("navigation", { name: "Translation modes" })).toHaveCount(0);
+  const modes = page.getByRole("main").getByRole("navigation", { name: "Translation modes" });
+  await expect(modes.getByRole("link", { name: "Text", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(modes.getByRole("link", { name: "Web pages", exact: true })).toHaveAttribute("href", "/extensions");
   expect((await moreTools.boundingBox())!.x).toBeLessThan((await header.getByRole("link", { name: "TransStack", exact: true }).boundingBox())!.x);
   await moreTools.press("Enter");
   await expect(sidebar.getByRole("link", { name: "Text", exact: true })).toHaveAttribute("aria-current", "page");

@@ -12,7 +12,7 @@ export default function ThemeSelector() {
     <select aria-label={t("v3.appearance.theme")} value={palette} onChange={event => {
       if (isPalette(event.target.value)) select(event.target.value);
     }}>
-      {paletteIds.map(id => <option key={id} value={id}>{t(`v3.appearance.palettes.${id}`)}</option>)}
+      {paletteIds.filter(id => id !== "classic").map(id => <option key={id} value={id}>{t(`v3.appearance.palettes.${id}`)}</option>)}
     </select>
   </label>;
 }

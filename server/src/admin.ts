@@ -188,6 +188,7 @@ admin.delete("/models/:id", async c => {
 admin.get("/settings", async c => c.json(await settings(c.env.db)));
 admin.patch("/settings", async c => {
   const input = await json(c, siteSchema);
+  input.extensionEnabled ??= (await settings(c.env.db)).extensionEnabled;
   await mutate(c, ["INSERT INTO site_settings VALUES ('site',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
     JSON.stringify(input)], "settings_updated", "site");
   return c.json(input);

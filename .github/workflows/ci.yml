@@ -18,6 +18,8 @@ jobs:
       - run: npm audit --audit-level=moderate
       - run: npm run lint
       - run: npm run build
+      - run: npm run build:extension
+      - run: npm run build:extension -- --dev
       - run: npm test
       - run: npm run test:integration
       - run: npx wrangler d1 migrations apply DB --local

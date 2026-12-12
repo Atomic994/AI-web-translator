@@ -94,7 +94,7 @@ export default function AppearanceSettings({ choose, reset }: { choose: (palette
       </div>
       <SettingsHelp label={t("v3.appearance.localHelpTitle")}><p>{t("v3.appearance.localHelp")}</p></SettingsHelp>
     </section>
-    <button type="button" className="self-start" disabled={active === "system" && wallpaper.kind === "default"} onClick={() => {
+    <button type="button" className="self-start" disabled={active === "classic" && wallpaper.kind === "default"} onClick={() => {
       const attempt = ++generation.current;
       setLoading(false);
       void reset().then(ok => { if (ok && generation.current === attempt) { setShowUpload(false); apply(defaultWallpaper); } });

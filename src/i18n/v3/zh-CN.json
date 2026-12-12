@@ -3,7 +3,7 @@
     "site": "网站导航", "history": "历史", "favorites": "收藏", "learning": "学习", "settings": "设置", "admin": "管理", "signOut": "退出", "workspace": "返回翻译工作台", "retry": "重试", "loading": "正在加载…", "signingOut": "正在退出…", "adminRequired": "此页面仅管理员可访问"
   },
   "workbench": {
-    "translate": "翻译", "library": "记录与学习", "modes": "翻译方式", "text": "文本", "image": "图片", "document": "文档", "compare": "模型对照",
+    "translate": "翻译", "library": "记录与学习", "modes": "翻译方式", "text": "文本", "image": "图片", "document": "文档", "compare": "模型对照", "extension": "网页",
     "accountMenu": "{{username}} 的账户菜单", "administrator": "管理员", "personal": "个人设置", "administration": "站点管理", "tools": "翻译选项", "restoreSiteName": "使用默认站名", "more": "更多工具", "closeTools": "关闭工具"
   },
   "languagePicker": {
@@ -21,7 +21,7 @@
     "saving": "保存中…", "saved": "已保存", "saveFailed": "保存失败。", "language": "界面语言", "browserDefault": "浏览器默认", "model": "默认模型", "modelsFailed": "模型列表加载失败。", "noModels": "暂无公共模型，请联系管理员。", "siteDefault": "站点默认", "pinned": "置顶模型", "autoTranslate": "自动翻译（计入额度）", "usageHelp": "如何计算用量？", "usage": "自动翻译和手动请求均计入账号额度。可用模型和额度由管理员设置。", "voice": "首选语音", "autoVoice": "按语言自动选择", "noVoices": "浏览器没有提供语音列表，请检查设备语音设置。", "speechRate": "发音速度", "speechPrivacy": "浏览器语音服务可能使用网络。", "history": "保存云端历史", "historyConfirm": "将完成的原文和译文保存到此账号的历史？", "historyHelp": "启用后，已完成翻译的原文和译文会保存到此账号。关闭后保留已有历史和收藏。", "changePassword": "修改密码", "currentPassword": "当前密码", "newPassword": "新密码", "confirmNewPassword": "确认新密码", "changeAndSignOut": "修改密码并退出"
   },
   "appearance": {
-    "theme": "界面主题", "palettes": {"system": "跟随系统", "lavender": "浅色 · 雾紫", "dark": "深色", "sage": "鼠尾草绿", "sand": "暖砂", "midnight": "午夜蓝"},
+    "theme": "界面主题", "palettes": {"classic": "经典浅色", "system": "跟随系统", "lavender": "浅色 · 雾紫", "dark": "深色", "sage": "鼠尾草绿", "sand": "暖砂", "midnight": "午夜蓝"},
     "wallpaper": "工作区背景", "kinds": {"default": "默认", "solid": "纯色", "gradient": "渐变", "image": "图片"}, "strength": "强度", "color": "颜色", "chooseImage": "选择 JPG、PNG 或 WebP", "preview": "工作区预览", "localHelpTitle": "外观保存在哪里？", "localHelp": "跟随系统、浅色和深色三态随账号同步。具体色板和工作区图片只保存在本设备。图片会缩小后本地保存。单张上限为 8 MB、边长 6000 px、总像素 1200 万。", "restore": "恢复默认外观", "storageUnavailable": "浏览器存储不可用，外观仅在当前页面临时生效。", "wallpaperSize": "图片为空、文件太大或无法压缩到存储上限。", "wallpaperType": "请选择可读取的 JPG、PNG 或 WebP 图片。", "wallpaperDimensions": "图片尺寸超出限制。"
   },
   "legacy": {

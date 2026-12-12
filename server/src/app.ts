@@ -7,6 +7,7 @@ import { first } from "./db/index.ts";
 import { translation } from "./translation.ts";
 import { learning } from "./learning.ts";
 import { loginBackground, publishedLoginPhoto } from "./login-background.ts";
+import { extension, extensionDevices } from "./extension.ts";
 
 export const api = new Hono<App>().basePath("/api");
 api.onError((error, c) => {
@@ -19,6 +20,10 @@ api.use("*", async (c, next) => {
   c.header("Cache-Control", "no-store");
   c.header("X-Content-Type-Options", "nosniff");
   c.header("Referrer-Policy", "no-referrer");
+  await next();
+});
+api.route("/extension/v1", extension);
+api.use("*", async (c, next) => {
   if (!["GET", "HEAD", "OPTIONS"].includes(c.req.method)) {
     if (c.req.header("Origin") !== c.env.origin || c.req.header("Sec-Fetch-Site") === "cross-site") throw new Fault(403, "origin_denied");
   }
@@ -46,6 +51,7 @@ api.use("/admin/*", async (c, next) => {
   await next();
 });
 api.route("/admin/login-background", loginBackground);
+api.route("/extension-devices", extensionDevices);
 api.route("/admin", admin);
 api.route("/", translation);
 api.route("/", data);

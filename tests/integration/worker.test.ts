@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { Miniflare, convertV4MiniflareOptions } from "miniflare";
 import { unstable_splitSqlQuery } from "wrangler";
 import { bootstrapSQL } from "../../server/src/auth.ts";
-import { hashPassword } from "../../server/src/security.ts";
+import { digest, hashPassword, token } from "../../server/src/security.ts";
 import { readSSE } from "../../shared/sse.ts";
 import { protocols } from "../../shared/contracts.ts";
 import { fixtureResponse, key, masterKey, mockOrigin, mockText, origin, password } from "../fixtures.ts";
@@ -33,7 +33,7 @@ test("workerd + D1 runs portable migrations, hashes passwords, serializes invite
           const { frames } = await import("../fixtures.ts");
           return [protocol, frames(protocol)];
         }))))};
-        export default { fetch(request) {
+        export default { async fetch(request) {
           const url = new URL(request.url);
           if (url.origin === ${JSON.stringify(unsplashOrigin)}) {
             if (request.headers.get("Authorization") !== ${JSON.stringify("Client-ID " + unsplashKey)}
@@ -49,6 +49,18 @@ test("workerd + D1 runs portable migrations, hashes passwords, serializes invite
           if (url.origin !== ${JSON.stringify(mockOrigin)}) return new Response(null, {status: 403});
           const key = request.headers.get("authorization")?.slice(7) || request.headers.get("x-api-key") || request.headers.get("x-goog-api-key");
           if (key !== ${JSON.stringify(key)}) return new Response(null, {status: 401});
+          if (url.pathname.endsWith("/chat/completions")) {
+            const input = await request.json();
+            if (input.messages?.[0]?.content.includes("Output only a JSON array")) {
+              const segments = JSON.parse(input.messages.at(-1).content);
+              if (segments[0].text !== "Cancellation fixture") {
+                const content = JSON.stringify(segments.slice().reverse().map(({id}) => ({id, text: "译文 " + id})));
+                return new Response("data: " + JSON.stringify({choices:[{delta:{content}, finish_reason:"stop"}]}) + "\\n\\ndata: [DONE]\\n\\n",
+                  {headers:{"Content-Type":"text/event-stream"}});
+              }
+              return program(url.pathname, request.signal, 2000);
+            }
+          }
           return program(url.pathname, request.signal, 100);
         } };
       `,
@@ -61,9 +73,10 @@ test("workerd + D1 runs portable migrations, hashes passwords, serializes invite
     await db.batch(unstable_splitSqlQuery(sql).map(query => db.prepare(query)));
   }
   await db.prepare(bootstrapSQL).bind(crypto.randomUUID(), "owner", await hashPassword(password), Date.now()).run();
-  async function dispatch(path: string, method = "GET", body?: unknown, session = "") {
+  async function dispatch(path: string, method = "GET", body?: unknown, session = "", bearer?: string) {
     return worker.dispatchFetch(origin + path, {
-      method, headers: { Origin: origin, Cookie: session, "Content-Type": "application/json" },
+      method, headers: { Origin: origin, Cookie: session, "Content-Type": "application/json",
+        ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}) },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   }
@@ -167,4 +180,49 @@ test("workerd + D1 runs portable migrations, hashes passwords, serializes invite
   }, session)));
   assert.deepEqual(competing.map(result => result.status).sort(), [200, 429]);
   await Promise.all(competing.map(result => result.text()));
+
+  assert.equal((await dispatch("/api/admin/settings", "PATCH", options, admin)).status, 200);
+  const extension = "/api/extension/v1";
+  const proof = token();
+  const prepared = await dispatch(extension + "/pairings", "POST", { challenge: await digest(proof) });
+  assert.equal(prepared.status, 201);
+  const { id } = await prepared.json() as { id: string };
+  const redeem = () => dispatch(`${extension}/pairings/${id}/redeem`, "POST", { verifier: proof });
+  assert.equal((await redeem()).status, 409);
+  assert.equal((await dispatch(`/api/extension-devices/pairings/${id}`, "POST", undefined, a)).status, 204);
+  const redemptions = await Promise.all([redeem(), redeem()]);
+  assert.equal(redemptions.filter(result => result.ok).length, 1);
+  const { token: bearer, deviceId } = await redemptions.find(result => result.ok)!.json() as { token: string; deviceId: string };
+  const catalog = await (await dispatch(extension + "/models", "GET", undefined, "", bearer)).json() as {
+    account: { username: string }; models: { id: string; displayName: string }[];
+  };
+  assert.equal(catalog.account.username, "worker-alice");
+  const modelId = catalog.models.find(item => item.displayName === "openai_completions")!.id;
+  const input = { requestId: crypto.randomUUID(), modelId, sourceLanguage: "de", targetLanguage: "zh-CN",
+    segments: [{ id: "one", text: "Erstes Beispiel" }, { id: "two", text: "Zweites Beispiel" }] };
+  const historyBefore = await (await dispatch("/api/history", "GET", undefined, a)).json();
+  const response = await dispatch(extension + "/batch", "POST", input, "", bearer);
+  assert.equal(response.status, 200, await response.clone().text());
+  const stream = await response.text();
+  assert.deepEqual(JSON.parse(/^event: done\ndata: (.+)$/m.exec(stream)![1]).segments,
+    [{ id: "one", text: "译文 one" }, { id: "two", text: "译文 two" }]);
+  assert.equal((await dispatch(extension + "/batch", "POST", input, "", bearer)).status, 409);
+  assert.deepEqual(await (await dispatch("/api/history", "GET", undefined, a)).json(), historyBefore);
+  assert.equal((await dispatch("/api/extension-devices/" + deviceId, "DELETE", undefined, b)).status, 204);
+  assert.equal((await dispatch(extension + "/models", "GET", undefined, "", bearer)).status, 200);
+
+  const cancelId = crypto.randomUUID();
+  const cancel = await dispatch(extension + "/batch", "POST",
+    { ...input, requestId: cancelId, segments: [{ id: "slow", text: "Cancellation fixture" }] }, "", bearer);
+  assert.equal(cancel.status, 200);
+  const reader = cancel.body!.getReader();
+  assert.match(new TextDecoder().decode((await reader.read()).value), /event: meta/);
+  assert.equal((await dispatch(extension + "/cancel", "POST", { requestId: cancelId }, a)).status, 401);
+  assert.equal((await dispatch(extension + "/cancel", "POST", { requestId: cancelId }, "", bearer)).status, 204);
+  assert.equal(await db.prepare("SELECT status FROM translation_requests WHERE request_id=?").bind(cancelId).first("status"), "cancelled");
+  assert.equal((await dispatch(extension + "/batch", "POST", { ...input, requestId: cancelId }, "", bearer)).status, 409);
+  const rest = new TextDecoder().decode((await reader.read()).value);
+  assert.match(rest, /event: cancelled/);
+  assert.equal((await dispatch("/api/extension-devices/" + deviceId, "DELETE", undefined, a)).status, 204);
+  assert.equal((await dispatch(extension + "/models", "GET", undefined, "", bearer)).status, 401);
 });

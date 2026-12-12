@@ -1,4 +1,4 @@
-import { BookOpen, ChevronDown, FileText, History, Image, Languages, LogOut, Menu, Settings, SplitSquareHorizontal, Star, TextCursor, UserRound, X } from "lucide-react";
+import { BookOpen, ChevronDown, FileText, History, Image, Languages, LogOut, Menu, Puzzle, Settings, SplitSquareHorizontal, Star, TextCursor, UserRound, X } from "lucide-react";
 import BrandMark from "@/components/common/BrandMark";
 import { Dialog, DropdownMenu } from "radix-ui";
 import { Link, NavLink } from "react-router-dom";
@@ -19,7 +19,7 @@ const library = [
 const learningRoutes = ["/vocabulary", "/actions", "/glossary"];
 
 function navigationSection(path: string) {
-  if (modes.some(mode => mode.to === path)) return "translate";
+  if (path === "/extensions" || modes.some(mode => mode.to === path)) return "translate";
   if (library.some(item => item.to === path) || learningRoutes.includes(path)) return "library";
 }
 
@@ -52,10 +52,10 @@ export function WorkspaceHeader({ name, user, path, onLogout }: { name: string; 
       </div>
       <nav className="workspace-primary-nav" aria-label={t("v3.navigation.site")}>
         <Link to="/" aria-current={section === "translate" ? "true" : undefined}>
-          <Languages size={18} aria-hidden="true" />{t("v3.workbench.translate")}
+          <Languages size={18} aria-hidden="true" /><span>{t("v3.workbench.translate")}</span>
         </Link>
         <Link to="/history" aria-current={section === "library" ? "true" : undefined}>
-          <BookOpen size={18} aria-hidden="true" />{t("v3.workbench.library")}
+          <BookOpen size={18} aria-hidden="true" /><span>{t("v3.workbench.library")}</span>
         </Link>
       </nav>
       <DropdownMenu.Root>
@@ -74,6 +74,9 @@ export function WorkspaceHeader({ name, user, path, onLogout }: { name: string; 
             <DropdownMenu.Item asChild className="account-menu-item">
               <Link to="/settings"><Settings size={17} aria-hidden="true" />{t("v3.navigation.settings")}</Link>
             </DropdownMenu.Item>
+            <DropdownMenu.Item asChild className="account-menu-item">
+              <Link to="/extensions"><Puzzle size={17} aria-hidden="true" />{t("v3.workbench.extension")}</Link>
+            </DropdownMenu.Item>
             <DropdownMenu.Item className="account-menu-item" onSelect={onLogout}>
               <LogOut size={17} aria-hidden="true" />{t("v3.navigation.signOut")}
             </DropdownMenu.Item>
@@ -86,6 +89,12 @@ export function WorkspaceHeader({ name, user, path, onLogout }: { name: string; 
 
 export function WorkspaceSectionNav({ path }: { path: string }) {
   const { t } = useTranslation();
+  if (navigationSection(path) === "translate") return <nav className="workbench-modes" aria-label={t("v3.workbench.modes")}>
+    {modes.slice(0, 3).map(({ to, label, icon: Icon }) => <NavLink to={to} end key={to}>
+      <Icon size={17} aria-hidden="true" />{t(`v3.workbench.${label}`)}
+    </NavLink>)}
+    <NavLink to="/extensions"><Puzzle size={17} aria-hidden="true" />{t("v3.workbench.extension")}</NavLink>
+  </nav>;
   if (navigationSection(path) !== "library") return null;
   return <nav className="workspace-section-nav" aria-label={t("v3.workbench.library")}>
     {library.map(({ to, label, icon: Icon }) => <Link key={to} to={to}

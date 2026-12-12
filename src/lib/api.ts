@@ -45,6 +45,8 @@ const messages: Record<string, [string, string]> = {
   last_admin: ["必须保留一名启用的管理员", "At least one active administrator is required"],
   constraint_conflict: ["保存失败，记录冲突或依赖已失效", "The record conflicts with another entry or has a missing dependency"],
   network_error: ["请求失败，请检查连接并重试", "Request failed. Check your connection and try again"],
+  extensions_disabled: ["管理员已停用浏览器扩展", "The administrator has disabled browser extensions"],
+  pairing_unavailable: ["配对已失效、已使用或达到设备上限。请在扩展中重新发起。", "The pairing has expired, was used, or reached the device limit. Start again in the extension."],
 };
 export function humanError(error: unknown, chinese: boolean) {
   const key = error instanceof ApiError ? error.code : "network_error";

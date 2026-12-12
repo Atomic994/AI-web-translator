@@ -6,7 +6,12 @@ import tseslint from 'typescript-eslint'
 import { defineConfig, globalIgnores } from 'eslint/config'
 
 export default defineConfig([
-  globalIgnores(['dist', '.wrangler', 'test-results', 'playwright-report', 'data', 'backups', 'secrets']),
+  globalIgnores(['dist', 'dist-extensions', '.wrangler', 'test-results', 'playwright-report', 'data', 'backups', 'secrets']),
+  {
+    files: ['extension/*.js', 'tests/extension/*.js'],
+    extends: [js.configs.recommended],
+    languageOptions: { globals: globals.browser },
+  },
   {
     files: ['**/*.{ts,tsx}'],
     extends: [

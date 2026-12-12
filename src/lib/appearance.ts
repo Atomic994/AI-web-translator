@@ -3,6 +3,7 @@ import { imageInfo, MAX_IMAGE_BYTES } from "../../shared/fileLimits";
 export type ThemeMode = "system" | "light" | "dark";
 
 export const palettes = {
+  classic: { mode: "light", colors: ["#fbfcff", "#ffffff", "#244f9d"] },
   system: { mode: "system", colors: ["#f8f6f2", "#ffffff", "#ad4106"] },
   lavender: { mode: "light", colors: ["#ebe9f7", "#fcfbfe", "#593aa1"] },
   dark: { mode: "dark", colors: ["#171513", "#211e1b", "#ffad72"] },
@@ -47,6 +48,13 @@ export function readGuestPalette(): Palette {
   return isPalette(saved) ? saved : matchingPalette(normalizeMode(readStorage("theme-mode")));
 }
 export const saveGuestPalette = (palette: Palette) => writeStorage(guestKey, palette);
+
+export function saveSessionPalette(palette?: Palette) {
+  try {
+    if (palette) sessionStorage.setItem("translator.appearance.session", palette);
+    else sessionStorage.removeItem("translator.appearance.session");
+  } catch { /* The account preference still applies after sign-in. */ }
+}
 
 function validWallpaper(value: unknown): Wallpaper {
   if (!value || typeof value !== "object" || !("kind" in value) || !("strength" in value)

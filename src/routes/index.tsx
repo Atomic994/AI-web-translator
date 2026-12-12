@@ -8,6 +8,7 @@ const SettingsPage = lazy(() => import("@/features/auth/SettingsPage"));
 const AdminPage = lazy(() => import("@/features/admin/AdminPage"));
 const LearningPage = lazy(() => import("@/features/learning/LearningPage"));
 const ComparePage = lazy(() => import("@/features/advanced/ComparePage"));
+const ExtensionPage = lazy(() => import("@/features/extensions/ExtensionPage"));
 
 export const router = createBrowserRouter([{
   path: "/", element: <AppLayout />, children: [
@@ -15,6 +16,7 @@ export const router = createBrowserRouter([{
     { path: "image", element: <FileTranslationPage key="image" mode="image" /> },
     { path: "document", element: <FileTranslationPage key="document" mode="document" /> },
     { path: "compare", element: <Suspense><ComparePage /></Suspense> },
+    { path: "extensions", element: <Suspense><ExtensionPage /></Suspense> },
     { path: "login", element: null }, { path: "register", element: null }, { path: "reset-password", element: null },
     { path: "history", element: <Suspense><HistoryPage key="history" /></Suspense> },
     { path: "favorites", element: <Suspense><HistoryPage key="favorites" favorites /></Suspense> },

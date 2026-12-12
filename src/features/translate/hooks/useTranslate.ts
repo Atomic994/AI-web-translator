@@ -3,9 +3,14 @@ import type { HistoryItem, TranslationRequest } from "../../../../shared/contrac
 import { requestTranslation, type Result } from "../services/requestTranslation";
 
 export type { Result } from "../services/requestTranslation";
-export default function useTranslate() {
+export default function useTranslate(restored?: HistoryItem) {
   const request = useRef<AbortController>(null);
-  const [result, setResult] = useState<Result | null>(null);
+  const [result, setResult] = useState<Result | null>(() => restored ? {
+    input: { requestId: restored.request_id, text: restored.source_text, sourceLanguage: restored.source_language,
+      targetLanguage: restored.target_language, domainId: restored.domain_id, actionId: restored.action_id, modelId: restored.model_id },
+    output: restored.output_text, status: "done", modelName: restored.model_name, modelId: restored.model_id,
+    detected: restored.detected_language, historyId: restored.id, favorite: Boolean(restored.favorite), format: restored.format,
+  } : null);
   const stop = useCallback(() => request.current?.abort(), []);
   useEffect(() => stop, [stop]);
 
@@ -22,15 +27,5 @@ export default function useTranslate() {
     request.current = null;
     setResult(null);
   }
-  function restore(row: HistoryItem) {
-    stop();
-    request.current = null;
-    setResult({
-      input: { requestId: row.request_id, text: row.source_text, sourceLanguage: row.source_language, targetLanguage: row.target_language,
-        domainId: row.domain_id, actionId: row.action_id, modelId: row.model_id },
-      output: row.output_text, status: "done", modelName: row.model_name, modelId: row.model_id, detected: row.detected_language,
-      historyId: row.id, favorite: Boolean(row.favorite), format: row.format,
-    });
-  }
-  return { result, start, stop, clear, restore, setResult };
+  return { result, start, stop, clear, setResult };
 }
