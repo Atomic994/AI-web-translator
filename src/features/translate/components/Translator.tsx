@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Clipboard, Copy, Play, RotateCw, SlidersHorizontal, Square, Star, Volume2, X } from "lucide-react";
 import { Popover } from "radix-ui";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { LANGUAGES } from "@/constants/languages";
 import { useSession } from "@/features/auth/session";
@@ -13,7 +13,6 @@ import type { Domain, HistoryItem, PublicModel } from "../../../../shared/contra
 import { builtinActions, type UserAction } from "../../../../shared/learning";
 import useTranslate from "../hooks/useTranslate";
 import LanguagePairPicker from "./LanguagePairPicker";
-import ImageFileButtons from "@/features/advanced/ImageFileButtons";
 
 const SafeMarkdown = lazy(() => import("@/features/learning/SafeMarkdown"));
 const DictionaryPanel = lazy(() => import("@/features/learning/DictionaryPanel"));
@@ -28,8 +27,8 @@ export default function Translator({ restored }: { restored?: HistoryItem }) {
   const { i18n, t } = useTranslation();
   const zh = i18n.language?.startsWith("zh") ?? false;
   const l = (cn: string, en: string) => zh ? cn : en;
-  const { prefs, save, stageImage } = useSession();
-  const navigate = useNavigate();
+  const { prefs, save } = useSession();
+  const optionsPanel = useRef<HTMLDivElement>(null);
   const [text, setText] = useState(restored?.source_text ?? "");
   const [sourceLanguage, setSource] = useState(restored?.source_language ?? prefs.sourceLanguage);
   const [targetLanguage, setTarget] = useState(restored?.target_language ?? prefs.targetLanguage);
@@ -217,7 +216,11 @@ export default function Translator({ restored }: { restored?: HistoryItem }) {
           <SlidersHorizontal size={17} aria-hidden="true" />{t("v3.workbench.tools")}
         </Popover.Trigger>
         <Popover.Portal>
-          <Popover.Content className="translation-options-menu" align="end" sideOffset={7} collisionPadding={10}
+          <Popover.Content ref={optionsPanel} className="translation-options-menu" align="end" sideOffset={7} collisionPadding={10}
+            tabIndex={-1} onOpenAutoFocus={event => {
+              event.preventDefault();
+              optionsPanel.current?.focus({ preventScroll: true });
+            }}
             aria-label={t("v3.workbench.tools")}>
             <label>{l("操作", "Action")}<select aria-label={l("操作", "Action")} value={actionId}
               onChange={event => { stop(); setViewingHistory(false); setAction(event.target.value); }}>
@@ -244,10 +247,6 @@ export default function Translator({ restored }: { restored?: HistoryItem }) {
         </Popover.Portal>
       </Popover.Root>
     </div>
-    <ImageFileButtons onFile={file => {
-      stageImage(file);
-      void navigate("/image", { flushSync: true });
-    }} />
     <div className="translation-card surface">
       <LanguagePairPicker source={sourceLanguage} target={targetLanguage} recentSource={prefs.recentSource} recentTarget={prefs.recentTarget}
         onSourceChange={value => selectLanguage("source", value)} onTargetChange={value => selectLanguage("target", value)}

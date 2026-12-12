@@ -69,11 +69,12 @@
   box-shadow: 0 12px 30px rgb(0 0 0 / 14%);
   z-index: 50;
 }
-.account-menu { width: min(225px, calc(100vw - 20px)); border-radius: 12px; padding: 5px; }
-.account-menu-label { display: grid; gap: 3px; padding: 9px 11px; overflow-wrap: anywhere; }
+.account-menu { width: min(225px, calc(100vw - 20px)); border-radius: 12px; padding: 5px; overflow-wrap: anywhere; }
+.account-menu-label { display: grid; gap: 3px; padding: 9px 11px; }
 .account-menu-label span { color: var(--muted-foreground); font-size: .8rem; }
 .account-menu-divider { height: 1px; background: var(--border); margin-block: 3px; }
 .account-menu-item { display: flex; align-items: center; gap: 9px; min-height: 42px; padding: 8px 11px; border-radius: 7px; cursor: pointer; }
+.account-menu-item svg { flex: none; }
 .account-menu-item[data-highlighted] { color: var(--primary); background: var(--accent); outline: none; }
 .workspace-main { padding-block-start: 26px; padding-block-end: max(26px, env(safe-area-inset-bottom)); }
 .workspace-section-nav {
@@ -224,6 +225,7 @@
   padding: 13px;
   border-radius: 12px;
 }
+.translation-options-menu:focus { outline: none; }
 .translation-options-menu label { display: grid; min-width: 0; gap: 5px; font-size: .9rem; }
 .translation-options-menu select, .translation-options-menu button {
   min-width: 0;
@@ -240,6 +242,7 @@
   .workspace-primary-nav { grid-column: 1 / -1; grid-row: 2; justify-content: stretch; padding-block-end: 7px; }
   .workspace-primary-nav a { flex: 1; min-width: 0; }
   .account-trigger { grid-column: 2; grid-row: 1; max-width: min(127px, 36vw); }
+  .account-menu { width: var(--radix-dropdown-menu-trigger-width); }
   .workspace-main { padding-block-start: 15px; }
   .workspace-section-nav { display: grid; width: 100%; margin-block-end: 15px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .workspace-section-nav a { padding: 6px 3px; gap: 4px; font-size: .82rem; }

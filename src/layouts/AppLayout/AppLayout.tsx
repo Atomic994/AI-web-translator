@@ -30,19 +30,11 @@ export default function AppLayout() {
   const [refresh, setRefresh] = useState(0);
   const [ending, setEnding] = useState(false);
   const wallpaper = useThemeStore(state => state.wallpaper);
-  const imageImport = useRef<File | null>(null);
   const title = siteTitle(site?.name, i18n.language);
-  const stageImage = useCallback((file: File) => { imageImport.current = file; }, []);
-  const takeImage = useCallback(() => {
-    const file = imageImport.current;
-    imageImport.current = null;
-    return file;
-  }, []);
 
   const end = useCallback(() => {
     generation.current += 1;
     activeUser.current = null;
-    imageImport.current = null;
     useThemeStore.getState().leave();
     setSession(null);
   }, []);
@@ -174,7 +166,7 @@ export default function AppLayout() {
       {adminDenied
         ? <div className="access-denied"><p role="alert" className="notice error">{t("v3.navigation.adminRequired")}</p>
           <Link to="/">{t("v3.navigation.workspace")}</Link></div>
-        : <Outlet key={session.user.id} context={{ ...session, save, end: endEverywhere, stageImage, takeImage, reloadSite: () => retrySite(value => value + 1) }} />}
+        : <Outlet key={session.user.id} context={{ ...session, save, end: endEverywhere, reloadSite: () => retrySite(value => value + 1) }} />}
     </main>
   </>;
 }

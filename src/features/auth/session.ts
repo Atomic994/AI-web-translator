@@ -7,8 +7,6 @@ export interface SessionContext {
   prefs: Preferences;
   save: (update: Partial<Preferences>, palette?: Palette) => Promise<void>;
   end: () => void;
-  stageImage: (file: File) => void;
-  takeImage: () => File | null;
   reloadSite: () => void;
 }
 export const useSession = () => useOutletContext<SessionContext>();

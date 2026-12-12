@@ -45,7 +45,7 @@ export default function FileTranslationPage({ mode }: { mode: "image" | "documen
   const { i18n, t } = useTranslation();
   const chinese = i18n.language?.startsWith("zh") ?? false;
   const l: Label = (zh, en) => chinese ? zh : en;
-  const { prefs, takeImage } = useSession();
+  const { prefs } = useSession();
   const { catalog, failure, refresh } = useCatalog(chinese);
   const [source, setSource] = useState(prefs.sourceLanguage);
   const [target, setTarget] = useState(prefs.targetLanguage);
@@ -63,12 +63,6 @@ export default function FileTranslationPage({ mode }: { mode: "image" | "documen
   const [delta, setDelta] = useState("");
   const task = useRef<AbortController>(null);
   useEffect(() => () => { task.current?.abort(); task.current = null; }, []);
-  useEffect(() => {
-    const file = image ? takeImage() : null;
-    if (!file) return;
-    const id = ++photoNumber.current;
-    queueMicrotask(() => setPhoto({ file, id }));
-  }, [image, takeImage]);
 
   const model = catalog?.models.find(item => item.id === modelChoice) ?? catalog?.models.find(item => item.id === catalog.defaultId);
   const chunkSize = Math.min(2500, catalog?.site.maxInput ?? 2500, model?.maxInput ?? 2500);

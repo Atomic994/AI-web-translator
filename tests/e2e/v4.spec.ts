@@ -86,7 +86,38 @@ test("keeps workspace navigation and photo controls inside landscape safe areas"
   expect((await heading.boundingBox())!.x).toBeGreaterThanOrEqual(56);
 });
 
-test("camera handoff, crop, OCR and editable translation stay within the browser until submit", async ({ page, baseURL }, info) => {
+test("mobile menus open without activating a field and the account menu matches its trigger", async ({ page, baseURL }) => {
+  await page.context().addCookies([{ name: "translator", value: browserAdminSession, url: baseURL! }]);
+  await page.setViewportSize({ width: 390, height: 790 });
+  await page.goto("/");
+  const options = page.getByRole("button", { name: "Translation options" });
+  await options.click();
+  const panel = page.getByRole("dialog", { name: "Translation options" });
+  const action = panel.getByLabel("Action", { exact: true });
+  await expect(panel).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(action).toBeFocused();
+  await action.selectOption("builtin-polish");
+  await expect(action).toHaveValue("builtin-polish");
+  await page.keyboard.press("Escape");
+  await expect(options).toBeFocused();
+
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 790 });
+    const account = page.getByRole("button", { name: /Account menu/ });
+    await account.click();
+    const menu = page.getByRole("menu");
+    await expect(menu.getByRole("menuitem", { name: "Settings" })).toBeVisible();
+    await expect(menu.getByRole("menuitem", { name: "Sign out" })).toBeVisible();
+    const trigger = (await page.locator(".account-trigger").boundingBox())!;
+    const dropdown = (await menu.boundingBox())!;
+    expect(Math.abs(trigger.x - dropdown.x)).toBeLessThan(1);
+    expect(Math.abs(trigger.width - dropdown.width)).toBeLessThan(1);
+    await page.keyboard.press("Escape");
+  }
+});
+
+test("mobile image navigation, crop, OCR and editable translation stay within the browser until submit", async ({ page, baseURL }, info) => {
   await page.context().addCookies([{ name: "translator", value: browserAdminSession, url: baseURL! }]);
   await page.setViewportSize({ width: 390, height: 790 });
   const posts: string[] = [];
@@ -98,7 +129,14 @@ test("camera handoff, crop, OCR and editable translation stay within the browser
     if (request.url().includes("/ocr-v7/")) assets.push(request.url());
   });
   await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Text translation" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Take photo" })).toBeHidden();
+  await expect(page.getByRole("button", { name: "Choose photo" })).toBeHidden();
+  expect(assets).toEqual([]);
+  await page.getByRole("link", { name: "Image", exact: true }).click();
+  await expect(page).toHaveURL(/\/image$/);
   await expect(page.getByRole("button", { name: "Take photo" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Choose photo" })).toBeVisible();
   await expect(page.locator("input[capture]")).toHaveAttribute("capture", "environment");
   await expect(page.locator("input[capture]")).toHaveAttribute("accept", "image/*");
   expect(assets).toEqual([]);
