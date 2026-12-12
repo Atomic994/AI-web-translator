@@ -8,6 +8,13 @@ Open **Image** from the top-left **More tools** sidebar, then select **Take phot
 
 Open **More tools** for document translation and model comparison. The workbench extracts text from TXT, Markdown, DOCX and text-based PDF files. You can compare two or three public models side by side, create a practice story from vocabulary, and render LaTeX in Markdown. [Local preview and test credentials](README.md#本地调试站)
 
+## V5 updates
+
+- The extension for Chrome, Edge, and Firefox translates selected text or displays bilingual paragraphs on the current page. Pair or revoke devices from **More tools → Web pages**. Extension translations stay out of cloud history.
+- The mobile header keeps **Translate** and **Library** in the same positions across pages. In the Chinese interface, the two parts of the brand stack to preserve room for the account name.
+- Classic light uses blue accents in the workbench and account settings. Saving a theme also works with older local preview servers.
+- Workers with D1 and Docker with SQLite share the extension API. [Build, installation, and rollback guide](docs/EXTENSION.md) · [Full changelog in Chinese](README.md#更新日志)
+
 ## Run locally with Docker
 
 Use Docker Compose v2. In a shell with Node.js 24 available:
