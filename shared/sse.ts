@@ -37,7 +37,8 @@ export async function* readSSE(body: ReadableStream<Uint8Array>): AsyncGenerator
       if (chunk.done) break;
     }
   } finally {
-    await reader.cancel().catch(() => {});
+    // A terminal event ends the caller's work even if the browser is still tearing down the transport.
+    void reader.cancel().catch(() => {});
     reader.releaseLock();
   }
 }

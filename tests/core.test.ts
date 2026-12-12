@@ -15,6 +15,26 @@ test("SSE decodes UTF-8, split CRLF and multiple data lines without dispatching 
   const events = await Array.fromAsync(readSSE(body));
   assert.deepEqual(events, [{ event: "delta", data: "你好\nwelt" }, { event: "done", data: "{}" }]);
 });
+test("an SSE consumer can finish before the transport acknowledges cancellation", async () => {
+  const teardown = Promise.withResolvers<void>();
+  let cancelled = false;
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) { controller.enqueue(new TextEncoder().encode("event: done\ndata: {}\n\n")); },
+    cancel() { cancelled = true; return teardown.promise; },
+  });
+  const events = readSSE(body);
+  assert.deepEqual(await events.next(), { done: false, value: { event: "done", data: "{}" } });
+  const returned = events.return(undefined);
+  try {
+    const prompt = await Promise.race([returned.then(() => true), new Promise(resolve => setImmediate(() => resolve(false)))]);
+    assert.equal(prompt, true);
+    assert.equal(cancelled, true);
+    assert.equal(body.locked, false);
+  } finally {
+    teardown.resolve();
+    await returned;
+  }
+});
 test("default roots and custom versioned gateway paths", () => {
   for (const base of ["https://api.openai.com", "https://api.openai.com/v1/"]) {
     assert.equal(endpoint(base, "openai_completions", "/chat/completions").pathname, "/v1/chat/completions");

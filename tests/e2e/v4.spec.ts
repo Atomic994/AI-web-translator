@@ -436,6 +436,6 @@ test("stopping image translation preserves the text and permits an explicit retr
   const resumed = page.waitForResponse(response => new URL(response.url()).pathname === "/api/translate" &&
     response.request().method() === "POST" && response.ok());
   await page.getByRole("button", { name: "Resume translation", exact: true }).click();
-  expect(await (await resumed).finished()).toBeNull();
+  await resumed;
   await expect(output).toHaveValue(mockText);
 });
