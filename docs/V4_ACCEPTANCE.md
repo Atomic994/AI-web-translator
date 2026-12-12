@@ -17,6 +17,7 @@
 
 - 用户可见品牌由 `shared/brand.ts` 汇总，静态标题、公共站点默认值和界面共用。旧数据库只改默认回退值。已保存的站名原样保留，管理员可以在「设置 → 站点管理 → 站点设置 → 站点与注册」显式选择「使用默认站名」再保存。
 - 文本和图片保持在主导航，文档和模型对照可从「更多工具」侧栏打开。历史、收藏、学习保持同组。
+- 七个内置领域在工作台和后台列表跟随界面语言。管理员自行创建或重命名的领域显示已保存的名称。已有领域 ID 和实际翻译指令继续用于请求。
 - 首页和 `/image` 共用拍照和选图控件。点击拍照会将后置相机提示传给浏览器。用户先看原图，能用手势或滑块裁切，能旋转或使用全图。浏览器处理 EXIF 方向，按项目原有文件和像素限制校验。HEIC/HEIF 无法打开时显示替代方法。
 - 工作台页头、拍照工作区和「更多工具」侧栏根据屏幕安全区留出边距，避免横屏刘海遮住导航和操作按钮。
 - 调用原有同源 Tesseract.js 7 Worker 与 WebAssembly。浏览器持有 Worker，从加载阶段起即可取消。重拍、移除照片或离开页面会释放旧任务与预览。语言包与照片保留在浏览器的处理链路内。选择德语或法语时才加载对应资源。
@@ -64,7 +65,8 @@ Windows 桌面 Chromium 实测，英语首次 1.46 秒，简中首次/再次 1.6
 | OCR 编码超时补验 | 本地 Workers/D1、Docker/SQLite 和局域网预览验证 EXIF 方向、模拟 Canvas 编码无响应、超时后保留草稿，以及重试后正常识别。测试将超时缩短为 150 毫秒，生产构建保留 90 秒时限。 |
 | 2026-12-12 构建与部署复核 | lint、8 项单测、7 项集成测试、新构建、Wrangler dry-run 和 Docker Compose 配置通过。新构建与局域网预览的 284 个普通文件逐个核对 SHA-256，一致。已通过烟测的 Docker 镜像内，静态首页、OCR Worker、德语与法语语言包也与当前预览一致。 |
 | 横屏安全区专项 | 修复前，注入 40px 顶部安全区后标题起点约为 20px，用例失败。修复后通过。三浏览器的导航安全区、拍照链路和语言选择专项共 7 项通过、2 项按计划跳过。安全区注入只在 Chromium 执行。Lint、构建、Wrangler dry-run 和 Docker Web 镜像构建通过。Docker 内样式文件哈希与本机构建一致，局域网预览返回同一版样式。 |
-| 实体 iPhone Safari、Android Chrome | 待验收。现场无可操控设备，拍摄权限、取景器、照片库、软键盘、真机耗时均待记录。 |
+| 领域与正式图标专项 | 构建和 lint 通过。15 个界面语言文件的领域字典齐全。Chromium、Firefox、WebKit 共 7 项通过、2 项按计划跳过，验证领域随界面语言显示、自定义名称保留、请求仍使用原 ID、图标格式与尺寸及安全区回归。Wrangler dry-run 和 Docker Web 镜像构建通过。三个图标均由本地 Workers Static Assets、Docker Nginx 和局域网预览以正确 MIME 返回。 |
+| 实体 iPhone Safari、Android Chrome | iPhone Safari 已收到用户自测反馈和三张真机截图，检查范围见下方。相机权限、取景器、照片库、软键盘和真机耗时仍需逐项补记。Android Chrome 暂无真机结果。 |
 | 真实 Unsplash、远端 D1 与生产部署 | 未执行。按任务范围仅运行模拟数据、本地实例和 dry-run。 |
 
 | 页面证据 | iPhone WebKit 模拟 | Android Chromium 模拟 | 桌面 Chromium |
@@ -77,16 +79,18 @@ Windows 桌面 Chromium 实测，英语首次 1.46 秒，简中首次/再次 1.6
 
 ## 本地运行、升级和回滚
 
-1. `npm ci`、`npm run build`、`npm run preview:local`。调试账号为 `admin`，密码为 `password`。局域网地址和端口通过 README 中的预览环境变量设置。
+1. `npm ci`、`npm run build`、`npm run preview:local`。调试账号为 `admin`，密码为 `password`。局域网地址和端口通过 README 中的预览环境变量设置。含正式图标的本轮预览为 `http://192.168.199.77:5274/login`。
 2. Docker 与 Workers 各按 [部署文档](DEPLOYMENT.md) 在隔离的本地数据库验证。v4 未新增数据库迁移。若数据库尚未应用 v3 的 `0005_login_background.sql`，先使用当前仓库的既有迁移流程完成升级。
 3. 本地工作目录使用 `transtock`。改名时在本地 `.env` 固定原 Compose 项目名 `translator-dev`，仓库配置保持原样。其他已有实例可设置自己的 `COMPOSE_PROJECT_NAME` 或在命令中加 `-p` 指定原项目名。升级和回退都使用同一个项目名、卷、主密钥和 origin。
 4. 如需临时隐藏拍照，在 `src/features/advanced/ImageFileButtons.tsx` 的 `inputs` 中移除 `camera` 配置行再重新构建。保留 `gallery` 配置即可继续相册、桌面选图和粘贴。整版回滚使用同一数据库及密钥恢复前一版 Worker + 静态资源，或恢复配套的 Docker API 与 Nginx 镜像。
 
-## 图标审批
+## 正式图标
 
-五个原创 SVG 候选和四种尺寸对照集中在 [图标对照板](brand-candidates/comparison.png)。请按编号选择 01 双栏对译、02 文字互换、03 对照阅读、04 转译桥或 05 折页。候选只放在文档目录。
+所有者选定 **03 对照阅读**。登录页和工作台显示随主题着色的标志。浏览器使用 [SVG favicon](../public/favicon.svg) 和 [32px PNG](../public/favicon-32.png)，Safari 主屏幕使用 [180px 图标](../public/apple-touch-icon.png)。[原始候选对照](brand-candidates/comparison.png) 留作选型记录。
 
 ## 真机验收与后续
+
+2026-12-12，所有者报告 Safari 测试未发现问题，并提供三张真机截图。[工作台和拍照／相册入口](screenshots/v4/iphone-safari-device-workspace.png)、[更多工具侧栏](screenshots/v4/iphone-safari-device-tools.png)、[历史页](screenshots/v4/iphone-safari-device-history.png)。
 
 - 在 iPhone 上用 Safari、在 Android 上用 Chrome，连接预览电脑所在的局域网并登录。测试用文字可在另一屏幕显示或写在纸上，例如 `READING ROOM / OPEN AT 09:00`。
 - 先从工作台点「拍照」，取消后确认仍可输入文字，再拍取测试图。核对预览方向，旋转一次并裁出一行。点击「识别文字」，校对原文并确认译文区保持空白，再点翻译、复制并粘贴回空白输入框确认。
@@ -98,10 +102,11 @@ Windows 桌面 Chromium 实测，英语首次 1.46 秒，简中首次/再次 1.6
 
 | 真机检查 | iPhone Safari | Android Chrome |
 | --- | --- | --- |
-| 测试日期、手机型号、系统与浏览器版本 | 待填写 | 待填写 |
-| 局域网登录、相机拍照、相册选图 | 待测 | 待测 |
+| 测试日期、手机型号、系统与浏览器版本 | 2026-12-12，iPhone Safari。机型及版本待补 | 待填写 |
+| 局域网访问和导航 | 已通过。截图显示工作台、记录与学习导航、历史页和更多工具侧栏 | 待测 |
+| 相机拍照、相册选图 | 工作台入口已确认可见。系统取景和选图结果待补记 | 待测 |
 | 取消、重拍、拒权或相机不可用时的降级 | 待测 | 待测 |
 | 横图和竖图方向、旋转、裁切和恢复全图 | 待测 | 待测 |
 | 软键盘校对、手动翻译、复制和粘贴 | 待测 | 待测 |
 | OCR 语言、网络、首次与再次耗时 | 待测 | 待测 |
-| 截图或录屏、异常步骤 | 待填写 | 待填写 |
+| 截图或录屏、异常步骤 | 已收到三张真机页面截图。用户反馈未发现问题，拍照链路证据待补 | 待填写 |
