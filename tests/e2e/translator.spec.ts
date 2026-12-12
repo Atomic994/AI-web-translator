@@ -124,17 +124,23 @@ test("language menus search both sides and stay usable on a narrow screen", asyn
   await page.getByRole("heading", { name: "Text translation" }).click();
   await expect(targetMenu).toHaveCount(0);
 
-  const modes = page.getByRole("navigation", { name: "Translation modes" });
+  const header = page.getByRole("banner");
+  const moreTools = header.getByRole("button", { name: "More tools" });
+  const sidebar = page.getByRole("dialog", { name: "More tools" });
+  await expect(page.getByRole("main").getByRole("navigation", { name: "Translation modes" })).toHaveCount(0);
+  expect((await moreTools.boundingBox())!.x).toBeLessThan((await header.getByRole("link", { name: "TransStack", exact: true }).boundingBox())!.x);
+  await moreTools.press("Enter");
+  await expect(sidebar.getByRole("link", { name: "Text", exact: true })).toHaveAttribute("aria-current", "page");
+  await page.keyboard.press("Escape");
+  await expect(moreTools).toBeFocused();
   for (const [label, path, title] of [
     ["Image", "/image", "Image translation"],
     ["Document", "/document", "Document translation"],
     ["Compare", "/compare", "Compare models"],
   ]) {
-    if (label === "Image") await modes.getByRole("link", { name: label, exact: true }).click();
-    else {
-      await modes.getByRole("button", { name: "More tools" }).click();
-      await page.getByRole("dialog", { name: "More tools" }).getByRole("link", { name: label, exact: true }).click();
-    }
+    await moreTools.click();
+    await sidebar.getByRole("link", { name: label, exact: true }).click();
+    await expect(sidebar).toHaveCount(0);
     await expect(page).toHaveURL(new RegExp(`${path}$`));
     await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
     await target.click();
@@ -142,6 +148,10 @@ test("language menus search both sides and stay usable on a narrow screen", asyn
     await targetMenu.getByRole("button", { name: "Close language list" }).click();
     await expect(targetMenu).toHaveCount(0);
   }
+  await header.getByRole("navigation", { name: "Site navigation" }).getByRole("link", { name: "Translate" }).click();
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Text translation" })).toBeVisible();
+  await expect(sidebar).toHaveCount(0);
 });
 
 test("domain labels follow the interface language while custom names and request ids are preserved", async ({ page, baseURL }) => {

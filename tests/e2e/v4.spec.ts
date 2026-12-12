@@ -75,12 +75,15 @@ test("keeps workspace navigation and photo controls inside landscape safe areas"
   const takePhoto = page.getByRole("button", { name: "Take photo" });
   await expect(takePhoto).toBeVisible();
   const brandBounds = (await wordmark.boundingBox())!;
+  const tools = page.getByRole("button", { name: "More tools" });
+  const toolsBounds = (await tools.boundingBox())!;
   const accountBounds = (await account.boundingBox())!;
   expect(brandBounds.y).toBeGreaterThanOrEqual(40);
-  expect(brandBounds.x).toBeGreaterThanOrEqual(56);
+  expect(toolsBounds.x).toBeGreaterThanOrEqual(56);
+  expect(toolsBounds.y).toBeGreaterThanOrEqual(40);
   expect(accountBounds.x + accountBounds.width).toBeLessThanOrEqual(852 - 56);
   expect((await takePhoto.boundingBox())!.x).toBeGreaterThanOrEqual(56);
-  await page.getByRole("button", { name: "More tools" }).click();
+  await tools.click();
   const heading = page.getByRole("heading", { name: "More tools" });
   await expect(heading).toBeVisible();
   expect((await heading.boundingBox())!.x).toBeGreaterThanOrEqual(56);
@@ -133,7 +136,8 @@ test("mobile image navigation, crop, OCR and editable translation stay within th
   await expect(page.getByRole("button", { name: "Take photo" })).toBeHidden();
   await expect(page.getByRole("button", { name: "Choose photo" })).toBeHidden();
   expect(assets).toEqual([]);
-  await page.getByRole("link", { name: "Image", exact: true }).click();
+  await page.getByRole("banner").getByRole("button", { name: "More tools" }).click();
+  await page.getByRole("dialog", { name: "More tools" }).getByRole("link", { name: "Image", exact: true }).click();
   await expect(page).toHaveURL(/\/image$/);
   await expect(page.getByRole("button", { name: "Take photo" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Choose photo" })).toBeVisible();

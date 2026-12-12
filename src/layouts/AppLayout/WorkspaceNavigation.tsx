@@ -8,8 +8,6 @@ import type { Identity } from "../../../shared/contracts";
 const modes = [
   { to: "/", label: "text", icon: TextCursor },
   { to: "/image", label: "image", icon: Image },
-];
-const extraModes = [
   { to: "/document", label: "document", icon: FileText },
   { to: "/compare", label: "compare", icon: SplitSquareHorizontal },
 ];
@@ -21,7 +19,7 @@ const library = [
 const learningRoutes = ["/vocabulary", "/actions", "/glossary"];
 
 function navigationSection(path: string) {
-  if ([...modes, ...extraModes].some(mode => mode.to === path)) return "translate";
+  if (modes.some(mode => mode.to === path)) return "translate";
   if (library.some(item => item.to === path) || learningRoutes.includes(path)) return "library";
 }
 
@@ -30,7 +28,28 @@ export function WorkspaceHeader({ name, user, path, onLogout }: { name: string; 
   const section = navigationSection(path);
   return <header className="app-header">
     <div className="shell workspace-header">
-      <Link to="/" className="wordmark"><BrandMark size={28} /><span>{name}</span></Link>
+      <div className="workspace-heading">
+        <Dialog.Root>
+          <Dialog.Trigger className="workspace-sidebar-trigger" aria-label={t("v3.workbench.more")}>
+            <Menu size={21} aria-hidden="true" />
+          </Dialog.Trigger>
+          <Dialog.Portal>
+            <Dialog.Overlay className="tools-overlay" />
+            <Dialog.Content className="tools-sidebar" aria-describedby={undefined}>
+              <div className="tools-sidebar-header">
+                <Dialog.Title>{t("v3.workbench.more")}</Dialog.Title>
+                <Dialog.Close className="language-picker-close" aria-label={t("v3.workbench.closeTools")}><X size={20} aria-hidden="true" /></Dialog.Close>
+              </div>
+              <nav aria-label={t("v3.workbench.modes")}>
+                {modes.map(({ to, label, icon: Icon }) => <Dialog.Close key={to} asChild>
+                  <NavLink to={to} end><Icon size={18} aria-hidden="true" />{t(`v3.workbench.${label}`)}</NavLink>
+                </Dialog.Close>)}
+              </nav>
+            </Dialog.Content>
+          </Dialog.Portal>
+        </Dialog.Root>
+        <Link to="/" className="wordmark"><BrandMark size={28} /><span>{name}</span></Link>
+      </div>
       <nav className="workspace-primary-nav" aria-label={t("v3.navigation.site")}>
         <Link to="/" aria-current={section === "translate" ? "true" : undefined}>
           <Languages size={18} aria-hidden="true" />{t("v3.workbench.translate")}
@@ -67,30 +86,11 @@ export function WorkspaceHeader({ name, user, path, onLogout }: { name: string; 
 
 export function WorkspaceSectionNav({ path }: { path: string }) {
   const { t } = useTranslation();
-  const section = navigationSection(path);
-  if (!section) return null;
-  const translating = section === "translate";
-  return <nav className={`workspace-section-nav ${section}`} aria-label={t(`v3.workbench.${translating ? "modes" : "library"}`)}>
-    {translating ? modes.map(({ to, label, icon: Icon }) => <NavLink key={to} to={to} end>
-      <Icon size={17} aria-hidden="true" />{t(`v3.workbench.${label}`)}
-    </NavLink>) : library.map(({ to, label, icon: Icon }) => <Link key={to} to={to}
+  if (navigationSection(path) !== "library") return null;
+  return <nav className="workspace-section-nav" aria-label={t("v3.workbench.library")}>
+    {library.map(({ to, label, icon: Icon }) => <Link key={to} to={to}
       aria-current={path === to ? "page" : label === "learning" && learningRoutes.includes(path) ? "true" : undefined}>
       <Icon size={17} aria-hidden="true" />{t(`v3.navigation.${label}`)}
     </Link>)}
-    {translating && <Dialog.Root>
-      <Dialog.Trigger className="workspace-more"><Menu size={17} aria-hidden="true" />{t("v3.workbench.more")}</Dialog.Trigger>
-      <Dialog.Portal>
-        <Dialog.Overlay className="tools-overlay" />
-        <Dialog.Content className="tools-sidebar" aria-describedby={undefined}>
-          <div className="photo-review-title">
-            <Dialog.Title>{t("v3.workbench.more")}</Dialog.Title>
-            <Dialog.Close className="language-picker-close" aria-label={t("v3.workbench.closeTools")}><X size={20} /></Dialog.Close>
-          </div>
-          {extraModes.map(({ to, label, icon: Icon }) => <Dialog.Close key={to} asChild>
-            <NavLink to={to}><Icon size={18} aria-hidden="true" />{t(`v3.workbench.${label}`)}</NavLink>
-          </Dialog.Close>)}
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>}
   </nav>;
 }
