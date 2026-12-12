@@ -19,8 +19,7 @@ const DictionaryPanel = lazy(() => import("@/features/learning/DictionaryPanel")
 
 interface Catalog {
   models: PublicModel[]; defaultId: string | null; defaultFallback: boolean;
-  site: { maxInput: number; autoTranslate: boolean; history: boolean };
-  quota: { requests: number; chars: number; resetsAt: number };
+  site: { maxInput: number; autoTranslate: boolean };
 }
 
 export default function Translator({ restored }: { restored?: HistoryItem }) {
@@ -293,10 +292,6 @@ export default function Translator({ restored }: { restored?: HistoryItem }) {
     {catalog && !model && <p className="notice" role="status">{l("暂无可用公共模型，请联系管理员。", "No public models are available. Contact your administrator.")}</p>}
     {model && (catalog?.defaultFallback || !!preferredModel && preferredModel !== modelId) && <p className="notice">{l("首选模型已停用，已切换至可用模型。", "The preferred model is unavailable. An available model was selected.")}</p>}
     {((result?.failure && result.status !== "cancelled") || notice) && <p role="status" className="notice">{notice || humanError(result?.failure, zh)} <Link to="/settings">{l("设置", "Settings")}</Link></p>}
-    <div className="privacy muted">
-      <p>{l("原文会发送给所选模型服务。", "Source text is sent to the selected model service.")} {prefs.historyEnabled ? l("已开启云端历史。", "Cloud history is enabled.") : l("云端历史已关闭，主动收藏仍会保存所选原文和译文。", "Cloud history is off. Favoriting saves the selected source text and translation.")}</p>
-      {catalog && <p>{l("今日剩余额度", "Remaining today")} · {catalog.quota.requests} {l("次", "requests")} · {catalog.quota.chars.toLocaleString()} {l("字符", "characters")} · {l("UTC 午夜重置", "Resets at midnight UTC")}</p>}
-    </div>
     <div className="control-row">
       <button type="button" aria-expanded={!!dictionary} onClick={() => {
         if (dictionary) setDictionary(undefined);

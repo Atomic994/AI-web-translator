@@ -1,8 +1,15 @@
 import type { LoginPhoto } from "../../shared/loginBackground";
 
-const localBase = "/login-cover/between-languages-";
-export const localLoginSrc = `${localBase}960.webp`;
-export const localLoginSrcSet = [960, 1440, 1920].map(width => `${localBase}${width}.webp ${width}w`).join(", ");
+export const localLoginCovers = ["between-languages", "reading-desk"] as const;
+export type LocalLoginCover = typeof localLoginCovers[number];
+
+export function localLoginSrc(cover: LocalLoginCover, width = 960) {
+  return `/login-cover/${cover}-${width}.webp`;
+}
+
+export function localLoginSrcSet(cover: LocalLoginCover) {
+  return [960, 1440, 1920].map(width => `${localLoginSrc(cover, width)} ${width}w`).join(", ");
+}
 
 export function sizedLoginPhoto(photo: LoginPhoto, width: number) {
   const url = new URL(photo.imageUrl);

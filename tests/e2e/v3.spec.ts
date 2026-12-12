@@ -6,7 +6,7 @@ import { browserAdminSession, unsplashCollection, unsplashKey } from "../unsplas
 
 const origin = "http://localhost:5270";
 const headers = { Origin: origin };
-const localCover = "**/login-cover/between-languages-*.webp";
+const localCover = "**/login-cover/*.webp";
 const remoteCover = "https://images.unsplash.com/**";
 const coverFixture = "public/login-cover/between-languages-960.webp";
 const adminState = { name: "translator", value: browserAdminSession, url: origin };
@@ -38,7 +38,7 @@ test("auth splits at 768 pixels, fetches one desktop asset and tolerates missing
   await page.setViewportSize({ width: 767, height: 844 });
   const photos: string[] = [];
   page.on("request", request => {
-    if (request.url().includes("/between-languages-") || request.url().startsWith("https://images.unsplash.com/")) photos.push(request.url());
+    if (request.url().includes("/login-cover/") || request.url().startsWith("https://images.unsplash.com/")) photos.push(request.url());
   });
   for (const [path, title] of [["/login", "Sign in"], ["/register", "Create an account"], ["/reset-password", "Reset password"]]) {
     await page.goto(path);
@@ -46,17 +46,21 @@ test("auth splits at 768 pixels, fetches one desktop asset and tolerates missing
     await expect(page.locator(".auth-backdrop img")).toHaveCount(0);
   }
   expect(photos).toEqual([]);
-  for (const [width, height] of [[768, 1024], [1440, 900], [1920, 1080]]) {
+  for (const [width, height, name] of [[768, 1024, "between-languages"], [1440, 900, "reading-desk"], [1920, 1080, "between-languages"]] as const) {
     await page.goto("about:blank");
     await page.setViewportSize({ width, height });
     photos.length = 0;
     await page.goto("/login");
     const cover = page.locator(".auth-backdrop img");
+    await expect(cover).toHaveAttribute("src", new RegExp(`/login-cover/${name}-`));
     await expect.poll(() => cover.evaluate(image => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
     expect(photos).toHaveLength(1);
     expect((await page.locator(".auth-backdrop").boundingBox())?.width).toBe(width / 2);
     expect((await page.getByRole("heading", { level: 1 }).boundingBox())?.width).toBeLessThanOrEqual(334);
   }
+  await page.route("**/login-cover/reading-desk-*.webp", route => route.abort());
+  await page.reload();
+  await expect(page.locator(".auth-backdrop img")).toHaveAttribute("src", /between-languages/);
   await page.route(localCover, route => route.abort());
   await page.goto("/login");
   await expect(page.getByLabel("Username", { exact: true })).toBeEditable();
@@ -112,6 +116,7 @@ test("auth handles closed registration, bad credentials and a one-time password 
     await expect(page.getByRole("status")).toContainText("Password reset");
     await signIn(page, username, newPassword);
     await expect(page.getByRole("heading", { name: "Text translation" })).toBeVisible();
+    await expect(page.getByText(/Source text is sent|Remaining today/)).toHaveCount(0);
     expect((await page.request.post("/api/auth/reset-password", {
       headers, data: { token, password, confirmPassword: password },
     })).status()).toBe(400);
@@ -381,7 +386,62 @@ test("account settings reconcile the model list, persist speech and migrate only
   } finally { await admin.dispose(); }
 });
 
-test("Unsplash can publish with attribution and recover from CDN errors without affecting login", async ({ page, browser }) => {
+test("speech preview uses the draft text, selected voice and speed and stops when leaving settings", async ({ page }) => {
+  await page.addInitScript(() => {
+    const voice = { voiceURI: "fixture-fr", name: "Fixture French", lang: "fr-FR" };
+    let utterance: SpeechSynthesisUtterance | undefined;
+    Object.defineProperty(window, "SpeechSynthesisUtterance", { configurable: true, value: class {
+      constructor(public text: string) {}
+    } });
+    Object.defineProperty(window, "speechSynthesis", { configurable: true, value: Object.assign(new EventTarget(), {
+      getVoices: () => [voice],
+      speak(sample: SpeechSynthesisUtterance) {
+        utterance = sample;
+        document.documentElement.dataset.speechTest = JSON.stringify([sample.text, sample.voice?.voiceURI, sample.lang, sample.rate]);
+      },
+      cancel() {
+        if (!utterance) return;
+        document.documentElement.dataset.speechStopped = "true";
+        utterance = undefined;
+      },
+    }) });
+    window.addEventListener("test-speech-error", () => {
+      utterance?.onerror?.call(utterance, new Event("error") as SpeechSynthesisErrorEvent);
+      utterance = undefined;
+    });
+  });
+  await page.context().addCookies([adminState]);
+  await page.setViewportSize({ width: 390, height: 844 });
+  let preferences = await page.request.get("/api/me/preferences").then(response => response.json());
+  await page.goto("/settings?section=voice");
+  await page.route("**/api/me/preferences", route => {
+    if (route.request().method() !== "PATCH") return route.continue();
+    preferences = { ...preferences, ...route.request().postDataJSON() };
+    return route.fulfill({ json: preferences });
+  });
+  await page.getByLabel("Preferred voice").selectOption("fixture-fr");
+  await page.getByLabel("Speech speed").selectOption("1.25");
+  const text = page.getByLabel("Test text");
+  const play = page.getByRole("button", { name: "Test voice" });
+  await text.fill(" ");
+  await expect(play).toBeDisabled();
+  await text.fill("  Bonjour, voici mon texte.  ");
+  await play.click();
+  await expect(html(page)).toHaveAttribute("data-speech-test", JSON.stringify(["Bonjour, voici mon texte.", "fixture-fr", "fr-FR", 1.25]));
+  await page.getByRole("button", { name: "Stop test" }).click();
+  await expect(html(page)).toHaveAttribute("data-speech-stopped", "true");
+  await play.click();
+  await page.evaluate(() => window.dispatchEvent(new Event("test-speech-error")));
+  await expect(page.getByRole("alert")).toContainText("Could not play the selected voice.");
+  await play.click();
+  await page.evaluate(() => delete document.documentElement.dataset.speechStopped);
+  await page.getByRole("button", { name: "Back to settings" }).click();
+  await expect(html(page)).toHaveAttribute("data-speech-stopped", "true");
+  await page.getByRole("button", { name: "Speech", exact: true }).click();
+  await expect(text).toHaveValue(/^Hello!/);
+});
+
+test("Unsplash coexists with built-in previews and falls back on CDN errors and timeouts", async ({ page, browser }) => {
   await page.context().addCookies([adminState]);
   const response = { body: readFileSync(coverFixture),
     headers: { "access-control-allow-origin": origin, "content-type": "image/webp" } };
@@ -389,7 +449,16 @@ test("Unsplash can publish with attribution and recover from CDN errors without 
   const visitor = await browser.newContext({ baseURL: origin, viewport: { width: 1440, height: 900 } });
   try {
     await page.goto("/admin?tab=settings&section=background");
-    await page.getByRole("radio", { name: "Unsplash", exact: true }).check();
+    const gallery = page.getByRole("group", { name: "Built-in backgrounds" });
+    await expect(gallery.getByRole("button")).toHaveCount(2);
+    const localPreview = gallery.getByRole("button", { name: "The reading desk Preview" });
+    await localPreview.click();
+    await expect(localPreview).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("heading", { name: "Built-in desktop crop preview" })).toBeVisible();
+    await expect.poll(() => page.locator(".unsplash-preview img").first()
+      .evaluate(image => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+    const prefer = page.getByRole("checkbox", { name: "Prefer Unsplash when available" });
+    await prefer.check();
     const key = page.getByLabel("Unsplash Access Key");
     await expect(key).toHaveAttribute("type", "password");
     await key.fill(unsplashKey);
@@ -399,26 +468,35 @@ test("Unsplash can publish with attribution and recover from CDN errors without 
     await expect(candidate).toBeVisible();
     expect((await visitor.request.get("/api/site").then(response => response.json())).loginPhoto).toBeUndefined();
     await candidate.click();
-    await expect(page.getByRole("heading", { name: "Desktop crop preview" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Desktop crop preview", exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Save and apply" }).click();
     await expect(page.getByText("The Unsplash background is published.")).toBeVisible();
     await expect(key).toBeEmpty();
+    await expect(localPreview).toHaveAttribute("aria-pressed", "true");
 
     const login = await visitor.newPage();
     const images: string[] = [];
-    let broken = false;
-    await login.route(remoteCover, route => {
+    let mode: "ok" | "broken" | "slow" = "ok";
+    let release = () => {};
+    await login.route(remoteCover, async route => {
       images.push(route.request().url());
-      return broken ? route.abort() : route.fulfill(response);
+      if (mode === "slow") await new Promise<void>(resolve => { release = resolve; });
+      if (mode !== "ok") await route.abort().catch(() => {});
+      else await route.fulfill(response);
     });
     await login.goto("/login");
     await expect(login.getByRole("link", { name: "Fixture Photographer" })).toHaveAttribute("href", /utm_source=ai-web-translator/);
     expect(images).toHaveLength(1);
     expect(images[0]).toContain("ixid=fixture-tracking");
-    broken = true;
+    mode = "broken";
     await login.reload();
-    await expect(login.locator(".auth-image")).toHaveAttribute("src", /between-languages/);
+    await expect(login.locator(".auth-image")).toHaveAttribute("src", /\/login-cover\/between-languages-/);
     expect(images).toHaveLength(2);
+    mode = "slow";
+    await login.reload({ waitUntil: "domcontentloaded" });
+    await expect(login.locator(".auth-image")).toHaveAttribute("src", /\/login-cover\/reading-desk-/);
+    await expect(login.getByRole("link", { name: "Fixture Photographer" })).toHaveCount(0);
+    release();
     await signIn(login, "e2e-admin");
     await expect(login.getByRole("heading", { name: "Text translation" })).toBeVisible();
 
@@ -427,15 +505,16 @@ test("Unsplash can publish with attribution and recover from CDN errors without 
     await visitor.clearCookies();
     const mobileRequests: string[] = [];
     mobile.on("request", request => {
-      if (request.url().includes("between-languages") || request.url().startsWith("https://images.unsplash.com/")) mobileRequests.push(request.url());
+      if (request.url().includes("/login-cover/") || request.url().startsWith("https://images.unsplash.com/")) mobileRequests.push(request.url());
     });
     await mobile.goto("/login");
     await expect(mobile.getByRole("heading", { name: "Sign in" })).toBeVisible();
     await expect(mobile.locator(".auth-image")).toHaveCount(0);
     expect(mobileRequests).toEqual([]);
-    await page.getByRole("button", { name: "Switch to local background" }).click();
+    await prefer.uncheck();
+    await page.getByRole("button", { name: "Save and apply" }).click();
     await expect(page.getByText("Local background active", { exact: true })).toBeVisible();
-    await page.getByRole("radio", { name: "Unsplash", exact: true }).check();
+    await prefer.check();
     await expect(key).toHaveAttribute("placeholder", "Configured · leave blank to keep");
     page.once("dialog", dialog => dialog.accept());
     await page.getByRole("button", { name: "Remove saved key" }).click();

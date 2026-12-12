@@ -110,6 +110,9 @@
 .unsplash-candidate { display: grid; gap: 4px; min-width: 0; margin: 0; }
 .unsplash-photos button[aria-pressed=true] { outline: 2px solid var(--primary); }
 .unsplash-photos img { width: 100%; height: 115px; object-fit: cover; background: var(--muted); border-radius: 6px; }
+.local-cover-gallery { grid-template-columns: repeat(auto-fit, minmax(min(100%, 120px), 1fr)); }
+.main-content .local-cover-gallery button { justify-content: stretch; }
+.local-cover-gallery img { object-position: center 49%; }
 .unsplash-preview { border: 1px solid var(--border); border-radius: 10px; overflow: hidden; max-inline-size: 530px; }
 .unsplash-preview-shell { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); height: clamp(140px, 24vw, 235px); }
 .unsplash-preview-photo { background: #446359; overflow: hidden; }

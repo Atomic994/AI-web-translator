@@ -31,7 +31,14 @@
     "title": "管理后台", "groups": {"usage": "概览", "users": "用户", "invites": "邀请码", "providers": "供应商", "models": "模型", "domains": "领域模板", "settings": "站点设置", "audit": "审计"},
     "site": {"site": "站点与注册", "defaults": "翻译默认值", "usage": "用量与并发", "retention": "历史保留与超时", "session": "会话策略", "background": "登录背景"}, "save": "保存设置", "unsaved": "有未保存的修改"
   },
+  "speechPreview": {
+    "text": "测试文本", "example": "你好！听听你刚刚选择的声音和发音速度。", "play": "试听语音", "stop": "停止试听", "unsupported": "当前浏览器不支持语音播放。", "failed": "这次试听播放失败。请换一个声音，或检查设备的语音设置。"
+  },
+  "translationPrivacy": "翻译时，原文会发送给所选模型服务。关闭云端历史后，主动收藏仍会将原文和译文保存到账号。",
+  "localCovers": {
+    "title": "本地背景图库", "description": "Unsplash 停用、不可用或加载超时时，桌面登录、注册和重置密码页面会轮换显示这些封面。", "preview": "预览", "previewTitle": "本地背景桌面裁切预览", "between-languages": "跨越语言", "reading-desk": "阅读桌"
+  },
   "unsplash": {
-    "scope": "应用到桌面的登录、邀请码注册和密码重置页。", "source": "图片来源", "local": "项目本地背景", "remotePublished": "Unsplash 已生效", "localPublished": "本地背景已生效", "key": "Unsplash Access Key", "keyConfigured": "已配置，留空沿用", "keyPlaceholder": "填写 Access Key", "collection": "图集 ID", "developerApp": "Unsplash 开发者应用", "keyHelp": "填写自己的 Access Key 和图集 ID。保存时密钥在服务端加密。", "test": "测试连接", "testOk": "连接成功，选择一张照片预览。", "candidates": "图集照片", "desktopPreview": "桌面裁切预览", "mobileNote": "手机仅显示表单，无需加载桌面图片。", "imageFailed": "远程照片加载失败，预览已切换到本地背景。", "apply": "保存并应用", "disable": "切回本地背景", "clear": "移除 Key", "confirmClear": "移除 Unsplash Access Key 并切回本地背景？", "working": "处理中…", "applied": "已发布 Unsplash 登录背景。", "cleared": "Key 已移除，本地背景已生效。", "localSaved": "本地背景已生效。", "unsaved": "有未保存的修改", "reload": "重新加载配置", "reloaded": "已重新获取发布配置。", "loadFailed": "登录背景配置加载失败。"
+    "scope": "可在桌面优先显示已发布的 Unsplash 照片，本地图库继续作为备用。", "prefer": "可用时优先显示 Unsplash", "remotePublished": "Unsplash 已生效", "localPublished": "本地背景已生效", "key": "Unsplash Access Key", "keyConfigured": "已配置，留空沿用", "keyPlaceholder": "填写 Access Key", "collection": "图集 ID", "developerApp": "Unsplash 开发者应用", "keyHelp": "填写自己的 Access Key 和图集 ID。保存时密钥在服务端加密。", "test": "测试连接", "testOk": "连接成功，选择一张照片预览。", "candidates": "图集照片", "desktopPreview": "桌面裁切预览", "mobileNote": "手机仅显示表单，无需加载桌面图片。", "imageFailed": "远程照片加载失败，预览已切换到本地背景。", "apply": "保存并应用", "clear": "移除 Key", "confirmClear": "移除 Unsplash Access Key 并切回本地背景？", "working": "处理中…", "applied": "已发布 Unsplash 登录背景。", "cleared": "Key 已移除，本地背景已生效。", "localSaved": "本地背景已生效。", "unsaved": "有未保存的修改", "reload": "重新加载配置", "reloaded": "已重新获取发布配置。", "loadFailed": "登录背景配置加载失败。"
   }
 }

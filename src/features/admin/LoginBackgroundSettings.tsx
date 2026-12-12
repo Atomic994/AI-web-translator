@@ -1,26 +1,55 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { api, ApiError } from "@/lib/api";
 import { createRequestId } from "@/lib/requestId";
 import { PhotoCredit } from "@/features/auth/LoginBackdrop";
-import { localLoginSrc, sizedLoginPhoto } from "@/lib/loginBackground";
+import { localLoginCovers, localLoginSrc, sizedLoginPhoto, type LocalLoginCover } from "@/lib/loginBackground";
 import type { LoginBackgroundSettings, LoginPhoto } from "../../../shared/loginBackground";
 
 const endpoint = "/admin/login-background";
+
+function CropPreview({ image, caption }: { image: ReactNode; caption: ReactNode }) {
+  return <figure className="unsplash-preview">
+    <div className="unsplash-preview-shell" aria-hidden="true">
+      <div className="unsplash-preview-photo">{image}</div>
+      <div className="unsplash-preview-form"><i /><i /><i /></div>
+    </div>
+    <figcaption>{caption}</figcaption>
+  </figure>;
+}
 
 function PhotoPreview({ photo }: { photo: LoginPhoto }) {
   const { t } = useTranslation();
   const [broken, setBroken] = useState(false);
   const [localBroken, setLocalBroken] = useState(false);
-  return <figure className="unsplash-preview">
-    <div className="unsplash-preview-shell" aria-hidden="true">
-      <div className="unsplash-preview-photo">{!localBroken && (broken
-        ? <img src={localLoginSrc} alt="" onError={() => setLocalBroken(true)} />
-        : <img src={sizedLoginPhoto(photo, 800)} alt="" referrerPolicy="no-referrer" crossOrigin="anonymous" onError={() => setBroken(true)} />)}</div>
-      <div className="unsplash-preview-form"><i /><i /><i /></div>
+  return <CropPreview image={broken
+    ? !localBroken && <img src={localLoginSrc(localLoginCovers[0])} alt="" onError={() => setLocalBroken(true)} />
+    : <img src={sizedLoginPhoto(photo, 800)} alt="" referrerPolicy="no-referrer" crossOrigin="anonymous" onError={() => setBroken(true)} />}
+    caption={broken ? <span className="error">{t("v3.unsplash.imageFailed")}</span> : <PhotoCredit photo={photo} />} />;
+}
+
+function LocalCoverGallery() {
+  const { t } = useTranslation();
+  const [preview, setPreview] = useState<LocalLoginCover>();
+  return <section className="surface settings-card form-stack">
+    <h3>{t("v3.localCovers.title")}</h3>
+    <p className="muted">{t("v3.localCovers.description")}</p>
+    <div className="unsplash-photos local-cover-gallery" role="group" aria-label={t("v3.localCovers.title")}>
+      {localLoginCovers.map(cover => {
+        const name = t(`v3.localCovers.${cover}`);
+        return <button key={cover} type="button" aria-pressed={preview === cover}
+          onClick={() => setPreview(preview === cover ? undefined : cover)}>
+          <img src={localLoginSrc(cover)} alt="" loading="lazy" />
+          <span>{name}</span><small>{t("v3.localCovers.preview")}</small>
+        </button>;
+      })}
     </div>
-    <figcaption>{broken ? <span className="error">{t("v3.unsplash.imageFailed")}</span> : <PhotoCredit photo={photo} />}</figcaption>
-  </figure>;
+    {preview && <div className="form-stack">
+      <h4>{t("v3.localCovers.previewTitle")}</h4>
+      <CropPreview image={<img src={localLoginSrc(preview)} alt="" />} caption={t(`v3.localCovers.${preview}`)} />
+    </div>}
+    <p className="muted">{t("v3.unsplash.mobileNote")}</p>
+  </section>;
 }
 
 export default function LoginBackgroundSettingsPanel() {
@@ -68,7 +97,7 @@ export default function LoginBackgroundSettingsPanel() {
     } catch (cause) { fail(cause); }
     finally { setBusy(false); }
   }
-  async function save(event: FormEvent<HTMLFormElement> | null, action: "apply" | "local" | "clear") {
+  async function save(event: FormEvent<HTMLFormElement> | null, action: "apply" | "clear") {
     event?.preventDefault();
     if (!saved || busy || (action === "apply" && enabled && !selected)) return;
     if (action === "clear" && !window.confirm(s("confirmClear"))) return;
@@ -76,8 +105,8 @@ export default function LoginBackgroundSettingsPanel() {
     try {
       const useRemote = action === "apply" && enabled;
       const result = await api<LoginBackgroundSettings>(endpoint, { method: "PATCH", body: {
-        revision: saved.revision, enabled: useRemote, collectionId: action === "apply" ? collectionId.trim() : saved.collectionId,
-        accessKey: action === "apply" ? accessKey : undefined, clearKey: action === "clear" || undefined,
+        revision: saved.revision, enabled: useRemote, collectionId: useRemote ? collectionId.trim() : saved.collectionId,
+        accessKey: useRemote ? accessKey : undefined, clearKey: action === "clear" || undefined,
         photoId: useRemote ? selected?.id : undefined, attemptId: useRemote ? createRequestId() : undefined,
       } });
       receive(result); setFeedback({ text: s(useRemote ? "applied" : action === "clear" ? "cleared" : "localSaved") });
@@ -98,18 +127,17 @@ export default function LoginBackgroundSettingsPanel() {
     {feedback.text === "loadFailed" ? s("loadFailed") : feedback.text}
     {(feedback.conflict || !saved) && <> <button type="button" onClick={() => void reload()} disabled={busy}>{s("reload")}</button></>}
   </p>;
-  if (!saved) return notice || <p role="status">{t("v3.navigation.loading")}</p>;
-  const dirty = enabled !== saved.enabled || !!accessKey || collectionId !== saved.collectionId || (enabled && selected?.id !== saved.photo?.id);
+  const editingPhoto = enabled && (!!accessKey || collectionId !== saved?.collectionId || selected?.id !== saved?.photo?.id);
+  const dirty = enabled !== saved?.enabled || editingPhoto;
   return <>
+    <LocalCoverGallery />
     {notice}
-    <form className="surface settings-card form-stack unsplash-settings" onSubmit={event => void save(event, "apply")}>
+    {!saved && !notice && <p role="status">{t("v3.navigation.loading")}</p>}
+    {saved && <form className="surface settings-card form-stack unsplash-settings" onSubmit={event => void save(event, "apply")}>
       <div className="settings-title-row"><h3>Unsplash</h3><span className="status-chip">{s(saved.enabled ? "remotePublished" : "localPublished")}</span></div>
       <p className="muted">{s("scope")}</p>
-      <fieldset disabled={busy} className="form-stack">
-        <legend>{s("source")}</legend>
-        <label className="check"><input type="radio" name="loginSource" checked={!enabled} onChange={() => setEnabled(false)} />{s("local")}</label>
-        <label className="check"><input type="radio" name="loginSource" checked={enabled} onChange={() => setEnabled(true)} />Unsplash</label>
-      </fieldset>
+      <label className="check"><input type="checkbox" checked={enabled} disabled={busy}
+        onChange={event => setEnabled(event.target.checked)} />{s("prefer")}</label>
       {enabled && <>
         <div className="unsplash-fields">
           <label>{s("key")}<input value={accessKey} type="password" name="unsplashAccessKey" autoComplete="new-password" autoCapitalize="off"
@@ -130,15 +158,13 @@ export default function LoginBackgroundSettingsPanel() {
             <figcaption><PhotoCredit photo={photo} /></figcaption>
           </figure>)}
         </div>}
-        {selected && <div className="form-stack"><h4>{s("desktopPreview")}</h4><PhotoPreview key={selected.id} photo={selected} />
-          <p className="muted">{s("mobileNote")}</p></div>}
+        {selected && <div className="form-stack"><h4>{s("desktopPreview")}</h4><PhotoPreview key={selected.id} photo={selected} /></div>}
       </>}
       <div className="control-row unsplash-actions">
         <button className="primary" type="submit" disabled={busy || !dirty || (enabled && !selected)}>{s(busy ? "working" : "apply")}</button>
-        {saved.enabled && <button type="button" onClick={() => void save(null, "local")} disabled={busy}>{s("disable")}</button>}
         {saved.configured && <button type="button" onClick={() => void save(null, "clear")} disabled={busy}>{s("clear")}</button>}
         {dirty && <span className="muted">{s("unsaved")}</span>}
       </div>
-    </form>
+    </form>}
   </>;
 }

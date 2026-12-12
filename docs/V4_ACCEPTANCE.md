@@ -69,6 +69,8 @@ Windows 桌面 Chromium 实测，英语首次 1.46 秒，简中首次/再次 1.6
 | 领域与正式图标专项 | 构建和 lint 通过。15 个界面语言文件的领域字典齐全。Chromium、Firefox、WebKit 共 7 项通过、2 项按计划跳过，验证领域随界面语言显示、自定义名称保留、请求仍使用原 ID、图标格式与尺寸及安全区回归。Wrangler dry-run 和 Docker Web 镜像构建通过。三个图标均由本地 Workers Static Assets、Docker Nginx 和局域网预览以正确 MIME 返回。 |
 | 手机菜单与拍照入口复测 | Chromium、Firefox、WebKit 共 16 项通过、2 项按计划跳过。验证打开翻译选项后焦点停在面板、Tab 可进入内部字段、320px 和 390px 下账号菜单与按钮对齐，以及从图片页选择测试图并经 OCR、校对和手动翻译。另在中文 WebKit 的 iPhone 触屏模拟中验证三项反馈，新版真机结果待补。构建、lint、Wrangler dry-run、本地 Docker Web 构建通过。 |
 | 左上角侧栏复测 | 构建和 lint 通过。Chromium、Firefox、WebKit 共 13 项通过、2 项按计划跳过。验证根页默认文本、侧栏的工具导航和键盘收起、各工具路由、窄屏账号菜单和从图片页选图至手动翻译。中文 WebKit 的 iPhone 触屏模拟验证左上角入口、同级工具和无横向溢出。 |
+| 工作台提示、语音试听和登录图库 | 构建、lint、8 项单测和 7 项集成测试通过。全量 E2E 首轮 77 项通过、10 项按计划跳过，3 项因测试脚本同时匹配两个裁切预览标题而失败。修正后 Chromium、Firefox、WebKit 专项共 9 项通过，覆盖浏览器语音模拟、背景轮换、Unsplash 署名、CDN 报错和超时回退、手机认证页零背景请求。设备实际发音待测。 |
+| 登录背景双部署复测 | Wrangler dry-run、本地 D1 迁移、Docker Compose 配置和 Web 镜像构建通过。Worker 重新启动后使用最终静态资源。两套部署的健康检查、站点配置、新封面的 WebP MIME，以及桌面浏览器刷新后两张封面的实际加载均通过。Docker 烟测用临时网络避开本机既有重叠子网。 |
 | 实体 iPhone Safari、Android Chrome | iPhone Safari 已收到用户自测反馈和三张真机截图，检查范围见下方。相机权限、取景器、照片库、软键盘和真机耗时仍需逐项补记。Android Chrome 暂无真机结果。 |
 | 真实 Unsplash、远端 D1 与生产部署 | 未执行。按任务范围仅运行模拟数据、本地实例和 dry-run。 |
 
@@ -80,9 +82,11 @@ Windows 桌面 Chromium 实测，英语首次 1.46 秒，简中首次/再次 1.6
 | OCR 后校对 | [查看](screenshots/v4/iphone-webkit-emulation-proofread.png) | [查看](screenshots/v4/android-chromium-emulation-proofread.png) | [查看](screenshots/v4/desktop-chromium-proofread.png) |
 | 翻译与复制 | [查看](screenshots/v4/iphone-webkit-emulation-result.png) | [查看](screenshots/v4/android-chromium-emulation-result.png) | [查看](screenshots/v4/desktop-chromium-result.png) |
 
+2026-12-12 的新界面浏览器截图包括[浅色桌面登录与《阅读桌》](screenshots/v4/desktop-login-reading-desk.png)、[深色手机尺寸的本地背景图库](screenshots/v4/mobile-settings-background-gallery.png)和[深色手机尺寸的语音试听](screenshots/v4/mobile-settings-speech-preview.png)。手机尺寸截图来自 390 px 触屏模拟。
+
 ## 本地运行、升级和回滚
 
-1. `npm ci`、`npm run build`、`npm run preview:local`。调试账号为 `admin`，密码为 `password`。局域网地址和端口通过 README 中的预览环境变量设置。含正式图标的本轮预览为 `http://192.168.199.77:5274/login`。
+1. `npm ci`、`npm run build`、`npm run preview:local`。调试账号为 `admin`，密码为 `password`。局域网地址和端口通过 README 中的预览环境变量设置。含本地封面轮换和语音试听的本轮预览为 `http://192.168.199.77:5275/login`。
 2. Docker 与 Workers 各按 [部署文档](DEPLOYMENT.md) 在隔离的本地数据库验证。v4 未新增数据库迁移。若数据库尚未应用 v3 的 `0005_login_background.sql`，先使用当前仓库的既有迁移流程完成升级。
 3. 本地工作目录使用 `transtock`。改名时在本地 `.env` 固定原 Compose 项目名 `translator-dev`，仓库配置保持原样。其他已有实例可设置自己的 `COMPOSE_PROJECT_NAME` 或在命令中加 `-p` 指定原项目名。升级和回退都使用同一个项目名、卷、主密钥和 origin。
 4. 如需临时隐藏拍照，在 `src/features/advanced/ImageFileButtons.tsx` 的 `inputs` 中移除 `camera` 配置行再重新构建。保留 `gallery` 配置即可继续相册、桌面选图和粘贴。整版回滚使用同一数据库及密钥恢复前一版 Worker + 静态资源，或恢复配套的 Docker API 与 Nginx 镜像。
@@ -93,7 +97,7 @@ Windows 桌面 Chromium 实测，英语首次 1.46 秒，简中首次/再次 1.6
 
 ## 真机验收与后续
 
-2026-12-12，所有者提供三张 Safari 真机页面截图。[旧版工作台和当时的拍照／相册入口](screenshots/v4/iphone-safari-device-workspace.png)、[旧版更多工具侧栏](screenshots/v4/iphone-safari-device-tools.png)、[历史页](screenshots/v4/iphone-safari-device-history.png)。所有者随后反馈翻译选项自动打开内部菜单、账号菜单偏宽和拍照入口重复，并确认修改后这三处交互在手机端复测通过。根据最新反馈，工具导航现移至左上角。
+2026-12-12，所有者提供三张 Safari 真机页面截图。[旧版工作台和当时的拍照／相册入口](screenshots/v4/iphone-safari-device-workspace.png)、[旧版更多工具侧栏](screenshots/v4/iphone-safari-device-tools.png)、[历史页](screenshots/v4/iphone-safari-device-history.png)。所有者随后反馈翻译选项自动打开内部菜单、账号菜单偏宽和拍照入口重复，并确认修改后这三处交互在手机端复测通过。工具导航移至左上角后，所有者再次在手机端确认侧栏等界面通过。
 
 - 在 iPhone 上用 Safari、在 Android 上用 Chrome，连接预览电脑所在的局域网并登录。测试用文字可在另一屏幕显示或写在纸上，例如 `READING ROOM / OPEN AT 09:00`。
 - 先打开工作台左上角的侧栏，进入「图片」再点「拍照」。取消后确认仍可输入文字，再拍取测试图。核对预览方向，旋转一次并裁出一行。点击「识别文字」，校对原文并确认译文区保持空白，再点翻译、复制并粘贴回空白输入框确认。
@@ -106,7 +110,7 @@ Windows 桌面 Chromium 实测，英语首次 1.46 秒，简中首次/再次 1.6
 | 真机检查 | iPhone Safari | Android Chrome |
 | --- | --- | --- |
 | 测试日期、手机型号、系统与浏览器版本 | 2026-12-12，iPhone Safari。机型及版本待补 | 待填写 |
-| 局域网访问和导航 | 已通过。截图显示工作台、记录与学习导航、历史页和旧版侧栏。左上角侧栏的真机检查待补 | 待测 |
+| 局域网访问和导航 | 已通过。截图显示工作台、记录与学习导航、历史页和旧版侧栏。左上角侧栏由所有者后来在手机上复测确认 | 待测 |
 | 相机拍照、相册选图 | 旧版工作台入口已确认可见。新版图片页入口、系统取景和选图结果待复测 | 待测 |
 | 取消、重拍、拒权或相机不可用时的降级 | 待测 | 待测 |
 | 横图和竖图方向、旋转、裁切和恢复全图 | 待测 | 待测 |

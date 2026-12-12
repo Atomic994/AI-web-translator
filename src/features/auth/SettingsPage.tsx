@@ -5,6 +5,7 @@ import { useSearchParams } from "react-router-dom";
 import SettingsLayout, { SettingsHelp } from "@/components/common/SettingsLayout";
 import { useSession } from "./session";
 import AppearanceSettings from "./AppearanceSettings";
+import SpeechPreview from "./SpeechPreview";
 import { api, humanError } from "@/lib/api";
 import { palettes, type Palette } from "@/lib/appearance";
 import { db } from "@/db";
@@ -160,6 +161,7 @@ export default function SettingsPage() {
       <label>{a("speechRate")}<select value={values.speechRate} onChange={event => void update({ speechRate: Number(event.target.value) })}>
         {[0.5, 0.75, 1, 1.25, 1.5, 2].map(speed => <option key={speed}>{speed}</option>)}
       </select></label>
+      <SpeechPreview key={user.id} voice={voices.find(voice => voice.voiceURI === values.speechVoice)} rate={values.speechRate} />
       <p className="muted">{a("speechPrivacy")}</p>
     </section>}
     {section === "privacy" && <section className="surface settings-card form-stack">
@@ -167,6 +169,7 @@ export default function SettingsPage() {
         if (!event.target.checked || window.confirm(a("historyConfirm"))) void update({ historyEnabled: event.target.checked });
       }} />{a("history")}</label>
       <p className="muted">{a("historyHelp")}</p>
+      <p className="muted">{t("v3.translationPrivacy")}</p>
     </section>}
     {section === "account" && <>
       <div className="surface settings-card"><span className="muted">{t("v3.auth.username")}</span><p><strong>{user.username}</strong></p></div>

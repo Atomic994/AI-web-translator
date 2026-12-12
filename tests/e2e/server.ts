@@ -79,7 +79,7 @@ function handleRequest(request: Request, origin: string) {
       return fixtureResponse(new URL(String(input)).pathname, options?.signal ?? undefined, delay);
     },
   });
-  const asset = path.startsWith("/assets/") || standaloneAssets.has(path) || /^\/login-cover\/between-languages-(960|1440|1920)\.webp$/.test(path);
+  const asset = path.startsWith("/assets/") || standaloneAssets.has(path) || /^\/login-cover\/[\w-]+-(960|1440|1920)\.webp$/.test(path);
   if (asset && !path.slice(1).split("/").every(part => /^[\w.-]+$/.test(part) && part !== "." && part !== "..")) {
     return new Response(null, { status: 404 });
   }

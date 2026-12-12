@@ -52,7 +52,6 @@ body { margin: 0; background: var(--canvas); color: var(--ink); }
 .text-tools { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; padding: 5px 10px 10px; min-height: 47px; }
 .text-tools span { margin-inline-start: auto; }
 .translation-footer > div { display: flex; flex-wrap: wrap; gap: 8px 14px; }
-.privacy { display: grid; gap: 6px; }
 .advanced-results .translation-panel > span { padding: 10px 17px 0; color: var(--soft); font-size: .9rem; }
 .compare-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 12px; }
 .safe-markdown .katex-display { overflow: auto; padding-block: 4px; }

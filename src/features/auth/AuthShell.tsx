@@ -1,4 +1,4 @@
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import LanguageSelector from "@/components/common/LanguageSelector";
@@ -10,8 +10,9 @@ import LoginBackdrop from "./LoginBackdrop";
 
 export default function AuthShell({ site, loadImage, children }: { site?: PublicSite; loadImage?: boolean; children?: ReactNode }) {
   const { i18n } = useTranslation();
+  const { pathname } = useLocation();
   return <main className="auth-shell main-content">
-    <LoginBackdrop photo={site?.loginPhoto} loadImage={loadImage} />
+    <LoginBackdrop key={pathname} photo={site?.loginPhoto} loadImage={loadImage} />
     <div className="auth-body">
       <div className="auth-options"><LanguageSelector /><ThemeSelector /></div>
       <div className="auth-content">
