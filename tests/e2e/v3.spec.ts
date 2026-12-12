@@ -3,6 +3,7 @@ import { text } from "node:stream/consumers";
 import { expect, test, type APIRequestContext, type Page, type Playwright } from "@playwright/test";
 import { password } from "../fixtures.ts";
 import { browserAdminSession, unsplashCollection, unsplashKey } from "../unsplash-fixture.ts";
+import { localLoginCovers } from "../../src/lib/loginBackground.ts";
 
 const origin = "http://localhost:5270";
 const headers = { Origin: origin };
@@ -46,7 +47,8 @@ test("auth splits at 768 pixels, fetches one desktop asset and tolerates missing
     await expect(page.locator(".auth-backdrop img")).toHaveCount(0);
   }
   expect(photos).toEqual([]);
-  for (const [width, height, name] of [[768, 1024, "between-languages"], [1440, 900, "reading-desk"], [1920, 1080, "between-languages"]] as const) {
+  for (const [index, name] of [...localLoginCovers, localLoginCovers[0]].entries()) {
+    const [width, height] = [[768, 1024], [1440, 900], [1920, 1080]][index % 3];
     await page.goto("about:blank");
     await page.setViewportSize({ width, height });
     photos.length = 0;
@@ -55,12 +57,12 @@ test("auth splits at 768 pixels, fetches one desktop asset and tolerates missing
     await expect(cover).toHaveAttribute("src", new RegExp(`/login-cover/${name}-`));
     await expect.poll(() => cover.evaluate(image => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
     expect(photos).toHaveLength(1);
-    expect((await page.locator(".auth-backdrop").boundingBox())?.width).toBe(width / 2);
+    expect((await page.locator(".auth-backdrop").boundingBox())?.width).toBeCloseTo(Math.min(width * 0.6, width - 340), 0);
     expect((await page.getByRole("heading", { level: 1 }).boundingBox())?.width).toBeLessThanOrEqual(334);
   }
   await page.route("**/login-cover/reading-desk-*.webp", route => route.abort());
   await page.reload();
-  await expect(page.locator(".auth-backdrop img")).toHaveAttribute("src", /between-languages/);
+  await expect(page.locator(".auth-backdrop img")).toHaveAttribute("src", /coastal-lines/);
   await page.route(localCover, route => route.abort());
   await page.goto("/login");
   await expect(page.getByLabel("Username", { exact: true })).toBeEditable();
@@ -386,18 +388,21 @@ test("account settings reconcile the model list, persist speech and migrate only
   } finally { await admin.dispose(); }
 });
 
-test("speech preview uses the draft text, selected voice and speed and stops when leaving settings", async ({ page }) => {
+test("speech preview uses a compatible voice, handles silent startup and stops when leaving settings", async ({ page }) => {
   await page.addInitScript(() => {
-    const voice = { voiceURI: "fixture-fr", name: "Fixture French", lang: "fr-FR" };
+    const voices = [
+      { voiceURI: "fixture-fr", name: "Fixture French", lang: "fr-FR", localService: true },
+      { voiceURI: "fixture-zh", name: "Fixture Mandarin", lang: "zh-CN", localService: true },
+    ];
     let utterance: SpeechSynthesisUtterance | undefined;
     Object.defineProperty(window, "SpeechSynthesisUtterance", { configurable: true, value: class {
       constructor(public text: string) {}
     } });
     Object.defineProperty(window, "speechSynthesis", { configurable: true, value: Object.assign(new EventTarget(), {
-      getVoices: () => [voice],
+      getVoices: () => voices,
       speak(sample: SpeechSynthesisUtterance) {
         utterance = sample;
-        document.documentElement.dataset.speechTest = JSON.stringify([sample.text, sample.voice?.voiceURI, sample.lang, sample.rate]);
+        document.documentElement.dataset.speechTest = JSON.stringify([sample.text, sample.voice?.voiceURI, sample.lang, sample.rate, sample.volume]);
       },
       cancel() {
         if (!utterance) return;
@@ -406,10 +411,14 @@ test("speech preview uses the draft text, selected voice and speed and stops whe
       },
     }) });
     window.addEventListener("test-speech-error", () => {
-      utterance?.onerror?.call(utterance, new Event("error") as SpeechSynthesisErrorEvent);
+      utterance?.onerror?.call(utterance, Object.assign(new Event("error"), { error: "voice-unavailable" }) as SpeechSynthesisErrorEvent);
       utterance = undefined;
     });
+    window.addEventListener("test-speech-start", () => {
+      utterance?.onstart?.call(utterance, new Event("start") as SpeechSynthesisEvent);
+    });
   });
+  await page.clock.install();
   await page.context().addCookies([adminState]);
   await page.setViewportSize({ width: 390, height: 844 });
   let preferences = await page.request.get("/api/me/preferences").then(response => response.json());
@@ -421,18 +430,27 @@ test("speech preview uses the draft text, selected voice and speed and stops whe
   });
   await page.getByLabel("Preferred voice").selectOption("fixture-fr");
   await page.getByLabel("Speech speed").selectOption("1.25");
-  const text = page.getByLabel("Test text");
+  const text = page.getByRole("textbox", { name: "Test text", exact: true });
   const play = page.getByRole("button", { name: "Test voice" });
   await text.fill(" ");
   await expect(play).toBeDisabled();
   await text.fill("  Bonjour, voici mon texte.  ");
   await play.click();
-  await expect(html(page)).toHaveAttribute("data-speech-test", JSON.stringify(["Bonjour, voici mon texte.", "fixture-fr", "fr-FR", 1.25]));
+  await expect(html(page)).toHaveAttribute("data-speech-test", JSON.stringify(["Bonjour, voici mon texte.", "fixture-fr", "fr-FR", 1.25, 1]));
+  await page.evaluate(() => window.dispatchEvent(new Event("test-speech-start")));
+  await expect(page.getByText("Playing test speech…")).toBeVisible();
   await page.getByRole("button", { name: "Stop test" }).click();
   await expect(html(page)).toHaveAttribute("data-speech-stopped", "true");
+  await text.fill("你好，欢迎试听。");
   await play.click();
+  await expect(html(page)).toHaveAttribute("data-speech-test", JSON.stringify(["你好，欢迎试听。", "fixture-zh", "zh-CN", 1.25, 1]));
+  await expect(page.getByText(/uses a different language/)).toBeVisible();
+  await page.clock.fastForward(5100);
+  await expect(page.getByRole("alert")).toContainText("The browser did not start speech.");
+  await page.getByRole("button", { name: "Try the system voice" }).click();
+  await expect(html(page)).toHaveAttribute("data-speech-test", JSON.stringify(["你好，欢迎试听。", null, "zh-CN", 1.25, 1]));
   await page.evaluate(() => window.dispatchEvent(new Event("test-speech-error")));
-  await expect(page.getByRole("alert")).toContainText("Could not play the selected voice.");
+  await expect(page.getByRole("alert")).toContainText("No usable voice for this language.");
   await play.click();
   await page.evaluate(() => delete document.documentElement.dataset.speechStopped);
   await page.getByRole("button", { name: "Back to settings" }).click();
@@ -450,7 +468,7 @@ test("Unsplash coexists with built-in previews and falls back on CDN errors and 
   try {
     await page.goto("/admin?tab=settings&section=background");
     const gallery = page.getByRole("group", { name: "Built-in backgrounds" });
-    await expect(gallery.getByRole("button")).toHaveCount(2);
+    await expect(gallery.getByRole("button")).toHaveCount(10);
     const localPreview = gallery.getByRole("button", { name: "The reading desk Preview" });
     await localPreview.click();
     await expect(localPreview).toHaveAttribute("aria-pressed", "true");

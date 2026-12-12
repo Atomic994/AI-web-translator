@@ -23,7 +23,7 @@
 .photo-credit { overflow-wrap: anywhere; font-size: .8rem; }
 .photo-credit a { text-decoration: underline; text-underline-offset: 3px; }
 @media (min-width: 768px) {
-  .main-content.auth-shell { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .main-content.auth-shell { display: grid; grid-template-columns: minmax(0, 1fr) minmax(340px, 40%); }
   .auth-backdrop { display: block; position: relative; background: linear-gradient(145deg, #4a675e, #243d38); }
   .auth-image { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 49%; }
   .auth-backdrop .photo-credit { position: absolute; inset-inline-start: 20px; inset-block-end: 20px; max-width: calc(100% - 40px); padding: 7px 12px; border-radius: 8px; background: #171513ed; color: #fff; }
@@ -114,7 +114,7 @@
 .main-content .local-cover-gallery button { justify-content: stretch; }
 .local-cover-gallery img { object-position: center 49%; }
 .unsplash-preview { border: 1px solid var(--border); border-radius: 10px; overflow: hidden; max-inline-size: 530px; }
-.unsplash-preview-shell { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); height: clamp(140px, 24vw, 235px); }
+.unsplash-preview-shell { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); height: clamp(140px, 24vw, 235px); }
 .unsplash-preview-photo { background: #446359; overflow: hidden; }
 .unsplash-preview-photo img { width: 100%; height: 100%; object-fit: cover; object-position: center 49%; }
 .unsplash-preview-form { background: var(--background); display: grid; align-content: center; gap: 8px; padding: 18%; }

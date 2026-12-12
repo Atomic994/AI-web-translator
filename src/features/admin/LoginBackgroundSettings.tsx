@@ -39,7 +39,7 @@ function LocalCoverGallery() {
         const name = t(`v3.localCovers.${cover}`);
         return <button key={cover} type="button" aria-pressed={preview === cover}
           onClick={() => setPreview(preview === cover ? undefined : cover)}>
-          <img src={localLoginSrc(cover)} alt="" loading="lazy" />
+          <img src={localLoginSrc(cover, 320)} alt="" loading="lazy" width="320" height="400" />
           <span>{name}</span><small>{t("v3.localCovers.preview")}</small>
         </button>;
       })}

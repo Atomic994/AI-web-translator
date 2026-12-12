@@ -4,7 +4,8 @@ import { localLoginCovers, localLoginSrc, localLoginSrcSet, sizedLoginPhoto } fr
 import type { LoginPhoto } from "../../../shared/loginBackground";
 
 const desktop = "(min-width: 768px)";
-const localSizes = "max(50vw, 80vh)";
+const panelWidth = "min(60vw, calc(100vw - 340px))";
+const localSizes = `max(${panelWidth}, 80vh)`;
 const rotationKey = "translator.login-cover.next";
 const isDesktop = () => window.matchMedia(desktop).matches;
 function subscribe(callback: () => void) {
@@ -53,7 +54,7 @@ function LoginImage({ photo }: { photo?: LoginPhoto }) {
   }, [loaded, failed, photo]);
   if (!photo || failed) return <LocalLoginImage />;
   const widths = [...new Set([960, 1440, 1920].map(width => Math.min(width, photo.width)))];
-  const sizes = `max(50vw, ${100 * photo.width / photo.height}vh)`;
+  const sizes = `max(${panelWidth}, ${100 * photo.width / photo.height}vh)`;
   return <>
     <img className="auth-image" alt="" decoding="async" referrerPolicy="no-referrer" crossOrigin="anonymous"
       sizes={sizes} srcSet={widths.map(width => `${sizedLoginPhoto(photo, width)} ${width}w`).join(", ")}

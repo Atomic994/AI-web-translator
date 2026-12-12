@@ -1,6 +1,9 @@
 import type { LoginPhoto } from "../../shared/loginBackground";
 
-export const localLoginCovers = ["between-languages", "reading-desk"] as const;
+export const localLoginCovers = [
+  "between-languages", "reading-desk", "coastal-lines", "night-train", "field-notes",
+  "paper-bridges", "city-letters", "slow-tide", "red-thread", "morning-index",
+] as const;
 export type LocalLoginCover = typeof localLoginCovers[number];
 
 export function localLoginSrc(cover: LocalLoginCover, width = 960) {

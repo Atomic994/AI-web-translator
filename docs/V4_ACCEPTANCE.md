@@ -71,6 +71,7 @@ Windows 桌面 Chromium 实测，英语首次 1.46 秒，简中首次/再次 1.6
 | 左上角侧栏复测 | 构建和 lint 通过。Chromium、Firefox、WebKit 共 13 项通过、2 项按计划跳过。验证根页默认文本、侧栏的工具导航和键盘收起、各工具路由、窄屏账号菜单和从图片页选图至手动翻译。中文 WebKit 的 iPhone 触屏模拟验证左上角入口、同级工具和无横向溢出。 |
 | 工作台提示、语音试听和登录图库 | 构建、lint、8 项单测和 7 项集成测试通过。全量 E2E 首轮 77 项通过、10 项按计划跳过，3 项因测试脚本同时匹配两个裁切预览标题而失败。修正后 Chromium、Firefox、WebKit 专项共 9 项通过，覆盖浏览器语音模拟、背景轮换、Unsplash 署名、CDN 报错和超时回退、手机认证页零背景请求。设备实际发音待测。 |
 | 登录背景双部署复测 | Wrangler dry-run、本地 D1 迁移、Docker Compose 配置和 Web 镜像构建通过。Worker 重新启动后使用最终静态资源。两套部署的健康检查、站点配置、新封面的 WebP MIME，以及桌面浏览器刷新后两张封面的实际加载均通过。Docker 烟测用临时网络避开本机既有重叠子网。 |
+| 十张图库、60:40 和 Safari 试听反馈 | 构建、lint、8 项单测、7 项集成测试通过。浏览器专项首轮 6 项通过、3 项因语音用例的选择器同时匹配语言下拉框和文本框而失败。修正后 Chromium、Firefox、WebKit 共 9 项通过，覆盖十张轮换、窄桌面分栏、三种认证页的窄屏行为，以及模拟的中文语音匹配、启动超时和系统语音重试。Wrangler dry-run、本地 Workers/D1 和 Docker/SQLite 的健康检查及新增缩略图和最大档 WebP 验证通过。iPhone 真机发音待复测。 |
 | 实体 iPhone Safari、Android Chrome | iPhone Safari 已收到用户自测反馈和三张真机截图，检查范围见下方。相机权限、取景器、照片库、软键盘和真机耗时仍需逐项补记。Android Chrome 暂无真机结果。 |
 | 真实 Unsplash、远端 D1 与生产部署 | 未执行。按任务范围仅运行模拟数据、本地实例和 dry-run。 |
 
@@ -84,9 +85,11 @@ Windows 桌面 Chromium 实测，英语首次 1.46 秒，简中首次/再次 1.6
 
 2026-12-12 的新界面浏览器截图包括[浅色桌面登录与《阅读桌》](screenshots/v4/desktop-login-reading-desk.png)、[深色手机尺寸的本地背景图库](screenshots/v4/mobile-settings-background-gallery.png)和[深色手机尺寸的语音试听](screenshots/v4/mobile-settings-speech-preview.png)。手机尺寸截图来自 390 px 触屏模拟。
 
+后续实拍包括[桌面 60:40 与《海岸线》](screenshots/v4/desktop-login-sixty-forty.png)、[十张封面的后台图库](screenshots/v4/desktop-background-gallery.png)和[手机尺寸的中文试听设置](screenshots/v4/mobile-settings-speech-language.png)。语音设置截图来自 390 px 触屏模拟。
+
 ## 本地运行、升级和回滚
 
-1. `npm ci`、`npm run build`、`npm run preview:local`。调试账号为 `admin`，密码为 `password`。局域网地址和端口通过 README 中的预览环境变量设置。含本地封面轮换和语音试听的本轮预览为 `http://192.168.199.77:5275/login`。
+1. `npm ci`、`npm run build`、`npm run preview:local`。调试账号为 `admin`，密码为 `password`。局域网地址和端口通过 README 中的预览环境变量设置。含十张封面及新版语音试听的本轮预览为 `http://192.168.199.77:5276/login`。
 2. Docker 与 Workers 各按 [部署文档](DEPLOYMENT.md) 在隔离的本地数据库验证。v4 未新增数据库迁移。若数据库尚未应用 v3 的 `0005_login_background.sql`，先使用当前仓库的既有迁移流程完成升级。
 3. 本地工作目录使用 `transtock`。改名时在本地 `.env` 固定原 Compose 项目名 `translator-dev`，仓库配置保持原样。其他已有实例可设置自己的 `COMPOSE_PROJECT_NAME` 或在命令中加 `-p` 指定原项目名。升级和回退都使用同一个项目名、卷、主密钥和 origin。
 4. 如需临时隐藏拍照，在 `src/features/advanced/ImageFileButtons.tsx` 的 `inputs` 中移除 `camera` 配置行再重新构建。保留 `gallery` 配置即可继续相册、桌面选图和粘贴。整版回滚使用同一数据库及密钥恢复前一版 Worker + 静态资源，或恢复配套的 Docker API 与 Nginx 镜像。

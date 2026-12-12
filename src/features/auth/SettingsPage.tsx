@@ -155,13 +155,16 @@ export default function SettingsPage() {
     </section>}
     {section === "voice" && <section className="surface settings-card form-stack">
       <label>{a("voice")}<select value={values.speechVoice} onChange={event => void update({ speechVoice: event.target.value })}>
-        <option value="">{a("autoVoice")}</option>{voices.map(voice => <option key={voice.voiceURI} value={voice.voiceURI}>{voice.name} · {voice.lang}</option>)}
+        <option value="">{a("autoVoice")}</option>
+        {values.speechVoice && !voices.some(voice => voice.voiceURI === values.speechVoice) &&
+          <option value={values.speechVoice}>{t("v3.speechPreview.savedVoiceUnavailable")}</option>}
+        {voices.map(voice => <option key={voice.voiceURI} value={voice.voiceURI}>{voice.name} · {voice.lang}</option>)}
       </select></label>
       {!voices.length && <p className="muted">{a("noVoices")}</p>}
       <label>{a("speechRate")}<select value={values.speechRate} onChange={event => void update({ speechRate: Number(event.target.value) })}>
         {[0.5, 0.75, 1, 1.25, 1.5, 2].map(speed => <option key={speed}>{speed}</option>)}
       </select></label>
-      <SpeechPreview key={user.id} voice={voices.find(voice => voice.voiceURI === values.speechVoice)} rate={values.speechRate} />
+      <SpeechPreview key={user.id} voices={voices} voiceId={values.speechVoice} rate={values.speechRate} />
       <p className="muted">{a("speechPrivacy")}</p>
     </section>}
     {section === "privacy" && <section className="surface settings-card form-stack">
