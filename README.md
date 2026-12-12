@@ -10,9 +10,9 @@
 
 ## 翻译工作台
 
-![AI Web Translator 双栏翻译界面，左侧是英文原文，右侧是分段生成的中文译文](docs/screenshots/translator-desktop.png)
+![译桌的经典浅色工作台，左侧输入德语，右侧显示中文示例译文](docs/screenshots/v5/transstack-1440-translated.png)
 
-[查看移动端界面](docs/screenshots/translator-mobile.png)。截图使用本地测试模型。
+[查看移动端界面](docs/screenshots/v5/transstack-390-translated.png)。截图使用本地测试模型。
 
 1. **注册与登录**。使用管理员发放的邀请码注册，登录后选用站点默认模型或其他已启用的公共模型。
 2. **翻译**。点击源语言或目标语言展开列表，可浏览最近使用的语言，也可按名称或代码搜索。源语言支持自动检测，文本翻译支持交换语言、`Ctrl/Cmd + Enter`、停止生成、复制和浏览器朗读。操作、模型和领域可在「翻译选项」中调整。
@@ -27,6 +27,10 @@
 使用 Node.js 24 运行 `npm ci`、`npm run build` 和 `npm run preview:local`，打开 [http://localhost:5271/login](http://localhost:5271/login)。本地预览账号是 `admin`，密码是 `password`。站点默认绑定本机，使用内存 SQLite 和两个模拟公共模型，重启会清空调试数据。OCR 和文档提取会在浏览器中实际运行。
 
 用同一局域网的手机调试时，在启动前设置 `TRANSLATOR_PREVIEW_LAN_IP` 为电脑当前的局域网 IPv4 地址。手机打开 `http://电脑的局域网IPv4:5271/login`，与电脑的预览共用测试数据。只在可信局域网启用这个使用测试密码的预览。
+
+## 网页翻译扩展
+
+在浏览器中划词可直接查看译文。通过扩展弹窗开启正文翻译后，滚动时按段加载译文，可暂停、重试或恢复原文。扩展经网页账号授权后使用本站公共模型，扩展请求不写入云端历史。Chrome、Edge 和 Firefox 的测试包采用独立构建。[安装、配置、隐私和回滚说明](docs/EXTENSION.md)
 
 ## API 配置
 
@@ -89,6 +93,8 @@ npm run dev:worker
 本地入口为 `http://localhost:8787`。远端需要独立的 D1、准确的 HTTPS `PUBLIC_ORIGIN` 和 Worker Secret。自定义 New API 网关还需配置批准的 HTTPS origin。[Cloudflare 部署说明](docs/DEPLOYMENT.md#workersd1-与-static-assets)
 
 ## 更新日志
+
+- **v5 开发分支**。新增经典浅色工作台、设备配对与撤销、浏览器划词和正文双语。站点管理员可停用扩展，Workers/D1 与 Docker/SQLite 共用扩展 API。[v5 验收记录](docs/V5_ACCEPTANCE.md)
 
 <details open>
 <summary><strong>2026-12-12</strong> · 十张登录封面和多语言语音试听</summary>

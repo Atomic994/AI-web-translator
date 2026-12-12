@@ -20,6 +20,8 @@ SQLite 在启动时执行版本化迁移，持久卷挂载到 `/data`。初始�
 
 Docker 默认仅允许标准端口 HTTPS 公网出站。私有 New API 可以通过 `ALLOWED_PRIVATE_UPSTREAMS` 配置精确 origin，例如 `http://gateway.lan:3000`。API 在连接前解析并固定已检查的地址，保持原始主机用于 TLS 校验。不要将允许的 origin 指向开放正向代理。
 
+可用 `docker compose build` 单独构建 API 和 Web 两个镜像，再用 `docker compose up -d --wait` 启动。API 镜像在启动时迁移 SQLite，Web 镜像在构建时编译前端并通过 Nginx 转发 `/api`。
+
 ## Workers、D1 与 Static Assets
 
 先验证本地。
@@ -35,6 +37,8 @@ npm run dev:worker
 ```
 
 本地 Wrangler 默认同一站点提供 SPA 和 API。纯前端 Vite 开发时可另开终端执行 `npm run dev:api`，在 `.env.local` 设 `PUBLIC_ORIGIN=http://localhost:5170` 和 `PROVIDER_MASTER_KEY`，再执行 `npm run dev`。
+
+V5 两种部署均使用 `0006_extensions.sql` 和 `0007_extension_cancellation.sql`。Workers 的 `DB` 绑定使用 D1，并以 `ASSETS` 绑定提供编译后的 `dist/`。`npx wrangler deploy --dry-run` 可校验构建产物与绑定。正式环境请设置该实例的 `PUBLIC_ORIGIN`，浏览器扩展按同一 origin 配对。扩展的安装和回滚见 [网页翻译扩展](EXTENSION.md)。
 
 远端命令须针对已授权的目标账户和隔离数据库。以下是预发布顺序，远端验收的现状见 [测试报告](TEST_REPORT.md)。
 
