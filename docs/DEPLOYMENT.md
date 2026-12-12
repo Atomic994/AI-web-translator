@@ -81,7 +81,7 @@ CI 执行 lint、构建、单元测试、双运行时集成、Wrangler 本地迁
 
 发布 Docker 版本时，在 `main` 更新 `package.json`、`package-lock.json` 与 README 更新日志。将 Compose 默认版本和文档示例同步到本次发布号。提交后打与 `package.json` 一致的 `vMAJOR.MINOR.PATCH` 标签并推送。当前起点为 `v0.5.0`。例如发布下一次修复版时使用 `npm version 0.5.1 --no-git-tag-version`，提交后运行 `git tag -a v0.5.1 -m "TransStack v0.5.1"` 和 `git push --atomic origin main v0.5.1`。
 
-标签推送会触发 **Publish Docker images**，分别为 API 和 Web 构建 Linux `amd64` 与 `arm64` 镜像并推送到 GHCR，工作流摘要会列出镜像标签和 digest。需要重跑时，可以在该工作流中选同一个版本标签手动执行。发布使用仓库的 `GITHUB_TOKEN` 及作业的 `packages: write` 权限。GitHub 首次发布的容器包默认为私有，拉取权限由包的可见性和访问设置决定。
+标签推送会触发 **Publish Docker images**，分别为 API 和 Web 构建 Linux `amd64` 与 `arm64` 镜像并推送到 GHCR，工作流摘要会列出镜像标签和 digest。需要重跑时，可以在该工作流中选同一个版本标签手动执行。发布使用仓库的 `GITHUB_TOKEN` 及作业的 `packages: write` 权限。`0.5.0` 的两个镜像均可匿名拉取。如果使用私有包，需用有包访问权限的账号执行 `docker login ghcr.io`，并在密码提示中输入带 `read:packages` 权限的 GitHub 经典个人访问令牌。
 
 生产部署由有权限的人员在对应环境执行。Cloudflare Token 放入环境 Secrets，权限限制在指定账户的 Worker 与 D1。
 

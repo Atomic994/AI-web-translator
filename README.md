@@ -88,7 +88,7 @@ fi
 
 ### 方式一 · Docker Compose（推荐）
 
-两个镜像由 GitHub Actions 构建并推送到 GitHub Container Registry（GHCR），支持 Linux `amd64` 和 `arm64`。如镜像包要求登录，先执行 `docker login ghcr.io --username YOUR_GITHUB_USERNAME`，在密码提示中输入带 `read:packages` 权限的 GitHub 经典个人访问令牌。该账号也需要有权访问镜像包。
+GitHub Actions 已将 `0.5.0` 的 API 和 Web 镜像发布到 GitHub Container Registry（GHCR）。两个镜像都支持 Linux `amd64` 和 `arm64`，可直接拉取，无需登录 GHCR。
 
 ```bash
 docker compose -f docker-compose.yml -f compose.release.yml pull
@@ -100,22 +100,24 @@ docker compose -f docker-compose.yml -f compose.release.yml exec api npm run adm
 
 ### 方式二 · Docker 命令行
 
-下例使用 `0.5.0`，并把 Web 绑定到本机的 8080 端口。若调整 `-p`，同步修改 `.env` 的 `PUBLIC_ORIGIN`。示例固定 Web 容器地址，供 API 识别受信任的反向代理。
+下例使用 `0.5.0`，并把 Web 绑定到本机的 8080 端口。若调整 `-p`，同步修改 `.env` 的 `PUBLIC_ORIGIN`。如果示例网段已被占用，把 `SUBNET` 和 `WEB_IP` 换成可用网段及其中的固定地址。
 
 ```bash
-docker network create --subnet 172.31.158.0/24 transstack
+SUBNET=172.31.160.0/24
+WEB_IP=172.31.160.10
+docker network create --subnet "$SUBNET" transstack
 docker volume create transstack-sqlite
 
 docker run -d --name transstack-api --restart unless-stopped \
   --network transstack --network-alias api --env-file .env \
-  -e TRUST_PROXY_IP=172.31.158.10 \
+  -e TRUST_PROXY_IP="$WEB_IP" \
   -e PROVIDER_MASTER_KEY_FILE=/run/secrets/provider_master_key \
   --mount "type=bind,source=$(pwd)/secrets/provider_master_key,target=/run/secrets/provider_master_key,readonly" \
   --mount type=volume,source=transstack-sqlite,target=/data \
   ghcr.io/atomic994/ai-web-translator-api:0.5.0
 
 docker run -d --name transstack-web --restart unless-stopped \
-  --network transstack --ip 172.31.158.10 -p 127.0.0.1:8080:80 \
+  --network transstack --ip "$WEB_IP" -p 127.0.0.1:8080:80 \
   ghcr.io/atomic994/ai-web-translator-web:0.5.0
 
 curl -fsS http://localhost:8080/api/health/ready

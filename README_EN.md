@@ -17,7 +17,7 @@ Open **More tools** for document translation and model comparison. The workbench
 
 ## Deploy with Docker Compose
 
-Use Docker Compose v2 and the first tagged release, `v0.5.0`. The versioned API and Web images are built by GitHub Actions for Linux `amd64` and `arm64`. If the packages require authentication, run `docker login ghcr.io --username YOUR_GITHUB_USERNAME` with a personal access token (classic) that has `read:packages` and access to the packages.
+Use Docker Compose v2 and the first tagged release, `v0.5.0`. GitHub Actions publishes the API and Web images for Linux `amd64` and `arm64`. The `0.5.0` images can be pulled from GHCR without signing in.
 
 Copy `.env.example` to `.env` and prepare the master key file once. The [Chinese Docker guide](README.md#docker-快速启动) includes the key generation command and a standalone `docker run` example.
 
