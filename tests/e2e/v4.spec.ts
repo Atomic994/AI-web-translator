@@ -44,6 +44,31 @@ test("applies the new default brand and preserves explicitly saved names", async
   }
 });
 
+test("keeps workspace navigation and photo controls inside landscape safe areas", async ({ page, baseURL }, info) => {
+  test.skip(info.project.name !== "chromium", "Safe-area injection requires Chromium DevTools");
+  await page.context().addCookies([{ name: "translator", value: browserAdminSession, url: baseURL! }]);
+  await page.setViewportSize({ width: 852, height: 393 });
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Emulation.setSafeAreaInsetsOverride", {
+    insets: { top: 40, left: 56, right: 56, bottom: 24 },
+  });
+  await page.goto("/image");
+  const wordmark = page.getByRole("link", { name: "TransStack", exact: true });
+  const account = page.getByRole("button", { name: /Account menu/ });
+  const takePhoto = page.getByRole("button", { name: "Take photo" });
+  await expect(takePhoto).toBeVisible();
+  const brandBounds = (await wordmark.boundingBox())!;
+  const accountBounds = (await account.boundingBox())!;
+  expect(brandBounds.y).toBeGreaterThanOrEqual(40);
+  expect(brandBounds.x).toBeGreaterThanOrEqual(56);
+  expect(accountBounds.x + accountBounds.width).toBeLessThanOrEqual(852 - 56);
+  expect((await takePhoto.boundingBox())!.x).toBeGreaterThanOrEqual(56);
+  await page.getByRole("button", { name: "More tools" }).click();
+  const heading = page.getByRole("heading", { name: "More tools" });
+  await expect(heading).toBeVisible();
+  expect((await heading.boundingBox())!.x).toBeGreaterThanOrEqual(56);
+});
+
 test("camera handoff, crop, OCR and editable translation stay within the browser until submit", async ({ page, baseURL }, info) => {
   await page.context().addCookies([{ name: "translator", value: browserAdminSession, url: baseURL! }]);
   await page.setViewportSize({ width: 390, height: 790 });
