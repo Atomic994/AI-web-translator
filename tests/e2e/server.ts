@@ -40,7 +40,9 @@ const csp = readFileSync("dist/_headers", "utf8").match(/^\s*Content-Security-Po
 const types: Record<string, string> = {
   ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".html": "text/html; charset=utf-8",
   ".woff2": "font/woff2", ".woff": "font/woff", ".ttf": "font/ttf", ".txt": "text/plain", ".webp": "image/webp",
+  ".svg": "image/svg+xml", ".png": "image/png",
 };
+const standaloneAssets = new Set(["/theme-init.js", "/favicon.svg", "/favicon-32.png", "/apple-touch-icon.png"]);
 
 function textFixture(text: string) {
   return new Response(`data: ${JSON.stringify({ choices: [{ delta: { content: text }, finish_reason: "stop" }] })}\n\ndata: [DONE]\n\n`,
@@ -77,7 +79,7 @@ function handleRequest(request: Request, origin: string) {
       return fixtureResponse(new URL(String(input)).pathname, options?.signal ?? undefined, delay);
     },
   });
-  const asset = path.startsWith("/assets/") || path === "/theme-init.js" || /^\/login-cover\/between-languages-(960|1440|1920)\.webp$/.test(path);
+  const asset = path.startsWith("/assets/") || standaloneAssets.has(path) || /^\/login-cover\/between-languages-(960|1440|1920)\.webp$/.test(path);
   if (asset && !path.slice(1).split("/").every(part => /^[\w.-]+$/.test(part) && part !== "." && part !== "..")) {
     return new Response(null, { status: 404 });
   }

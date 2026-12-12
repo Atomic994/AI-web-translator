@@ -1,4 +1,14 @@
 {
+  "domains": {
+    "label": "Domain",
+    "general": "General",
+    "medical": "Medical",
+    "finance": "Finance",
+    "education": "Education",
+    "legal": "Legal",
+    "it": "IT",
+    "commerce": "E-commerce"
+  },
   "languages": {
     "en": "English",
     "es": "Spanish",

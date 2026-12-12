@@ -23,7 +23,24 @@ test("applies the new default brand and preserves explicitly saved names", async
   await expect(page).toHaveTitle("TransStack");
   await expect(page.getByRole("link", { name: "TransStack", exact: true })).toBeVisible();
   await expect(page.getByText("Multi-model AI Translation Workspace")).toBeVisible();
+  await expect(page.locator(".auth-brand svg")).toHaveAttribute("viewBox", "0 0 128 128");
+  for (const [selector, type, size] of [
+    ['link[rel="icon"][type="image/svg+xml"]', "image/svg+xml", 0],
+    ['link[rel="icon"][type="image/png"]', "image/png", 32],
+    ['link[rel="apple-touch-icon"]', "image/png", 180],
+  ] as const) {
+    const path = await page.locator(selector).getAttribute("href");
+    const response = await page.request.get(path!);
+    expect(response.ok()).toBeTruthy();
+    expect(response.headers()["content-type"]).toContain(type);
+    if (size) {
+      const bytes = await response.body();
+      expect([bytes.readUInt32BE(16), bytes.readUInt32BE(20)]).toEqual([size, size]);
+    }
+  }
   await page.context().addCookies([{ name: "translator", value: browserAdminSession, url: baseURL! }]);
+  await page.goto("/");
+  await expect(page.locator(".workspace-header .wordmark svg")).toHaveAttribute("viewBox", "0 0 128 128");
   await page.goto("/admin?tab=settings&section=site");
   const siteName = page.getByLabel("Site name");
   const previous = await siteName.inputValue();

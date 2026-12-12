@@ -1,4 +1,14 @@
 {
+  "domains": {
+    "label": "Bidang",
+    "general": "Umum",
+    "medical": "Medis",
+    "finance": "Keuangan",
+    "education": "Pendidikan",
+    "legal": "Hukum",
+    "it": "Teknologi informasi",
+    "commerce": "Perdagangan elektronik"
+  },
   "languages": {
     "en": "Inggris",
     "es": "Spanyol",

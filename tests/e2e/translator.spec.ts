@@ -143,3 +143,36 @@ test("language menus search both sides and stay usable on a narrow screen", asyn
     await expect(targetMenu).toHaveCount(0);
   }
 });
+
+test("domain labels follow the interface language while custom names and request ids are preserved", async ({ page, baseURL }) => {
+  await page.context().addCookies([{ name: "translator", value: browserAdminSession, url: baseURL! }]);
+  await page.addInitScript(() => localStorage.setItem("i18nextLng", "zh-CN"));
+  await page.route("**/api/domains", async route => {
+    const response = await route.fetch();
+    const domains = (await response.json() as { id: string; name: string }[]).map(domain =>
+      domain.id === "education" ? { ...domain, name: "School Handbook" } : domain);
+    await route.fulfill({ response, json: [...domains, { id: "fixture-domain", name: "General" }] });
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "翻译选项" }).click();
+  const domain = page.getByLabel("领域", { exact: true });
+  await expect(domain.locator("option")).toHaveCount(8);
+  const expectedLabels = {
+    general: "通用", medical: "医疗", finance: "金融", education: "School Handbook",
+    legal: "法律", it: "信息技术", commerce: "电子商务", "fixture-domain": "General",
+  };
+  for (const [id, label] of Object.entries(expectedLabels)) {
+    await expect(domain.locator(`option[value="${id}"]`)).toHaveText(label);
+  }
+  await domain.selectOption("medical");
+  await page.getByRole("heading", { name: "文本翻译" }).click();
+  const source = page.getByRole("textbox", { name: "原文", exact: true });
+  const request = page.waitForRequest(candidate => candidate.method() === "POST" && candidate.url().endsWith("/api/translate"));
+  await source.fill("Fixture text for a medical document.");
+  await source.press("Control+Enter");
+  expect((await request).postDataJSON()).toMatchObject({ domainId: "medical" });
+  await expect(page.getByRole("textbox", { name: "译文", exact: true })).toHaveValue(mockText);
+  await page.goto("/admin?tab=domains");
+  await expect(page.getByText("教育", { exact: true })).toBeVisible();
+  await expect(page.getByText("医疗", { exact: true })).toBeVisible();
+});

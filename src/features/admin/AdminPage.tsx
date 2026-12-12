@@ -6,6 +6,7 @@ import SettingsLayout from "@/components/common/SettingsLayout";
 import LoginBackgroundSettingsPanel from "./LoginBackgroundSettings";
 import { useSession } from "@/features/auth/session";
 import { api, humanError } from "@/lib/api";
+import { domainName } from "@/lib/domainName";
 import { LANGUAGES } from "@/constants/languages";
 import { protocols } from "../../../shared/contracts";
 import { brand } from "../../../shared/brand";
@@ -301,7 +302,8 @@ export default function AdminPage() {
       const id = String(row.id);
       const path = "/admin/" + tab + "/" + id;
       return <article className="surface admin-record" key={id}>
-        <div><strong>{row.username ?? row.name ?? row.display_name ?? row.prefix ?? row.event}</strong><p className="muted">{rowDetails(row).filter(Boolean).join(" · ")}</p></div>
+        <div><strong>{tab === "domains" && typeof row.name === "string" ? domainName({ id, name: row.name }, t)
+          : row.username ?? row.name ?? row.display_name ?? row.prefix ?? row.event}</strong><p className="muted">{rowDetails(row).filter(Boolean).join(" · ")}</p></div>
         <div className="control-row">
           {editable.includes(tab) && <button disabled={busy} onClick={() => setEdit(row)}>{l("编辑", "Edit")}</button>}
           {tab === "users" && <button disabled={busy} onClick={() => confirmed(l("签发重置令牌并撤销当前会话？", "Issue a reset token and revoke sessions?"), async () => {

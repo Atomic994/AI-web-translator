@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { LANGUAGES } from "@/constants/languages";
 import { useSession } from "@/features/auth/session";
 import { api, humanError } from "@/lib/api";
+import { defaultDomain, domainName } from "@/lib/domainName";
 import { createRequestId } from "@/lib/requestId";
 import { detectLanguage } from "../../../../shared/language";
 import type { Domain, HistoryItem, PublicModel } from "../../../../shared/contracts";
@@ -231,10 +232,10 @@ export default function Translator({ restored }: { restored?: HistoryItem }) {
               {!modelId && <option value="">{l("暂无可用模型", "No models available")}</option>}
               {catalog?.models.map(item => <option key={item.id} value={item.id}>{prefs.pinned.includes(item.id) ? "★ " : ""}{item.displayName}</option>)}
             </select></label>
-            <label>{l("领域", "Domain")}<select aria-label={l("领域", "Domain")} value={domainId}
+            <label>{t("domains.label")}<select aria-label={t("domains.label")} value={domainId}
               onChange={event => { stop(); setViewingHistory(false); setDomain(event.target.value); }}>
-              {!domains.length && <option value="general">General</option>}
-              {domains.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+              {(domains.length ? domains : [defaultDomain]).map(item =>
+                <option key={item.id} value={item.id}>{domainName(item, t)}</option>)}
             </select></label>
             <button type="button" onClick={() => void refresh().catch(error => setNotice(humanError(error, zh)))}>
               <RotateCw size={15} aria-hidden="true" />{l("刷新模型", "Refresh models")}

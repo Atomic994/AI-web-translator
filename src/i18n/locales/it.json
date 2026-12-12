@@ -1,4 +1,14 @@
 {
+  "domains": {
+    "label": "Ambito",
+    "general": "Generale",
+    "medical": "Medicina",
+    "finance": "Finanza",
+    "education": "Istruzione",
+    "legal": "Diritto",
+    "it": "Informatica",
+    "commerce": "Commercio elettronico"
+  },
   "languages": {
     "en": "Inglese",
     "es": "Spagnolo",

@@ -1,4 +1,5 @@
 import { BookOpen, ChevronDown, FileText, History, Image, Languages, LogOut, Menu, Settings, SplitSquareHorizontal, Star, TextCursor, UserRound, X } from "lucide-react";
+import BrandMark from "@/components/common/BrandMark";
 import { Dialog, DropdownMenu } from "radix-ui";
 import { Link, NavLink } from "react-router-dom";
 import { useTranslation } from "react-i18next";
@@ -29,7 +30,7 @@ export function WorkspaceHeader({ name, user, path, onLogout }: { name: string; 
   const section = navigationSection(path);
   return <header className="app-header">
     <div className="shell workspace-header">
-      <Link to="/" className="wordmark"><Languages size={24} aria-hidden="true" /><span>{name}</span></Link>
+      <Link to="/" className="wordmark"><BrandMark size={28} /><span>{name}</span></Link>
       <nav className="workspace-primary-nav" aria-label={t("v3.navigation.site")}>
         <Link to="/" aria-current={section === "translate" ? "true" : undefined}>
           <Languages size={18} aria-hidden="true" />{t("v3.workbench.translate")}

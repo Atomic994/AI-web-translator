@@ -1,4 +1,14 @@
 {
+  "domains": {
+    "label": "領域",
+    "general": "通用",
+    "medical": "醫療",
+    "finance": "金融",
+    "education": "教育",
+    "legal": "法律",
+    "it": "資訊科技",
+    "commerce": "電子商務"
+  },
   "languages": {
     "en": "英語",
     "es": "西班牙語",
