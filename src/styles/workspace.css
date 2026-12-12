@@ -281,11 +281,7 @@
   .language-options button { padding-inline: 5px; gap: 4px; }
 }
 @media (max-width: 360px) {
-  .workspace-heading { gap: 2px; }
-  .workspace-header .wordmark { gap: 3px; }
-  .workspace-header .wordmark > svg { inline-size: 22px; block-size: 22px; }
-  .account-trigger { gap: 4px; }
-  .account-avatar { inline-size: 23px; block-size: 23px; }
+  .account-avatar { display: none; }
 }
 :root[data-palette=classic] .workspace-main[data-workbench] {
   width: min(calc(100% - 48px), 1240px);
