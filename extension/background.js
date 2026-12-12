@@ -5,6 +5,7 @@ const menuId = "transstack-selection";
 const jobs = new Map();
 const present = new Map();
 const notices = new Map();
+const articleCaches = new Map();
 const trustedPages = new Set(["options.html", "popup.html"].map(path => browser.runtime.getURL(path)));
 const send = (tabId, message) => browser.tabs.sendMessage(tabId, { from: "transstack", ...message }, { frameId: 0 });
 const isPage = url => /^https?:\/\//i.test(url ?? "");
@@ -152,6 +153,12 @@ async function startArticle(tab) {
     job.segments = job.characters = 0;
     await inject(tabId, "article-content.js");
     if (jobs.get(tabId) !== job) return;
+    const cacheKey = JSON.stringify([tab.url, current.origin, current.deviceId, model.id, language]);
+    const previous = articleCaches.get(tabId);
+    job.cache = previous?.key === cacheKey ? previous.value : new Map();
+    articleCaches.delete(tabId);
+    articleCaches.set(tabId, { key: cacheKey, value: job.cache });
+    if (articleCaches.size > 8) articleCaches.delete(articleCaches.keys().next().value);
     present.set(tabId, job.id);
     const names = new Intl.DisplayNames([navigator.language], { type: "language" });
     await send(tabId, { type: "article", id: job.id, origin: current.origin,
@@ -161,6 +168,11 @@ async function startArticle(tab) {
     if (job.current && await forgetIfDenied(job.current, error)) await cancelAllExcept();
     throw error;
   }
+}
+
+async function segmentKey(text) {
+  const bytes = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
+  return btoa(String.fromCharCode(...bytes));
 }
 
 async function articleBatch(tabId, job, segments) {
@@ -180,12 +192,27 @@ async function articleBatch(tabId, job, segments) {
   job.segments += segments.length;
   job.characters += size;
   try {
-    const result = await translate(job.current, {
+    const keys = new Map(await Promise.all(segments.map(async ({ id, text }) => [id, await segmentKey(text)])));
+    controller.signal.throwIfAborted();
+    const missing = segments.filter(({ id }) => !job.cache.has(keys.get(id)));
+    const result = missing.length ? await translate(job.current, {
       requestId: crypto.randomUUID(), modelId: job.model, sourceLanguage: "auto", targetLanguage: job.language,
-      segments: segments.map(({ id, text }) => ({ id, text })),
-    }, controller.signal, "/batch");
+      segments: missing.map(({ id, text }) => ({ id, text })),
+    }, controller.signal, "/batch") : undefined;
     if (jobs.get(tabId) !== job || controller.signal.aborted) throw new Error("cancelled");
-    return result.segments;
+    const received = new Map();
+    for (const item of Array.isArray(result?.segments) ? result.segments : []) {
+      if (!item || typeof item.id !== "string") continue;
+      received.set(item.id, !received.has(item.id) && typeof item.text === "string" && item.text.length <= 20_000 &&
+        item.text.trim() ? item.text : null);
+    }
+    for (const { id } of missing) {
+      const text = received.get(id);
+      if (text) job.cache.set(keys.get(id), text);
+    }
+    const output = segments.map(({ id }) => ({ id, text: job.cache.get(keys.get(id)) ?? null }));
+    while (job.cache.size > 160) job.cache.delete(job.cache.keys().next().value);
+    return output;
   } catch (error) {
     if (await forgetIfDenied(job.current, error)) {
       await cancelAllExcept(tabId);
@@ -198,6 +225,7 @@ async function articleBatch(tabId, job, segments) {
 }
 
 async function cancelAllExcept(tabId) {
+  articleCaches.clear();
   const tabs = new Set([...present.keys(), ...jobs.keys()]);
   for (const other of tabs) {
     if (other === tabId) continue;
@@ -215,9 +243,12 @@ browser.contextMenus.onClicked.addListener((info, tab) => {
   if (info.frameId) { void failTab(tab.id, "restricted_page"); return; }
   void selection(tab, false).catch(error => failTab(tab.id, error.message));
 });
-browser.tabs.onRemoved.addListener(tabId => { stopJob(tabId); present.delete(tabId); notices.delete(tabId); });
+browser.tabs.onRemoved.addListener(tabId => {
+  stopJob(tabId); present.delete(tabId); notices.delete(tabId); articleCaches.delete(tabId);
+});
 browser.tabs.onUpdated.addListener((tabId, change) => {
   if (change.status === "loading" || change.url) {
+    articleCaches.delete(tabId);
     void closeTab(tabId);
     void clearMark(tabId);
   }
