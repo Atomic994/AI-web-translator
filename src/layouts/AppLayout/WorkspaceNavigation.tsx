@@ -4,6 +4,7 @@ import { Dialog, DropdownMenu } from "radix-ui";
 import { Link, NavLink } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import type { Identity } from "../../../shared/contracts";
+import { brand } from "../../../shared/brand";
 
 const modes = [
   { to: "/", label: "text", icon: TextCursor },
@@ -49,7 +50,14 @@ export function WorkspaceHeader({ name, user, path, onLogout }: { name: string; 
             </Dialog.Content>
           </Dialog.Portal>
         </Dialog.Root>
-        <Link to="/" className="wordmark"><BrandMark size={28} /><span>{name}</span></Link>
+        <Link to="/" className="wordmark" aria-label={name}>
+          <BrandMark size={28} />
+          <span className="workspace-brand-name">{name === brand.chinese ? <>
+            <span>{brand.chineseName}</span>
+            <span className="workspace-brand-separator"> · </span>
+            <span className="workspace-brand-english" lang="en">{brand.english}</span>
+          </> : name}</span>
+        </Link>
       </div>
       <nav className="workspace-primary-nav" aria-label={t("v3.navigation.site")}>
         <Link to="/" aria-current={section === "translate" ? "true" : undefined}>
@@ -66,7 +74,7 @@ export function WorkspaceHeader({ name, user, path, onLogout }: { name: string; 
           <ChevronDown size={15} aria-hidden="true" />
         </DropdownMenu.Trigger>
         <DropdownMenu.Portal>
-          <DropdownMenu.Content className="account-menu" align="end" sideOffset={7} collisionPadding={10}>
+          <DropdownMenu.Content className="account-menu" align="end" sideOffset={7} collisionPadding={8}>
             <DropdownMenu.Label className="account-menu-label">
               <strong>{user.username}</strong>
               {user.role === "admin" && <span>{t("v3.workbench.administrator")}</span>}

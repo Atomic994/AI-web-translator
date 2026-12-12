@@ -89,6 +89,51 @@ test("keeps workspace navigation and photo controls inside landscape safe areas"
   expect((await heading.boundingBox())!.x).toBeGreaterThanOrEqual(56);
 });
 
+test("the bilingual workspace header keeps the same layout when switching to the library", async ({ page, baseURL }) => {
+  await page.context().addCookies([{ name: "translator", value: browserAdminSession, url: baseURL! }]);
+  await page.addInitScript(() => localStorage.setItem("i18nextLng", "zh-CN"));
+  await page.route("**/api/auth/me", async route => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...await response.json(), username: "admin" } });
+  });
+  await page.goto("/");
+  const header = page.getByRole("banner");
+  const brand = header.getByRole("link", { name: "译桌 · TransStack", exact: true });
+  const chinese = brand.getByText("译桌", { exact: true });
+  const english = brand.getByText("TransStack", { exact: true });
+  const translate = header.getByRole("link", { name: "翻译", exact: true });
+  const library = header.getByRole("link", { name: "记录与学习", exact: true });
+  const account = header.getByRole("button", { name: "admin 的账户菜单" });
+  const accountName = account.getByText("admin", { exact: true });
+  const layout = () => Promise.all([header.boundingBox(), brand.boundingBox(), translate.boundingBox(), library.boundingBox(), account.boundingBox()]);
+
+  await expect(brand).toBeVisible();
+  for (const width of [320, 390, 430, 1440]) {
+    await page.setViewportSize({ width, height: 844 });
+    const homeLayout = await layout();
+    const chineseBox = (await chinese.boundingBox())!;
+    const englishBox = (await english.boundingBox())!;
+    if (width <= 690) {
+      expect(englishBox.x).toBe(chineseBox.x);
+      expect(englishBox.y).toBeGreaterThan(chineseBox.y);
+      expect(await english.evaluate(node => node.scrollWidth)).toBeLessThanOrEqual(Math.ceil(englishBox.width));
+    } else {
+      expect(englishBox.x).toBeGreaterThan(chineseBox.x);
+    }
+    expect(await accountName.evaluate(node => node.scrollWidth - node.clientWidth)).toBe(0);
+    await library.click();
+    await expect(library).toHaveAttribute("aria-current", "true");
+    await expect(page.getByRole("heading", { name: "历史记录" })).toBeVisible();
+    expect(await layout()).toEqual(homeLayout);
+    await page.getByRole("link", { name: "收藏", exact: true }).click();
+    await expect(page).toHaveURL(/\/favorites$/);
+    expect(await layout()).toEqual(homeLayout);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+    await translate.click();
+    await expect(translate).toHaveAttribute("aria-current", "true");
+  }
+});
+
 test("mobile menus open without activating a field and the account menu matches its trigger", async ({ page, baseURL }) => {
   await page.context().addCookies([{ name: "translator", value: browserAdminSession, url: baseURL! }]);
   await page.setViewportSize({ width: 390, height: 790 });

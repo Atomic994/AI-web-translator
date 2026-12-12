@@ -1,6 +1,10 @@
+const chineseName = "译桌";
+const englishName = "TransStack";
+
 export const brand = {
-  chinese: "译桌 · TransStack",
-  english: "TransStack",
+  chinese: `${chineseName} · ${englishName}`,
+  chineseName,
+  english: englishName,
   chineseSubtitle: "多模型 AI 翻译工作台",
   englishSubtitle: "Multi-model AI Translation Workspace",
 };
