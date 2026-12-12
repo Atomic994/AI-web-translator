@@ -107,7 +107,9 @@ export default function AppLayout() {
     const operation = queue.current.then(async () => {
       if (!owner || activeUser.current !== owner) return;
       try {
-        const prefs = await api<Preferences>("/me/preferences", { method: "PATCH", body: palette ? { ...update, themeExplicit: palette !== "classic" } : update,
+        // Older backends reject unknown preference fields, including themeExplicit.
+        const body = palette && owner.themeExplicit !== undefined ? { ...update, themeExplicit: palette !== "classic" } : update;
+        const prefs = await api<Preferences>("/me/preferences", { method: "PATCH", body,
           headers: { "X-Translator-Account": owner.id } });
         if (activeUser.current !== owner) return;
         setSession(value => value?.user.id === owner.id ? { ...value, prefs } : value);

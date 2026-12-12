@@ -244,6 +244,42 @@ test("classic is the default, explicit palettes survive refresh and account swit
     await expect(saved).toBeVisible();
     await expect(html(page)).toHaveAttribute("data-palette", "classic");
     await expect(page.locator(".wallpaper-preview .workspace-wallpaper")).toHaveCount(0);
+    await expect(theme("Classic light")).toHaveCSS("outline-color", "rgb(8, 66, 160)");
+    await page.reload();
+    await expect(theme("Classic light")).toHaveAttribute("aria-pressed", "true");
+    await expect(theme("Classic light")).toHaveCSS("outline-color", "rgb(8, 66, 160)");
+  } finally { await admin.dispose(); }
+});
+
+test("mobile settings save Classic light against the older preferences API", async ({ page, playwright }) => {
+  const admin = await adminRequest(playwright);
+  try {
+    await createMember(page, admin);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.route("**/api/me/preferences", async route => {
+      if (route.request().method() === "PATCH" && Object.hasOwn(route.request().postDataJSON(), "themeExplicit")) {
+        return route.fulfill({ status: 400, json: { error: { code: "invalid_input" } } });
+      }
+      const response = await route.fetch();
+      const json = await response.json();
+      delete json.themeExplicit;
+      await route.fulfill({ response, json });
+    });
+    await page.goto("/settings?section=appearance");
+    await expect(page.getByRole("button", { name: "Follow system", exact: true })).toHaveAttribute("aria-pressed", "true");
+    const classic = page.getByRole("button", { name: "Classic light", exact: true });
+    await classic.click();
+    await expect(page.getByRole("status").filter({ hasText: /^Saved$/ })).toBeVisible();
+    await expect(page.getByRole("alert")).toHaveCount(0);
+    await expect(classic).toHaveAttribute("aria-pressed", "true");
+    await expect(classic).toHaveCSS("outline-color", "rgb(8, 66, 160)");
+    await page.reload();
+    await expect(classic).toHaveAttribute("aria-pressed", "true");
+    await expect(classic).toHaveCSS("outline-color", "rgb(8, 66, 160)");
+    await page.getByRole("link", { name: "Close settings" }).click();
+    await expect(page.getByRole("navigation", { name: "Site navigation" }).getByRole("link", { name: "Translate" }))
+      .toHaveCSS("background-color", "rgb(211, 227, 253)");
   } finally { await admin.dispose(); }
 });
 

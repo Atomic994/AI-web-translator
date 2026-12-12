@@ -43,7 +43,7 @@
   --blue: var(--primary);
   --on-blue: var(--primary-foreground);
 }
-:root[data-palette="classic"]:has([data-workbench], #root:empty) {
+:root[data-palette="classic"] {
   --background: #fcfdff; --card: #fff; --muted: #f0f4fa;
   --foreground: #232b3a; --muted-foreground: #536078; --border: #dbe2ec;
   --primary: #0842a0; --accent: #d3e3fd;
