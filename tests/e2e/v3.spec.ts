@@ -201,19 +201,30 @@ test("classic is the default, explicit palettes survive refresh and account swit
     await secondTab.close();
 
     const accountB = await createMember(page, admin);
-    await page.evaluate(() => sessionStorage.removeItem("translator.appearance.session"));
-    const pending = Promise.withResolvers<void>();
-    await page.route("**/api/me/preferences", async route => {
-      await pending.promise;
-      await route.continue();
-    }, { times: 1 });
+    await page.evaluate(() => {
+      sessionStorage.removeItem("translator.appearance.session");
+      sessionStorage.setItem("fixture.v5.holdPreferences", "1");
+    });
+    await page.addInitScript(() => {
+      if (!sessionStorage.getItem("fixture.v5.holdPreferences")) return;
+      sessionStorage.removeItem("fixture.v5.holdPreferences");
+      const resume = new Promise<void>(resolve => {
+        window.addEventListener("fixture-v5-resume-preferences", () => resolve(), { once: true });
+      });
+      const fetch = window.fetch.bind(window);
+      window.fetch = async (input, init) => {
+        const url = new URL(input instanceof Request ? input.url : input, location.href);
+        if (url.pathname === "/api/me/preferences") await resume;
+        return fetch(input, init);
+      };
+    });
     try {
       await page.goto("/", { waitUntil: "domcontentloaded" });
       await expect(page.getByRole("status")).toContainText("Loading");
       await expect(html(page)).toHaveAttribute("data-palette", "classic");
       await expect(page.locator("body")).toHaveCSS("background-color", "rgb(252, 253, 255)");
     } finally {
-      pending.resolve();
+      await page.evaluate(() => window.dispatchEvent(new Event("fixture-v5-resume-preferences")));
     }
     await expect(html(page)).toHaveAttribute("data-palette", "classic");
     await expect(page.locator(".workspace-main .workspace-wallpaper")).toHaveCount(0);

@@ -96,6 +96,8 @@ test("extension pairing is scoped and atomic, and admitted requests never save c
   await db.run("UPDATE extension_devices SET expires_at=? WHERE id=?", Date.now() - 1, device.deviceId);
   assert.equal((await call(prefix + "/models", "GET", undefined, bearer)).status, 401);
   await db.run("UPDATE extension_devices SET expires_at=? WHERE id=?", device.expiresAt, device.deviceId);
+  await db.run(`INSERT INTO users(id,username,password_hash,role,created_at)
+    SELECT ?,'other-admin',password_hash,'admin',? FROM users WHERE username='owner'`, crypto.randomUUID(), Date.now());
   await db.run("UPDATE users SET enabled=0 WHERE username='owner'");
   assert.equal((await call(prefix + "/models", "GET", undefined, bearer)).status, 401);
   await db.run("UPDATE users SET enabled=1 WHERE username='owner'");
