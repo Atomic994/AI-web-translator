@@ -414,10 +414,12 @@ test("stopping image translation preserves the text and permits an explicit retr
   const output = page.getByRole("textbox", { name: "Translation", exact: true });
   await source.fill("Keep the corrected text");
   const release = Promise.withResolvers<void>();
+  const firstRouteDone = Promise.withResolvers<void>();
   const endpoint = "**/api/translate";
   await page.route(endpoint, async route => {
     await release.promise;
     await route.abort().catch(() => {});
+    firstRouteDone.resolve();
   }, { times: 1 });
   const sent = page.waitForRequest(endpoint);
   try {
@@ -430,6 +432,10 @@ test("stopping image translation preserves the text and permits an explicit retr
   } finally {
     release.resolve();
   }
+  await firstRouteDone.promise;
+  const resumed = page.waitForResponse(response => new URL(response.url()).pathname === "/api/translate" &&
+    response.request().method() === "POST" && response.ok());
   await page.getByRole("button", { name: "Resume translation", exact: true }).click();
+  expect(await (await resumed).finished()).toBeNull();
   await expect(output).toHaveValue(mockText);
 });

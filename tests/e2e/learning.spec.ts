@@ -22,7 +22,13 @@ test("custom action uses its output mode and Markdown blocks unsafe resources", 
     await page.getByLabel("Name", { exact: true }).fill("Markdown fixture");
     await page.getByLabel("Role and task").fill("Format {{text}} clearly.");
     await page.getByLabel("Output format").selectOption("markdown");
+    const refreshedActions = page.waitForResponse(async response => {
+      if (new URL(response.url()).pathname !== "/api/actions" || response.request().method() !== "GET" || !response.ok()) return false;
+      const actions = await response.json() as { name: string }[];
+      return actions.some(action => action.name === "Markdown fixture");
+    });
     await page.getByRole("button", { name: "Save", exact: true }).click();
+    await refreshedActions;
     await expect(page.getByText("Markdown fixture", { exact: true })).toBeVisible();
     await page.getByRole("link", { name: "TransStack", exact: true }).click();
     await page.getByRole("button", { name: "Translation options" }).click();

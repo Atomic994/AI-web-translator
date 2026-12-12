@@ -81,10 +81,14 @@ export default function LearningPage({ section }: { section: Section }) {
   useEffect(() => {
     const request = new AbortController();
     const params = new URLSearchParams({ q, offset: String(offset) });
-    api<Row[]>(path + "?" + params, { signal: request.signal }).then(setItems).catch(error => {
+    api<Row[]>(path + "?" + params, { signal: request.signal }).then(data => {
+      if (!request.signal.aborted) setItems(data);
+    }).catch(error => {
       if (!request.signal.aborted) setNotice(humanError(error, chinese));
     });
-    if (section === "actions") api<{ models: PublicModel[] }>("/models", { signal: request.signal }).then(data => setModels(data.models)).catch(() => {});
+    if (section === "actions") api<{ models: PublicModel[] }>("/models", { signal: request.signal }).then(data => {
+      if (!request.signal.aborted) setModels(data.models);
+    }).catch(() => {});
     return () => request.abort();
   }, [path, q, offset, section, version, chinese]);
   async function perform(task: () => Promise<unknown>) {
