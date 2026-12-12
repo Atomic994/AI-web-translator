@@ -4,6 +4,10 @@
 
 ## Docker Compose 与 SQLite
 
+预构建版使用 `docker-compose.yml` 与 `compose.release.yml`，由 `.env` 中的 `TRANSSTACK_VERSION` 固定镜像版本。推荐用两个 Compose 文件拉取和启动，API 和 Web 始终使用同一标签。[预构建镜像部署与 Docker 命令行示例](../README.md#docker-快速启动)
+
+### 从源码构建
+
 要求 Docker Compose v2。复制 `.env.example` 为 `.env`，设置 `PUBLIC_ORIGIN`、`WEB_LISTEN` 和 `WEB_PORT`。Compose 默认只向本机公布 Nginx 8080，API 只在容器网络上开放。配置公网入口时，由宿主机 TLS 入口反代到该端口，保持原始 Host 和 HTTPS Origin，关闭 SSE 缓冲与缓存，读取超时至少 200 秒。Nginx 会覆盖传给 API 的 X-Real-IP。若需要按公网客户端 IP 限流，需在 Nginx 配置中对确定的公网入口地址启用 real-ip 解析，然后验证日志与限流归因。默认归因于 Nginx 所见的 TCP 来源，接入外层代理时可能合并多个用户的 IP 额度。
 
 ```sh
@@ -73,7 +77,13 @@ PBKDF2 的托管运行时上限可能低于任务书建议值，本项目统一�
 
 ## GitHub Actions
 
-CI 执行 lint、构建、单元测试、双运行时集成、Wrangler 本地迁移、dry run、Playwright 和 Compose 构建。Docker 手动 workflow 只构建镜像。每次真正发布由有权限的人员在独立环境中批准，Cloudflare Token 放入对应环境 Secrets，权限限制在指定账户的 Worker 与 D1。已移除上游仓库的自动发布和部署工作流。
+CI 执行 lint、构建、单元测试、双运行时集成、Wrangler 本地迁移、dry-run、Playwright 和 Compose 构建。
+
+发布 Docker 版本时，在 `main` 更新 `package.json`、`package-lock.json` 与 README 更新日志。将 Compose 默认版本和文档示例同步到本次发布号。提交后打与 `package.json` 一致的 `vMAJOR.MINOR.PATCH` 标签并推送。当前起点为 `v0.5.0`。例如发布下一次修复版时使用 `npm version 0.5.1 --no-git-tag-version`，提交后运行 `git tag -a v0.5.1 -m "TransStack v0.5.1"` 和 `git push --atomic origin main v0.5.1`。
+
+标签推送会触发 **Publish Docker images**，分别为 API 和 Web 构建 Linux `amd64` 与 `arm64` 镜像并推送到 GHCR，工作流摘要会列出镜像标签和 digest。需要重跑时，可以在该工作流中选同一个版本标签手动执行。发布使用仓库的 `GITHUB_TOKEN` 及作业的 `packages: write` 权限。GitHub 首次发布的容器包默认为私有，拉取权限由包的可见性和访问设置决定。
+
+生产部署由有权限的人员在对应环境执行。Cloudflare Token 放入环境 Secrets，权限限制在指定账户的 Worker 与 D1。
 
 ## 文件处理与本地调试
 

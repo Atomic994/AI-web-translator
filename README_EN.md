@@ -15,19 +15,19 @@ Open **More tools** for document translation and model comparison. The workbench
 - Classic light uses blue accents in the workbench and account settings. Saving a theme also works with older local preview servers.
 - Workers with D1 and Docker with SQLite share the extension API. [Build, installation, and rollback guide](docs/EXTENSION.md) · [Full changelog in Chinese](README.md#更新日志)
 
-## Run locally with Docker
+## Deploy with Docker Compose
 
-Use Docker Compose v2. In a shell with Node.js 24 available:
+Use Docker Compose v2 and the first tagged release, `v0.5.0`. The versioned API and Web images are built by GitHub Actions for Linux `amd64` and `arm64`. If the packages require authentication, run `docker login ghcr.io --username YOUR_GITHUB_USERNAME` with a personal access token (classic) that has `read:packages` and access to the packages.
+
+Copy `.env.example` to `.env` and prepare the master key file once. The [Chinese Docker guide](README.md#docker-快速启动) includes the key generation command and a standalone `docker run` example.
 
 ```sh
-cp .env.example .env
-mkdir -p secrets
-node -e "require('node:fs').writeFileSync('secrets/provider_master_key', require('node:crypto').randomBytes(32).toString('base64url'), {flag:'wx',mode:0o600})"
-docker compose up -d --build --wait
-docker compose exec api npm run admin:create -- owner
+docker compose -f docker-compose.yml -f compose.release.yml pull
+docker compose -f docker-compose.yml -f compose.release.yml up -d --no-build --wait
+docker compose -f docker-compose.yml -f compose.release.yml exec api npm run admin:create -- owner
 ```
 
-On Linux, give container UID 1000 read access to the secret file. Visit `http://localhost:8080` and sign in as the initialized administrator. Create a provider, add and enable at least one public model, choose the site default, then issue invitations. Set the exact HTTPS `PUBLIC_ORIGIN` when placing the site behind a TLS proxy.
+Docker deployments require you to create the administrator. Enter a password of at least 12 characters at the hidden terminal prompt. Use `.env` for `TRANSSTACK_VERSION`, `PUBLIC_ORIGIN`, and port settings. On Linux, give container UID 1000 read access to the master key file. Visit `http://localhost:8080`, sign in, and configure a provider and public model. Use the exact HTTPS `PUBLIC_ORIGIN` behind a TLS proxy.
 
 ## Run locally with Cloudflare Workers and D1
 

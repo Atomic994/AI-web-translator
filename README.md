@@ -60,17 +60,69 @@
 
 ## Docker 快速启动
 
-使用 Docker Compose v2。以下命令需要本机安装 Node.js 24，用来生成主密钥文件。以仓库根目录为当前目录运行。
+译桌的首个带 Git 标签的 Docker 版本是 **`v0.5.0`**，对应开发任务书 V5。此前的 V2、V3、V4、V5 是四个开发里程碑。Docker 镜像按 `主版本.次版本.修订号` 标记，例如修复版 `0.5.1` 和功能版 `0.6.0`。
 
-```sh
-cp .env.example .env
+### 准备配置
+
+在 Linux 主机上安装 Docker 和 Docker Compose v2。下载对应版本的仓库源码，在仓库目录中执行以下命令。已有 `.env` 或主密钥时保留原文件。
+
+```bash
+test -e .env || cp .env.example .env
 mkdir -p secrets
-node -e "require('node:fs').writeFileSync('secrets/provider_master_key', require('node:crypto').randomBytes(32).toString('base64url'), {flag:'wx',mode:0o600})"
-docker compose up -d --build --wait
-docker compose exec api npm run admin:create -- owner
+if [ ! -e secrets/provider_master_key ]; then
+  (umask 077
+   set -o noclobber
+   docker run --rm node:24.15.0-bookworm-slim node -p 'require("node:crypto").randomBytes(32).toString("base64url")' > secrets/provider_master_key)
+fi
 ```
 
-浏览器访问 `http://localhost:8080`，使用刚初始化的管理员账号登录。Linux 上请确保容器 UID 1000 可读取密钥文件。公网使用时，为站点配置 HTTPS 入口，并将 `.env` 中的 `PUBLIC_ORIGIN` 设为该入口的完整 origin。[Docker 部署和反代说明](docs/DEPLOYMENT.md#docker-compose-与-sqlite)
+| `.env` 配置 | 默认值与用途 |
+| --- | --- |
+| `TRANSSTACK_VERSION` | `0.5.0`，Compose 用它拉取相同版本的 API 和 Web 镜像 |
+| `PUBLIC_ORIGIN` | `http://localhost:8080`，填浏览器实际访问的完整地址。公网和局域网地址需要 HTTPS |
+| `WEB_LISTEN` / `WEB_PORT` | `127.0.0.1` / `8080`，控制 Compose 的宿主机监听地址和端口 |
+| `PROVIDER_MASTER_KEY_PATH` | `./secrets/provider_master_key`，用于加密模型供应商和 Unsplash 密钥。Linux 上确保容器 UID 1000 可读 |
+| `ALLOWED_PRIVATE_UPSTREAMS` | 留空。使用私有模型网关时填获准的完整 origin |
+
+**Docker 部署没有默认账号或密码。** `.env` 管理站点与镜像配置。第一次启动后，在终端运行下方的初始化命令，输入至少 12 字符的密码，输入内容不会回显。命令中的 `owner` 可以换成你的管理员用户名。`admin` / `password` 是本地模拟预览专用的测试账号。
+
+### 方式一 · Docker Compose（推荐）
+
+两个镜像由 GitHub Actions 构建并推送到 GitHub Container Registry（GHCR），支持 Linux `amd64` 和 `arm64`。如镜像包要求登录，先执行 `docker login ghcr.io --username YOUR_GITHUB_USERNAME`，在密码提示中输入带 `read:packages` 权限的 GitHub 经典个人访问令牌。该账号也需要有权访问镜像包。
+
+```bash
+docker compose -f docker-compose.yml -f compose.release.yml pull
+docker compose -f docker-compose.yml -f compose.release.yml up -d --no-build --wait
+docker compose -f docker-compose.yml -f compose.release.yml exec api npm run admin:create -- owner
+```
+
+浏览器打开 `http://localhost:8080`，使用刚创建的管理员账号登录。升级时先备份 SQLite 和主密钥，把 `.env` 中的 `TRANSSTACK_VERSION` 改为目标版本，再执行上面的 `pull` 和 `up`。沿用原 Compose 项目和持久卷。
+
+### 方式二 · Docker 命令行
+
+下例使用 `0.5.0`，并把 Web 绑定到本机的 8080 端口。若调整 `-p`，同步修改 `.env` 的 `PUBLIC_ORIGIN`。示例固定 Web 容器地址，供 API 识别受信任的反向代理。
+
+```bash
+docker network create --subnet 172.31.158.0/24 transstack
+docker volume create transstack-sqlite
+
+docker run -d --name transstack-api --restart unless-stopped \
+  --network transstack --network-alias api --env-file .env \
+  -e TRUST_PROXY_IP=172.31.158.10 \
+  -e PROVIDER_MASTER_KEY_FILE=/run/secrets/provider_master_key \
+  --mount "type=bind,source=$(pwd)/secrets/provider_master_key,target=/run/secrets/provider_master_key,readonly" \
+  --mount type=volume,source=transstack-sqlite,target=/data \
+  ghcr.io/atomic994/ai-web-translator-api:0.5.0
+
+docker run -d --name transstack-web --restart unless-stopped \
+  --network transstack --ip 172.31.158.10 -p 127.0.0.1:8080:80 \
+  ghcr.io/atomic994/ai-web-translator-web:0.5.0
+
+curl -fsS http://localhost:8080/api/health/ready
+docker exec -it transstack-api npm run admin:create -- owner
+```
+
+手动部署使用 `.env` 中的 `PUBLIC_ORIGIN` 和 `ALLOWED_PRIVATE_UPSTREAMS`。镜像版本、宿主机端口和主密钥挂载路径以 `docker run` 的参数为准。若刚启动时健康检查还未就绪，稍等后重试。公网反代、从源码构建、备份和发版步骤见 [部署指南](docs/DEPLOYMENT.md#docker-compose-与-sqlite)。
 
 ## Cloudflare Workers
 
@@ -93,6 +145,10 @@ npm run dev:worker
 本地入口为 `http://localhost:8787`。远端需要独立的 D1、准确的 HTTPS `PUBLIC_ORIGIN` 和 Worker Secret。自定义 New API 网关还需配置批准的 HTTPS origin。[Cloudflare 部署说明](docs/DEPLOYMENT.md#workersd1-与-static-assets)
 
 ## 更新日志
+
+### 2026-12-13 · Docker `v0.5.0` 首发
+
+- 推送版本标签时，GitHub Actions 为 Linux `amd64` 和 `arm64` 构建 API 与 Web 镜像，发布到 GHCR，再拉取镜像验证 Compose 启动和管理员登录。[Docker 部署与初始化](#docker-快速启动)
 
 ### 2026-12-12 · V5 网页翻译与移动工作台
 
