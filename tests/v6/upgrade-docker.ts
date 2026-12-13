@@ -33,6 +33,13 @@ await once(mock, "listening");
 function docker(...args: string[]) {
   return execFileSync("docker", ["compose", "-p", project, ...args], { env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
 }
+function dockerLocal(...args: string[]) {
+  return execFileSync("docker", ["compose", "-f", "docker-compose.local.yml", "-p", `${project}-local`, ...args], {
+    env: { ...env, LOCAL_WEB_PORT: "55754", LOCAL_WEB_LISTEN: "127.0.0.1",
+      TRANSSTACK_LOCAL_IMAGE: "transstack-local-v6-validation", TRANSSTACK_LOCAL_VERSION: "dev" },
+    encoding: "utf8", stdio: ["ignore", "pipe", "pipe"],
+  });
+}
 async function call(route: string, expected: number, method = "GET", data?: object, cookie = "", id = "") {
   const result = await fetch(origin + "/api" + route, { method, headers: {
     "Content-Type": "application/json", Origin: origin, Cookie: cookie, "X-Translator-Account": id, Connection: "close",
@@ -104,6 +111,25 @@ try {
     "import { DatabaseSync } from 'node:sqlite'; const db=new DatabaseSync('/data/translator.sqlite'); console.log(db.prepare('SELECT name FROM schema_migrations ORDER BY name DESC LIMIT 1').get().name);"),
   /0009_personal_data/);
   console.log("The V6 migration kept the existing session, administrator, invitation, theme, history, favorite, model secret and Unsplash configuration.");
+
+  docker("stop");
+  try {
+    dockerLocal("up", "-d", "--no-build", "--wait", "--wait-timeout", "75");
+    assert.equal((await fetch(origin + "/healthz")).status, 200);
+    assert.equal((await fetch(origin + "/history")).status, 200);
+    assert.equal((await fetch(origin + "/api/auth/me", { headers: { Cookie: admin } })).status, 404);
+  } finally {
+    dockerLocal("down");
+  }
+  docker("up", "-d", "--no-build", "--wait", "--wait-timeout", "75");
+  await ready();
+  const restored = await (await call("/auth/me", 200, "GET", undefined, admin)).json();
+  assert.equal(restored.id, id);
+  const restoredData = await (await call("/me/personal-data", 200, "GET", undefined, admin, id)).json();
+  assert.deepEqual(restoredData.history, backup.history);
+  const restoredModels = await (await call("/admin/providers/" + provider.id + "/refresh-models", 200, "POST", undefined, admin)).json();
+  assert.deepEqual(restoredModels.models, ["fixture"]);
+  console.log("Switched the same origin to Local, then restored Server with its existing volume, credentials and history.");
 } finally {
   docker("down");
   mock.closeAllConnections();

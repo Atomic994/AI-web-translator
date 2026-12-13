@@ -2,6 +2,8 @@
 
 部署时在个人版与服务器版中选择。个人版是固定的静态构建，打开网页直接进入工作台。服务器版需要持久数据库、准确的站点 origin 和独立的 256 bit 供应商主密钥，公网使用 HTTPS。V6 由源码构建验收，已发布的 `0.5.2` 镜像提供原服务器功能。
 
+从源码运行和验收时使用 Node.js 24。Dockerfile 与 GitHub Actions 固定为 `24.15.0`。本地服务、管理员脚本和回归测试仍使用 Node 24 的 TypeScript 转换参数。
+
 | 平台 | Local | Server |
 | --- | --- | --- |
 | Docker | `docker-compose.local.yml` | `docker-compose.yml` + SQLite |
@@ -151,9 +153,13 @@ PBKDF2 的托管运行时上限可能低于任务书建议值，本项目统一�
 
 创建 Vercel 项目，选择仓库根目录及 Vite。保留 `vercel.json`，或显式设置 Install Command `npm ci`、Build Command `npm run build:local`、Output Directory `dist-local`。部署后打开项目的固定 HTTPS 域名，直接进入工作台。构建将已知 SPA 入口输出为对应 HTML，配置使用 Vercel 的 Clean URLs 处理无扩展名的链接。已在本地验证已知页面直达、刷新及 `/api` 404，真实 Vercel Preview 待验证。创建不同预览 URL 会改变浏览器存储来源。[Vercel Vite](https://vercel.com/docs/frameworks/frontend/vite)
 
+只验收 Preview 时，使用已完成首次部署的独立测试项目，确认部署记录的环境为 **Preview** 后再开始浏览器验收。Vercel 会将新项目的首次部署和免登录临时部署归为 Production。[部署环境](https://vercel.com/docs/deployments/environments) · [免登录临时部署](https://vercel.com/docs/deployments/deploy-without-logging-in)
+
 ### 前端与外接后端 · 托管环境待验证
 
 准备独立 Vercel 项目与先验收过的 Docker 或 Workers 后端。把 `deploy/vercel.hybrid.example.json` 复制为该独立项目的 `vercel.json`，将两个 `backend.example.com` 替换成同一个受控 HTTPS 后端地址，保持 `/api` 两条规则排在页面规则之前。Vercel 使用 `npm run build` 和输出 `dist`；Docker 或 Worker 设置 `PUBLIC_ORIGIN` 为访问者实际打开的 Vercel HTTPS origin，保持原有来源校验。需要账号和扩展的实际业务可直接使用 Docker 或 Cloudflare Server。外接 Vercel 上线前还需验证 HTTPS、登录和退出 Cookie、邀请注册、SSE 首段及取消、数据重启持久性和扩展配对撤销。[Vercel rewrites](https://vercel.com/docs/routing/rewrites)
+
+本地用实际 Docker Server 和 HTTPS 反代已走通上述账号、流式翻译、持久化及扩展 API，验收范围见 [V6 验收记录](V6_ACCEPTANCE.md#四个平台)。真实 Preview 验收使用独立测试项目和合成资料。外接后端需有受控 HTTPS 地址，`PUBLIC_ORIGIN` 要与测试时浏览器打开的 Preview 域名一致。如果换用另一个 Preview 域名，应同步调整测试后端的 `PUBLIC_ORIGIN`。
 
 ## GitHub Pages
 
