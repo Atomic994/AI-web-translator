@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createServer } from "node:http";
 import { once } from "node:events";
-import { verifyDockerAdmin } from "./docker-admin-smoke.ts";
+import { verifyDockerAdmin, verifyDockerSite } from "./docker-admin-smoke.ts";
 import { fixtureProgram, frames, key, mockText, password } from "./fixtures.ts";
 import { readSSE } from "../shared/sse.ts";
 import { digest, token } from "../server/src/security.ts";
@@ -57,19 +57,7 @@ async function checked(response: Response, status: number) {
 const session = (response: Response) => response.headers.get("set-cookie")?.split(";")[0] ?? "";
 
 try {
-  await checked(await call("/health/ready"), 200);
-  for (const path of ["/login", "/register", "/reset-password", "/settings", "/admin"]) {
-    const response = await fetch(origin + path, { redirect: "manual" });
-    assert.equal(response.status, 200, path);
-    assert.match(await response.text(), /TransStack/);
-    assert.match(response.headers.get("Content-Security-Policy") ?? "", /img-src 'self' data: https:\/\/images\.unsplash\.com/);
-  }
-  const theme = await fetch(origin + "/theme-init.js", { redirect: "manual" });
-  assert.equal(theme.status, 200);
-  assert.match(theme.headers.get("Content-Type") ?? "", /javascript/);
-  const cover = await fetch(origin + "/login-cover/between-languages-960.webp", { redirect: "manual" });
-  assert.equal(cover.status, 200);
-  assert.match(cover.headers.get("Content-Type") ?? "", /image\/webp/);
+  await verifyDockerSite(origin);
   const admin = await verifyDockerAdmin(origin, ["-p", project]);
   assert.ok(admin);
   await checked(await call("/absent", "GET", undefined, admin), 404);
@@ -96,7 +84,7 @@ try {
     }
     assert.equal(deltas.map(delta => delta.text).join(""), mockText);
     assert.ok(deltas[1].ms - deltas[0].ms >= 35);
-    console.info(`Docker/Nginx: first delta ${Math.round(deltas[0].ms)} ms, following delta +${Math.round(deltas[1].ms - deltas[0].ms)} ms`);
+    console.info(`Docker: first delta ${Math.round(deltas[0].ms)} ms, following delta +${Math.round(deltas[1].ms - deltas[0].ms)} ms`);
     await checked(await call("/auth/logout", "POST", undefined, cookie), 204);
     await checked(await call("/auth/me", "GET", undefined, cookie), 401);
   }
@@ -114,8 +102,8 @@ try {
   assert.match(await batch.text(), /"segments":\[\{"id":"docker","text":"译文 docker"\}\]/);
   await checked(await call("/extension-devices/" + paired.deviceId, "DELETE", undefined, admin), 204);
   await checked(await call(endpoint + "/models", "GET", undefined, "", paired.token), 401);
-  run(["exec", "-T", "api", "npm", "run", "backup", "--", "/data/smoke-" + tag + ".sqlite"]);
-  console.info("Docker accounts, Nginx incremental SSE, extension pairing/batch/revocation, and SQLite backup passed.");
+  run(["exec", "-T", "transstack", "npm", "run", "backup", "--", "/data/smoke-" + tag + ".sqlite"]);
+  console.info("Docker accounts, incremental SSE, extension pairing/batch/revocation, and SQLite backup passed.");
 } finally {
   upstream.closeAllConnections();
   upstream.close();

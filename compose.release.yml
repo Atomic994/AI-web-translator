@@ -1,5 +1,0 @@
-services:
-  api:
-    image: ghcr.io/atomic994/ai-web-translator-api:${TRANSSTACK_VERSION:-0.5.1}
-  web:
-    image: ghcr.io/atomic994/ai-web-translator-web:${TRANSSTACK_VERSION:-0.5.1}

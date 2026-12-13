@@ -1,4 +1,4 @@
-name: Publish Docker images
+name: Publish TransStack Docker image
 on:
   push:
     tags: ['v*.*.*']
@@ -11,17 +11,14 @@ permissions:
 jobs:
   publish:
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        target: [api, web]
+    outputs:
+      image: ${{ steps.image.outputs.repository }}
+      version: ${{ steps.image.outputs.version }}
     steps:
       - uses: actions/checkout@v4
       - name: Validate version and image name
         id: image
         shell: bash
-        env:
-          TARGET: ${{ matrix.target }}
         run: |
           version=$(node -p 'require("./package.json").version')
           if [[ "$GITHUB_REF_TYPE" != tag || ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ || "$GITHUB_REF_NAME" != "v$version" ]]; then
@@ -29,7 +26,7 @@ jobs:
             exit 1
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "tag=ghcr.io/${GITHUB_REPOSITORY,,}-$TARGET:$version" >> "$GITHUB_OUTPUT"
+          echo "repository=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/transstack" >> "$GITHUB_OUTPUT"
       - uses: docker/setup-qemu-action@v3
         with:
           platforms: arm64
@@ -39,22 +36,21 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Build and push ${{ matrix.target }}
+      - name: Build and push TransStack
         id: build
         uses: docker/build-push-action@v6
         with:
           context: .
-          target: ${{ matrix.target }}
           platforms: linux/amd64,linux/arm64
           push: true
-          tags: ${{ steps.image.outputs.tag }}
+          tags: ${{ steps.image.outputs.repository }}:${{ steps.image.outputs.version }}
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.version=${{ steps.image.outputs.version }}
             org.opencontainers.image.revision=${{ github.sha }}
       - name: Record the published image
         env:
-          IMAGE_TAG: ${{ steps.image.outputs.tag }}
+          IMAGE_TAG: ${{ steps.image.outputs.repository }}:${{ steps.image.outputs.version }}
           IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
         run: printf '%s\n' "$IMAGE_TAG" "$IMAGE_DIGEST" >> "$GITHUB_STEP_SUMMARY"
 
@@ -74,16 +70,17 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Pull the published images and verify Compose startup
+      - name: Verify the published image over one HTTP port
         shell: bash
+        env:
+          TRANSSTACK_IMAGE: ${{ needs.publish.outputs.image }}
+          TRANSSTACK_VERSION: ${{ needs.publish.outputs.version }}
         run: |
-          export TRANSSTACK_VERSION="${GITHUB_REF_NAME#v}"
           mkdir -p secrets
           (umask 077
            node -p 'require("node:crypto").randomBytes(32).toString("base64url")' > secrets/provider_master_key)
           sudo chown 1000 secrets/provider_master_key
-          compose=(docker compose -f docker-compose.yml -f compose.release.yml)
-          "${compose[@]}" pull
-          "${compose[@]}" up -d --no-build --wait --wait-timeout 90
-          curl --fail --silent --show-error http://localhost:8080/api/health/ready
-          node tests/docker-admin-smoke.ts -f docker-compose.yml -f compose.release.yml
+          docker compose pull
+          docker compose up -d --no-build --wait --wait-timeout 90
+          test "$(docker compose ps --services --status running)" = transstack
+          node tests/docker-admin-smoke.ts

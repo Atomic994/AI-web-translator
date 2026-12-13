@@ -2,8 +2,38 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 
+export async function verifyDockerSite(origin: string) {
+  assert.equal((await fetch(origin + "/api/health/ready")).status, 200);
+  for (const path of ["/login", "/register", "/reset-password", "/settings", "/admin", "/extensions"]) {
+    const response = await fetch(origin + path, { redirect: "manual" });
+    assert.equal(response.status, 200, path);
+    assert.match(response.headers.get("Content-Type") ?? "", /text\/html/);
+    assert.equal(response.headers.get("Cache-Control"), "no-cache");
+    assert.match(response.headers.get("Content-Security-Policy") ?? "", /img-src 'self' data: https:\/\/images\.unsplash\.com/);
+    const page = await response.text();
+    assert.match(page, /TransStack/);
+    if (path === "/login") {
+      const script = page.match(/src="(\/assets\/[^"]+\.js)"/)?.[1];
+      assert.ok(script, "The web entry should reference a built script");
+      const asset = await fetch(origin + script, { method: "HEAD" });
+      assert.equal(asset.status, 200);
+      assert.match(asset.headers.get("Content-Type") ?? "", /javascript/);
+      assert.match(asset.headers.get("Cache-Control") ?? "", /immutable/);
+    }
+  }
+  for (const [path, mime] of [["/theme-init.js", /javascript/], ["/login-cover/between-languages-960.webp", /image\/webp/]] as const) {
+    const asset = await fetch(origin + path, { method: "HEAD" });
+    assert.equal(asset.status, 200);
+    assert.match(asset.headers.get("Content-Type") ?? "", mime);
+  }
+  for (const path of ["/assets/missing.mjs", "/login-cover/missing.webp", "/_headers"]) {
+    assert.equal((await fetch(origin + path)).status, 404);
+  }
+  console.info("Docker web entry, browser routes, asset types, caching, and CSP passed.");
+}
+
 export async function verifyDockerAdmin(origin: string, composeArgs: string[]) {
-  const credentials = execFileSync("docker", ["compose", ...composeArgs, "exec", "-T", "api",
+  const credentials = execFileSync("docker", ["compose", ...composeArgs, "exec", "-T", "transstack",
     "npm", "--silent", "run", "admin:initial-password"], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
   const initialName = credentials.match(/^Username: ([\w.-]+)$/m)?.[1];
   const temporary = credentials.match(/^Temporary password: ([\w-]{43})$/m)?.[1];
@@ -42,4 +72,8 @@ export async function verifyDockerAdmin(origin: string, composeArgs: string[]) {
   return admin;
 }
 
-if (import.meta.main) await verifyDockerAdmin("http://localhost:8080", process.argv.slice(2));
+if (import.meta.main) {
+  const origin = process.env.TRANSLATOR_TEST_ORIGIN ?? "http://localhost:8080";
+  await verifyDockerSite(origin);
+  await verifyDockerAdmin(origin, process.argv.slice(2));
+}

@@ -17,19 +17,21 @@ Open **More tools** for document translation and model comparison. The workbench
 
 ## Deploy with Docker Compose
 
-Use Docker Compose v2 and release `v0.5.1`. GitHub Actions publishes the API and Web images for Linux `amd64` and `arm64`. Public images can be pulled from GHCR without signing in.
+Use Docker Compose v2 and release `v0.5.2`. The `ghcr.io/atomic994/transstack` image serves the frontend and API on one port. GitHub Actions builds it for Linux `amd64` and `arm64`.
 
 Copy `.env.example` to `.env` and prepare the master key file once. The [Chinese Docker guide](README.md#docker-快速启动) includes the key generation command and a standalone `docker run` example.
 
 ```sh
-docker compose -f docker-compose.yml -f compose.release.yml pull
-docker compose -f docker-compose.yml -f compose.release.yml up -d --no-build --wait
-docker compose -f docker-compose.yml -f compose.release.yml exec api npm --silent run admin:initial-password
+docker compose pull
+docker compose up -d --no-build --wait
+docker compose exec transstack npm --silent run admin:initial-password
 ```
 
 On an empty database, the API creates an administrator with the username `admin` or the `ADMIN_USERNAME` set in `.env`. Read the generated temporary password with the final command in your own terminal. Visit `http://localhost:8080`, sign in, and set a new password. You can also change the username during setup.
 
 For a preset initial password, save a password of 12–128 characters in a private file and add `-f compose.admin-password.yml` to the Compose startup command. Set `ADMIN_PASSWORD_PATH` if you use a path other than `./secrets/admin_password`. On Linux, give container UID 1000 read access to the password file and the master key file. Existing accounts keep their credentials when upgrading. Use the exact HTTPS `PUBLIC_ORIGIN` behind a TLS proxy.
+
+When upgrading from the two-container deployment, back up the database, stop the old services, and use the same Compose project name, SQLite volume, and master key with the new configuration. Update `TRANSSTACK_VERSION` to `0.5.2` in `.env`. [Upgrade and rollback](docs/MIGRATION.md#从双容器升级到单镜像)
 
 ## Run locally with Cloudflare Workers and D1
 

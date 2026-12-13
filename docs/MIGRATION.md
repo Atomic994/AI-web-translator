@@ -6,27 +6,35 @@
 
 ```sh
 mkdir -p backups
-docker compose exec api npm run backup -- /data/snapshot-2026-12-11.sqlite
-docker compose cp api:/data/snapshot-2026-12-11.sqlite ./backups/
+docker compose exec transstack npm run backup -- /data/snapshot-2026-12-11.sqlite
+docker compose cp transstack:/data/snapshot-2026-12-11.sqlite ./backups/
 ```
 
 记录 Git 提交、迁移版本、备份时间、数据库校验和及主密钥版本。数据库可能含历史、收藏和密码哈希，需要加密备份与访问限制。供应商主密钥通过独立 Secret 备份。
 
 v3 的 `0005_login_background.sql` 追加 Unsplash 配置和发布尝试表。SQLite 与 D1 备份可包含加密的 Access Key。跨平台恢复需要原本配对的 `PROVIDER_MASTER_KEY`。应用回滚先切回本地背景，保留这次追加的 schema 与迁移记录。[v3 回滚顺序](V3_ACCEPTANCE.md#回滚顺序)
 
-还原先在新的 Compose project 验证。使用同一版本镜像、独立端口和独立命名卷，初始化卷后停止该项目的 web 与 API。将快照作为完整数据库复制进入空的 `/data` 卷，确保 UID 1000 可写。若要覆盖现有库，先完整备份旧数据库及伴随的 `-wal`、`-shm` 文件，再用停机快照替换三者。避免旧 WAL 附到新数据库。
+还原先在新的 Compose project 验证。使用同一版本镜像、独立端口和独立命名卷。将快照作为完整数据库复制进入空的 `/data` 卷，确保 UID 1000 可写。若要覆盖现有库，先停止服务，完整备份旧数据库及伴随的 `-wal`、`-shm` 文件，再用停机快照替换三者。避免旧 WAL 附到新数据库。
 
 ```sh
-docker compose -p translator-restore create api
+docker compose -p translator-restore pull
+docker compose -p translator-restore create transstack
 docker compose -p translator-restore run --rm --no-deps --user root \
-  -v "$PWD/backups:/backup:ro" api sh -ec \
+  -v "$PWD/backups:/backup:ro" transstack sh -ec \
   'test ! -e /data/translator.sqlite; cp /backup/snapshot-2026-12-11.sqlite /data/translator.sqlite; chown 1000:1000 /data/translator.sqlite'
 WEB_PORT=8081 PUBLIC_ORIGIN=http://localhost:8081 docker compose -p translator-restore up -d --wait
 ```
 
-同一主机并行运行两个项目时，请给恢复项目的 Compose 网络配置独立子网和 web IP，并同步 `TRUST_PROXY_IP`。恢复数据库时要防止测试环境向真实供应商请求，先移除公网流量与出站访问或使用模拟网关。检查用户数、历史数、邀请计数、密码验证和密钥解密。如用于生产恢复，撤销历史快照带回的会话及重置令牌，再切回流量。
+恢复数据库时要防止测试环境向真实供应商请求，先移除公网流量与出站访问或使用模拟网关。检查用户数、历史数、邀请计数、密码验证和密钥解密。如用于生产恢复，撤销历史快照带回的会话及重置令牌，再切回流量。
 
 升级前先备份。运行 `docker compose up -d --build --wait` 后检查健康与迁移。回滚应用和回滚 schema 分开决策。旧版本不支持已更新的 schema 时，停写并用升级前快照和对应镜像恢复，同时记录切换窗口的数据差异。
+
+### 从双容器升级到单镜像
+
+1. 使用 `0.5.0` 或 `0.5.1` 的原配置和原项目名，在原 `api` 服务中运行 `npm run backup -- /data/pre-0.5.2.sqlite`，通过 `docker compose cp api:/data/pre-0.5.2.sqlite ./backups/` 将快照复制到宿主机。另存同一站点的供应商主密钥及原 Compose 文件。
+2. 保留 `sqlite` 卷，用旧配置执行 `docker compose stop web api`。旧文件包含 `compose.release.yml` 或自定义覆盖文件时，沿用原 `-f` 参数。使用 `docker compose ls` 核对原项目名称。
+3. 切换到 `0.5.2` 的配置，将 `.env` 的 `TRANSSTACK_VERSION` 更新为 `0.5.2`。用 `docker compose -p <原项目名> pull` 和 `docker compose -p <原项目名> up -d --no-build --wait` 启动。沿用原主密钥和对外 URL。核对新容器的 `/data` 挂载及管理员登录、历史和模型。
+4. 如需回滚，先停 `transstack`，再以原项目名、原 Compose 文件和原镜像恢复 `api` 与 `web`。`0.5.2` 本身没有新增数据库迁移。从 `0.5.0` 跨过管理员初始化迁移时，按照升级前数据库快照和对应主密钥恢复。
 
 ## D1
 

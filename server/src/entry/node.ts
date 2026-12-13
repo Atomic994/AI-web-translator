@@ -6,6 +6,7 @@ import { cleanup, type Runtime } from "../common.ts";
 import { sqlite } from "../db/sqlite.ts";
 import { nodeMasterKey } from "./node-config.ts";
 import { nodeEgress } from "./node-egress.ts";
+import { nodeSite } from "./node-site.ts";
 
 const { db, connection } = sqlite(process.env.DATABASE_PATH ?? "data/translator.sqlite");
 const port = Number(process.env.API_PORT ?? 8787);
@@ -20,7 +21,8 @@ if (process.env.ADMIN_BOOTSTRAP === "1") {
     file ? { password: readFileSync(file, "utf8").replace(/\r?\n$/, "") } : { masterKey: key });
 }
 const egress = nodeEgress(process.env.ALLOWED_PRIVATE_UPSTREAMS);
-const app = api;
+const assets = process.env.STATIC_ROOT;
+const app = assets ? nodeSite(assets) : api;
 const server = serve({
   fetch: (request, node) => {
     const address = node.incoming.socket.remoteAddress ?? "local";
@@ -31,7 +33,7 @@ const server = serve({
   },
   port,
   hostname: process.env.API_HOST ?? "127.0.0.1",
-}, () => console.info(`Translator API listening on ${port}`));
+}, () => console.info(`TransStack listening on ${port}`));
 void cleanup(db).catch(() => console.warn("Database cleanup failed"));
 const interval = setInterval(() => void cleanup(db).catch(() => console.warn("Database cleanup failed")), 600_000);
 for (const event of ["SIGINT", "SIGTERM"] as const) {

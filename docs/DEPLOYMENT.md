@@ -4,20 +4,20 @@
 
 ## Docker Compose 与 SQLite
 
-预构建版使用 `docker-compose.yml` 与 `compose.release.yml`，由 `.env` 中的 `TRANSSTACK_VERSION` 固定镜像版本。推荐用两个 Compose 文件拉取和启动，API 和 Web 始终使用同一标签。[预构建镜像部署与 Docker 命令行示例](../README.md#docker-快速启动)
+预构建版通过 `docker-compose.yml` 启动一个 `transstack` 服务，由 `.env` 中的 `TRANSSTACK_VERSION` 固定镜像版本。同一个 HTTP 端口提供前端和 `/api`，数据卷单独挂载。[预构建镜像部署与 Docker 命令行示例](../README.md#docker-快速启动)
 
 ### 从源码构建
 
-要求 Docker Compose v2。复制 `.env.example` 为 `.env`，设置 `PUBLIC_ORIGIN`、`WEB_LISTEN` 和 `WEB_PORT`。Compose 默认只向本机公布 Nginx 8080，API 只在容器网络上开放。配置公网入口时，由宿主机 TLS 入口反代到该端口，保持原始 Host 和 HTTPS Origin，关闭 SSE 缓冲与缓存，读取超时至少 200 秒。Nginx 会覆盖传给 API 的 X-Real-IP。若需要按公网客户端 IP 限流，需在 Nginx 配置中对确定的公网入口地址启用 real-ip 解析，然后验证日志与限流归因。默认归因于 Nginx 所见的 TCP 来源，接入外层代理时可能合并多个用户的 IP 额度。
+要求 Docker Compose v2。复制 `.env.example` 为 `.env`，设置 `PUBLIC_ORIGIN`、`WEB_LISTEN` 和 `WEB_PORT`。默认绑定宿主机 `127.0.0.1:8080`。配置公网入口时，由 TLS 反代保持原始 Host 和 HTTPS Origin，关闭 SSE 缓冲与缓存，读取超时至少 200 秒。默认按容器看到的 TCP 对端地址限流。需要按反代传入的客户端 IP 限流时，将 `TRUST_PROXY_IP` 设置为直接反代的实际对端 IP，并让反代覆盖入站的 `X-Real-IP` 请求头。
 
 ```sh
-cp .env.example .env
+test -e .env || cp .env.example .env
 mkdir -p secrets
-node -e "require('node:fs').writeFileSync('secrets/provider_master_key', require('node:crypto').randomBytes(32).toString('base64url'), {flag:'wx',mode:0o600})"
-# Linux 上确保容器内 UID 1000 可只读访问文件
+# 按 README 生成供应商主密钥，并让容器 UID 1000 可读取
+export TRANSSTACK_IMAGE=transstack-local
 docker compose config --quiet
 docker compose up -d --build --wait
-docker compose exec api npm --silent run admin:initial-password
+docker compose exec transstack npm --silent run admin:initial-password
 ```
 
 SQLite 在启动时执行版本化迁移，持久卷挂载到 `/data`。空库会按 `.env` 的 `ADMIN_USERNAME` 创建管理员，默认 `admin`。上面的终端命令只在首次配置使用临时密码时执行。预设初始密码时，用 `docker compose -f docker-compose.yml -f compose.admin-password.yml up -d --build --wait` 启动，通过 `ADMIN_PASSWORD_PATH` 指定可供容器 UID 1000 读取的私有文件。使用临时密码的管理员必须在首次登录后换密码，改名可选。使用预设密码时也可直接保留凭据。已有账户继续使用数据库中的凭据。备份路径、升级和恢复见 [备份与迁移](MIGRATION.md)。
@@ -26,7 +26,7 @@ SQLite 在启动时执行版本化迁移，持久卷挂载到 `/data`。空库�
 
 Docker 默认仅允许标准端口 HTTPS 公网出站。私有 New API 可以通过 `ALLOWED_PRIVATE_UPSTREAMS` 配置精确 origin，例如 `http://gateway.lan:3000`。API 在连接前解析并固定已检查的地址，保持原始主机用于 TLS 校验。不要将允许的 origin 指向开放正向代理。
 
-可用 `docker compose build` 单独构建 API 和 Web 两个镜像，再用 `docker compose up -d --wait` 启动。API 镜像在启动时迁移 SQLite，Web 镜像在构建时编译前端并通过 Nginx 转发 `/api`。
+也可以用 `docker build -t transstack-local:0.5.2 .` 单独构建。Dockerfile 在构建阶段编译前端，把产物与 Node API 一同复制到最终镜像。启动后 Node 在一个端口提供静态文件、前端路由和 `/api`，并对 SQLite 应用迁移。
 
 ## Workers、D1 与 Static Assets
 
@@ -85,9 +85,9 @@ PBKDF2 的托管运行时上限可能低于任务书建议值，本项目统一�
 
 CI 执行 lint、构建、单元测试、双运行时集成、Wrangler 本地迁移、dry-run、Playwright 和 Compose 构建。
 
-发布 Docker 版本时，在 `main` 更新 `package.json`、`package-lock.json` 与 README 更新日志，将 Compose 默认版本和文档示例同步到本次发布号。提交后打与 `package.json` 一致的 `vMAJOR.MINOR.PATCH` 标签并推送。例如发布 `v0.5.1` 使用 `npm version 0.5.1 --no-git-tag-version`，提交后运行 `git tag -a v0.5.1 -m "TransStack v0.5.1"` 和 `git push --atomic origin main v0.5.1`。
+发布 Docker 版本时，在 `main` 更新 `package.json`、`package-lock.json` 与 README 更新日志，将 Compose 默认版本和文档示例同步到本次发布号。提交后推送与 `package.json` 一致的 `vMAJOR.MINOR.PATCH` 标签。
 
-标签推送会触发 **Publish Docker images**，分别为 API 和 Web 构建 Linux `amd64` 与 `arm64` 镜像并推送到 GHCR。工作流摘要会列出镜像标签和 digest，后续作业会拉取镜像验证首次管理员设置。需要重跑时，可以在该工作流中选同一个版本标签手动执行。发布使用仓库的 `GITHUB_TOKEN` 及作业的 `packages: write` 权限。公开镜像可匿名拉取。如果使用私有包，需用有包访问权限的账号执行 `docker login ghcr.io`，并在密码提示中输入带 `read:packages` 权限的 GitHub 经典个人访问令牌。
+标签推送会触发 **Publish TransStack Docker image**，把 Linux `amd64` 与 `arm64` 构建结果发布为同一个 `ghcr.io/<owner>/transstack:<version>` 标签。工作流摘要会列出镜像标签和 digest，后续作业拉取镜像验证网页入口、静态文件和首次管理员设置。发布使用仓库的 `GITHUB_TOKEN` 及作业的 `packages: write` 权限。GHCR 新包首次发布后由包管理员检查可见性。公开镜像可匿名拉取，私有包可用有访问权限的账号登录 GHCR 后拉取。
 
 生产部署由有权限的人员在对应环境执行。Cloudflare Token 放入环境 Secrets，权限限制在指定账户的 Worker 与 D1。
 

@@ -2,7 +2,7 @@
 
 多模型 AI 翻译工作台。管理员统一配置模型、密钥和额度，并发放邀请码。成员注册登录后即可使用已开放的公共模型。
 
-项目基于 Poixe Translate 扩展，由 Atomic994 维护。[GitHub 仓库](https://github.com/Atomic994/AI-web-translator)
+项目基于 Poixe Translate 扩展，由 Atomic994 维护。
 
 简体中文 · [English](README_EN.md)
 
@@ -60,7 +60,7 @@
 
 ## Docker 快速启动
 
-译桌的首个带 Git 标签的 Docker 版本是 **`v0.5.0`**，对应开发任务书 V5。此前的 V2、V3、V4、V5 是四个开发里程碑。Docker 镜像按 `主版本.次版本.修订号` 标记，例如修复版 `0.5.1` 和功能版 `0.6.0`。
+从 **`v0.5.2`** 起，`ghcr.io/atomic994/transstack` 一个镜像就能启动网站和 API。浏览器只需访问一个端口，SQLite 保存在独立数据卷中。
 
 ### 准备配置
 
@@ -78,7 +78,8 @@ fi
 
 | `.env` 配置 | 默认值与用途 |
 | --- | --- |
-| `TRANSSTACK_VERSION` | `0.5.1`，Compose 用它拉取相同版本的 API 和 Web 镜像 |
+| `TRANSSTACK_VERSION` | `0.5.2`，Compose 用它选择镜像版本 |
+| `TRANSSTACK_IMAGE` | `ghcr.io/atomic994/transstack`，可换成自建的镜像名 |
 | `PUBLIC_ORIGIN` | `http://localhost:8080`，填浏览器实际访问的完整地址。公网和局域网地址需要 HTTPS |
 | `WEB_LISTEN` / `WEB_PORT` | `127.0.0.1` / `8080`，控制 Compose 的宿主机监听地址和端口 |
 | `PROVIDER_MASTER_KEY_PATH` | `./secrets/provider_master_key`，用于加密模型供应商和 Unsplash 密钥。Linux 上确保容器 UID 1000 可读 |
@@ -90,51 +91,43 @@ Linux 主机上请让容器 UID 1000 可读取两个 Secret 文件，例如将�
 
 ### 方式一 · Docker Compose（推荐）
 
-GitHub Actions 将 API 和 Web 镜像发布到 GitHub Container Registry（GHCR）。两个镜像都支持 Linux `amd64` 和 `arm64`，可直接拉取，无需登录 GHCR。
+GitHub Actions 为 Linux `amd64` 和 `arm64` 构建统一镜像，并在推送后测试网页和管理员登录。
 
 ```bash
-docker compose -f docker-compose.yml -f compose.release.yml pull
-docker compose -f docker-compose.yml -f compose.release.yml up -d --no-build --wait
-docker compose -f docker-compose.yml -f compose.release.yml exec api npm --silent run admin:initial-password
+docker compose pull
+docker compose up -d --no-build --wait
+docker compose exec transstack npm --silent run admin:initial-password
 ```
 
 末行只在使用临时密码时执行，请在部署者自己的终端读取。打开 `http://localhost:8080` 登录，设置新密码，可同时更改用户名。修改完成后用新凭据重新登录，临时密码随即失效。
 
-如已准备初始密码文件，可用三份配置启动。首次登录后可改名、改密码，或保留部署者预设的凭据继续使用。完成设置后，可以在下次重建时移除第三份配置及初始密码文件。
+如已准备初始密码文件，启动时加上可选配置。首次登录后可改名、改密码，或保留预设凭据。完成设置后，可以在下次重建时移除附加配置和初始密码文件。
 
 ```bash
-docker compose -f docker-compose.yml -f compose.release.yml -f compose.admin-password.yml up -d --no-build --wait
+docker compose -f docker-compose.yml -f compose.admin-password.yml up -d --no-build --wait
 ```
 
-升级时先备份 SQLite 和主密钥，把 `.env` 中的 `TRANSSTACK_VERSION` 改为目标版本，再执行 `pull` 和 `up`。沿用原 Compose 项目、持久卷和已有管理员账号。修改初始化配置只对空库生效。
+**从 `0.5.0` 或 `0.5.1` 的双容器部署升级**时，先备份并停止旧容器，保留原 Compose 项目名、`sqlite` 卷和主密钥。再更新 Compose 文件和 `.env` 中的 `TRANSSTACK_VERSION`，执行 `pull` 和 `up`。 [升级与回滚步骤](docs/MIGRATION.md#从双容器升级到单镜像)
 
 ### 方式二 · Docker 命令行
 
-下例使用 `0.5.1`，并把 Web 绑定到本机的 8080 端口。若调整 `-p`，同步修改 `.env` 的 `PUBLIC_ORIGIN`。如果示例网段已被占用，把 `SUBNET` 和 `WEB_IP` 换成可用网段及其中的固定地址。
+下例将网站和 API 一起绑定到本机的 8080 端口。若调整 `-p`，同步修改 `.env` 的 `PUBLIC_ORIGIN`。从旧部署迁移时，把 `transstack-sqlite` 换为已有的 SQLite 卷名。
 
 ```bash
-SUBNET=172.31.160.0/24
-WEB_IP=172.31.160.10
-docker network create --subnet "$SUBNET" transstack
 docker volume create transstack-sqlite
 
-docker run -d --name transstack-api --restart unless-stopped \
-  --network transstack --network-alias api --env-file .env \
-  -e TRUST_PROXY_IP="$WEB_IP" \
+docker run -d --name transstack --restart unless-stopped \
+  --env-file .env -p 127.0.0.1:8080:8080 \
   -e PROVIDER_MASTER_KEY_FILE=/run/secrets/provider_master_key \
   --mount "type=bind,source=$(pwd)/secrets/provider_master_key,target=/run/secrets/provider_master_key,readonly" \
   --mount type=volume,source=transstack-sqlite,target=/data \
-  ghcr.io/atomic994/ai-web-translator-api:0.5.1
-
-docker run -d --name transstack-web --restart unless-stopped \
-  --network transstack --ip "$WEB_IP" -p 127.0.0.1:8080:80 \
-  ghcr.io/atomic994/ai-web-translator-web:0.5.1
+  ghcr.io/atomic994/transstack:0.5.2
 
 curl -fsS http://localhost:8080/api/health/ready
-docker exec -it transstack-api npm --silent run admin:initial-password
+docker exec -it transstack npm --silent run admin:initial-password
 ```
 
-使用预设密码时，在 API 容器的启动参数中加入 `-e ADMIN_PASSWORD_FILE=/run/secrets/admin_password` 和 `--mount "type=bind,source=$(pwd)/secrets/admin_password,target=/run/secrets/admin_password,readonly"`，然后以预设密码登录。手动部署从 `.env` 读取 `PUBLIC_ORIGIN`、`ADMIN_USERNAME` 和 `ALLOWED_PRIVATE_UPSTREAMS`。公网反代、从源码构建、备份和发版步骤见 [部署指南](docs/DEPLOYMENT.md#docker-compose-与-sqlite)。
+使用预设密码时，在 `docker run` 的镜像名之前加入 `-e ADMIN_PASSWORD_FILE=/run/secrets/admin_password` 和 `--mount "type=bind,source=$(pwd)/secrets/admin_password,target=/run/secrets/admin_password,readonly"`，然后以预设密码登录。公网反代、从源码构建、备份和发版步骤见 [部署指南](docs/DEPLOYMENT.md#docker-compose-与-sqlite)。
 
 ## Cloudflare Workers
 
@@ -156,6 +149,11 @@ npm run dev:worker
 本地入口为 `http://localhost:8787`。Cloudflare 线上使用 **Worker Secret `ADMIN_PASSWORD`**，可通过 `vars.ADMIN_USERNAME` 修改默认的 `admin`。应用 D1 迁移后用预设凭据首次登录，可在设置页改用户名和密码。完成初次设置后即可移除 `ADMIN_PASSWORD`，保留 `PROVIDER_MASTER_KEY`。也可用原有 `admin:create:cf` 命令初始化。[Cloudflare 部署说明](docs/DEPLOYMENT.md#workersd1-与-static-assets)
 
 ## 更新日志
+
+### `v0.5.2` · 单镜像部署
+
+- Docker 将网页、静态资源和 API 放进一个 `transstack` 镜像，同一个端口提供登录、工作台和流式翻译。
+- Compose 只启动一个服务，沿用现有的 SQLite 卷、主密钥和管理员账号。GitHub Actions 为 Linux `amd64` 和 `arm64` 发布同一个镜像标签。 [Docker 部署](#docker-快速启动)
 
 ### 2026-12-13 · `v0.5.1` 首次管理员设置
 
