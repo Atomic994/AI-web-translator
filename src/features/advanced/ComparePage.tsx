@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Link } from "react-router-dom";
+import { localEdition } from "@/deployment";
 import { useSession } from "@/features/auth/session";
 import LanguagePairPicker from "@/features/translate/components/LanguagePairPicker";
 import { requestTranslation, type Result } from "@/features/translate/services/requestTranslation";
@@ -65,10 +67,14 @@ export default function ComparePage() {
 
   return <section className="page-stack">
     <h1>{l("多模型对照", "Compare models")}</h1>
-    <p className="muted">{l("为同一份原文选择 2 或 3 个公共模型。每个模型单独收到原文、计入额度并显示结果。", "Choose two or three public models for the same text. Each model receives the text separately and uses its own request quota.")}</p>
+    <p className="muted">{localEdition
+      ? l("选择 2 或 3 个直连模型，每个模型都会分别收到这份原文。", "Choose two or three browser-connected models. Each model receives the source text separately.")
+      : l("为同一份原文选择 2 或 3 个公共模型。每个模型单独收到原文、计入额度并显示结果。", "Choose two or three public models for the same text. Each model receives the text separately and uses its own request quota.")}</p>
     {failure && <p className="notice error" role="alert">{failure} <button onClick={() => void refresh()}>{l("刷新模型", "Refresh models")}</button></p>}
     {catalog && maxModels < 2 && <p className="notice" role="status">{l("此账号的并发上限为 1。管理员可以提高上限以启用对照。", "This account has one concurrent request. An administrator can raise the limit to enable comparison.")}</p>}
-    {catalog && catalog.models.length < 2 && <p className="notice" role="status">{l("对照需要至少两个启用的公共模型。", "Comparison needs at least two enabled public models.")}</p>}
+    {catalog && catalog.models.length < 2 && <p className="notice" role="status">{localEdition
+      ? <Link to="/settings?section=translation">{l("在设置中添加至少两个直连模型。", "Add at least two browser-connected models in Settings.")}</Link>
+      : l("对照需要至少两个启用的公共模型。", "Comparison needs at least two enabled public models.")}</p>}
     <fieldset className="surface settings-card form-stack" disabled={running || maxModels < 2}>
       <legend>{l("对照模型", "Models to compare")} · {selection.length}/{maxModels}</legend>
       {catalog?.models.map(model => <label className="check" key={model.id}><input type="checkbox" checked={selection.includes(model.id)}

@@ -1,5 +1,8 @@
 node_modules
 dist
+dist-local
+dist-local-pages
+dist-local-pages-root
 dist-extensions
 .git
 .wrangler

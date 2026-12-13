@@ -1,6 +1,7 @@
 import { lazy, Suspense, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { api, humanError } from "@/lib/api";
+import { humanError } from "@/lib/api";
+import { personalRequest } from "@/lib/personalRequest";
 import { createRequestId } from "@/lib/requestId";
 import { LANGUAGES } from "@/constants/languages";
 import useTranslate from "@/features/translate/hooks/useTranslate";
@@ -28,7 +29,7 @@ export default function DictionaryPanel({ selected, context, source, target, mod
   async function save() {
     if (!result || stale || !resultLanguage || result.status !== "done") return;
     try {
-      await api("/vocabulary", { method: "POST", body: {
+      await personalRequest("/vocabulary", { method: "POST", body: {
         word: result.input.text, sourceLanguage: resultLanguage, meaningLanguage: result.input.targetLanguage,
         definition: result.output.slice(0, 4000), context: result.input.contextText ?? "",
       } });

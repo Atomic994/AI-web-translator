@@ -6,6 +6,17 @@
 
 简体中文 · [English](README_EN.md)
 
+## 选一种部署方式
+
+| 平台 | 个人版 Local · 免登录 | 服务器版 Server · 账号及邀请码 |
+| --- | --- | --- |
+| Docker | `docker compose -f docker-compose.local.yml up -d --build --wait` | `docker compose up -d --wait`，新功能从当前源码构建 |
+| Cloudflare | `npm run build:local` + `wrangler.local.jsonc` 静态资产 | `npm run build` + `wrangler.jsonc` + D1 |
+| Vercel | Vite 静态项目，构建 `npm run build:local`，输出 `dist-local` | 外接 Docker 或 Cloudflare 并通过同源 `/api` 转发，托管环境待验证 |
+| GitHub Pages | 公开仓库的纯前端开源演示，通过 Actions 手动发布 | 静态托管，账号等功能使用 Docker 或 Cloudflare |
+
+个人版直接进入工作台，资料留在浏览器，用户自己配置可从浏览器直连的模型。翻译时提交的文字发给所选供应商。服务器版继续由管理员配置公共模型、发放邀请码以及管理浏览器扩展。两版可在「设置 → 资料管理」导出、预览及合并个人 JSON。当前 V6 交付使用源码及本地构建，已经发布的 `0.5.2` 镜像仍是 V5 的单容器版本。 [四平台部署手册](docs/DEPLOYMENT.md) · [V6 验收记录](docs/V6_ACCEPTANCE.md)
+
 [工作台](#翻译工作台) · [API 配置](#api-配置) · [登录背景](#登录背景与-unsplash) · [Docker 快速启动](#docker-快速启动) · [Cloudflare Workers](#cloudflare-workers) · [最近更新](#更新日志)
 
 ## 翻译工作台
@@ -62,9 +73,21 @@
 
 从 **`v0.5.2`** 起，`ghcr.io/atomic994/transstack` 一个镜像就能启动网站和 API。浏览器只需访问一个端口，SQLite 保存在独立数据卷中。
 
+### 个人版 · 纯前端
+
+当前源码目录中运行以下命令。个人版自带静态容器健康检查，打开 `http://localhost:8080` 就能进入工作台。
+
+```sh
+docker compose -f docker-compose.local.yml config --quiet
+docker compose -f docker-compose.local.yml up -d --build --wait
+docker compose -f docker-compose.local.yml ps
+```
+
+在「设置 → 翻译偏好」添加浏览器可跨域访问的模型地址、上游模型 ID 和自己的会话 Key。个人版使用 `LOCAL_WEB_PORT` 和 `LOCAL_WEB_LISTEN` 调整对外访问；从干净目录部署只需这份 Compose 和构建上下文。 [首次使用和模式切换](docs/DEPLOYMENT.md#docker-compose)
+
 ### 准备配置
 
-在 Linux 主机上安装 Docker 和 Docker Compose v2。下载对应版本的仓库源码，在仓库目录中执行以下命令。已有 `.env` 或主密钥时保留原文件。
+以下是服务器版配置。在 Linux 主机上安装 Docker 和 Docker Compose v2。下载对应版本的仓库源码，在仓库目录中执行以下命令。已有 `.env` 或主密钥时保留原文件。
 
 ```bash
 test -e .env || cp .env.example .env
@@ -91,7 +114,7 @@ Linux 主机上请让容器 UID 1000 可读取两个 Secret 文件，例如将�
 
 ### 方式一 · Docker Compose（推荐）
 
-GitHub Actions 为 Linux `amd64` 和 `arm64` 构建统一镜像，并在推送后测试网页和管理员登录。
+GitHub Actions 为 Linux `amd64` 和 `arm64` 构建统一服务器镜像，并在推送后测试网页和管理员登录。以下是已发布镜像的启动方式。要使用当前 V6 源码，在 `pull` 和 `up` 的位置执行 `TRANSSTACK_IMAGE=transstack-server-local TRANSSTACK_VERSION=v6-dev docker compose up -d --build --wait`，并沿用后续读取管理员密码的命令。
 
 ```bash
 docker compose pull
@@ -149,6 +172,11 @@ npm run dev:worker
 本地入口为 `http://localhost:8787`。Cloudflare 线上使用 **Worker Secret `ADMIN_PASSWORD`**，可通过 `vars.ADMIN_USERNAME` 修改默认的 `admin`。应用 D1 迁移后用预设凭据首次登录，可在设置页改用户名和密码。完成初次设置后即可移除 `ADMIN_PASSWORD`，保留 `PROVIDER_MASTER_KEY`。也可用原有 `admin:create:cf` 命令初始化。[Cloudflare 部署说明](docs/DEPLOYMENT.md#workersd1-与-static-assets)
 
 ## 更新日志
+
+### V6 · 个人版与资料搬迁
+
+- 新增独立的纯前端 Compose、Cloudflare 静态资源配置、Vercel 静态配置与 GitHub Pages 手动发布模板。
+- 个人版保存浏览器资料，支持用户自选 CORS 模型。两版在资料管理中互通版本化 JSON，先预览再合并。 [V6 验收记录](docs/V6_ACCEPTANCE.md)
 
 ### `v0.5.2` · 单镜像部署
 

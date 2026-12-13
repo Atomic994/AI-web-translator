@@ -6,6 +6,7 @@ import { data } from "./data.ts";
 import { first } from "./db/index.ts";
 import { translation } from "./translation.ts";
 import { learning } from "./learning.ts";
+import { personal } from "./personal.ts";
 import { loginBackground, publishedLoginPhoto } from "./login-background.ts";
 import { extension, extensionDevices } from "./extension.ts";
 
@@ -56,3 +57,4 @@ api.route("/admin", admin);
 api.route("/", translation);
 api.route("/", data);
 api.route("/", learning);
+api.route("/", personal);

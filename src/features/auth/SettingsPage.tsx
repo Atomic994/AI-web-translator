@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Archive, AudioLines, Languages, LockKeyhole, Settings, ShieldCheck, SlidersHorizontal } from "lucide-react";
+import { Archive, AudioLines, Database, Languages, LockKeyhole, Settings, ShieldCheck, SlidersHorizontal } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router-dom";
 import SettingsLayout, { SettingsHelp } from "@/components/common/SettingsLayout";
@@ -7,13 +7,17 @@ import { useSession } from "./session";
 import AppearanceSettings from "./AppearanceSettings";
 import SpeechPreview from "./SpeechPreview";
 import { api, humanError } from "@/lib/api";
+import { personalRequest } from "@/lib/personalRequest";
+import { localEdition } from "@/deployment";
 import { palettes, type Palette } from "@/lib/appearance";
 import { db } from "@/db";
 import type { Preferences, PublicModel } from "../../../shared/contracts";
+import PersonalDataSettings from "./PersonalDataSettings";
+import LocalModels from "./LocalModels";
 
 const legacyStorage = ["poixe_translate_preferences", "poixe_translate_pinned_models"];
 const uiLocales = ["", "ar", "de", "en", "es", "fr", "hi", "id", "it", "ja", "ko", "nl", "pt", "ru", "zh-CN", "zh-TW"];
-const groups = { appearance: Languages, translation: SlidersHorizontal, voice: AudioLines, privacy: ShieldCheck, account: LockKeyhole, legacy: Archive };
+const groups = { appearance: Languages, translation: SlidersHorizontal, voice: AudioLines, privacy: ShieldCheck, data: Database, account: LockKeyhole, legacy: Archive };
 type Group = keyof typeof groups;
 type PreferenceKey = keyof Preferences;
 
@@ -42,14 +46,15 @@ export default function SettingsPage() {
   const [passwordError, setPasswordError] = useState("");
   const values = { ...prefs, ...pending };
   const requested = query.get("section");
-  const detail = !!requested && Object.hasOwn(groups, requested) && (requested !== "legacy" || legacy);
+  const detail = !!requested && Object.hasOwn(groups, requested) && (requested !== "legacy" || legacy)
+    && (!localEdition || requested !== "account");
   const section: Group = detail ? requested as Group : "appearance";
-  const items = (Object.keys(groups) as Group[]).filter(id => id !== "legacy" || legacy)
-    .map(id => ({ id, name: t(`v3.settings.groups.${id}`), icon: groups[id] }));
+  const items = (Object.keys(groups) as Group[]).filter(id => (id !== "legacy" || legacy) && (!localEdition || id !== "account"))
+    .map(id => ({ id, name: id === "data" ? (zh ? "资料管理" : "Personal data") : t(`v3.settings.groups.${id}`), icon: groups[id] }));
 
   useEffect(() => {
     const request = new AbortController();
-    api<{ models: PublicModel[] }>("/models", { signal: request.signal }).then(data => {
+    personalRequest<{ models: PublicModel[] }>("/models", { signal: request.signal }).then(data => {
       if (!request.signal.aborted) setModels(data.models);
     }).catch(() => { if (!request.signal.aborted) setModelsFailed(true); });
     return () => request.abort();
@@ -129,7 +134,7 @@ export default function SettingsPage() {
   }
   const a = (key: string) => t(`v3.settings.${key}`);
   const old = (key: string) => t(`v3.legacy.${key}`);
-  return <SettingsLayout title={a("title")} area="personal" icon={Settings} items={items} current={section} detail={detail}
+  return <SettingsLayout title={localEdition ? (zh ? "个人设置" : "Personal settings") : a("title")} area="personal" icon={Settings} items={items} current={section} detail={detail}
     onSelect={id => setQuery({ section: id })} onBack={() => setQuery({})}>
     {message && <p className={message.failed ? "notice error" : "settings-status"} role={message.failed ? "alert" : "status"}>{message.text}</p>}
     {section === "appearance" && <>
@@ -139,10 +144,12 @@ export default function SettingsPage() {
         {uiLocales.map(code => <option key={code} value={code}>{code ? new Intl.DisplayNames([code], { type: "language" }).of(code) : a("browserDefault")}</option>)}
       </select></label></div>
     </>}
-    {section === "translation" && <section className="surface settings-card form-stack">
+    {section === "translation" && <>
+    {localEdition && <LocalModels onChange={() => retryModels(value => value + 1)} />}
+    <section className="surface settings-card form-stack">
       {modelsFailed && <p className="notice error" role="alert">{a("modelsFailed")} <button onClick={() => { setModelsFailed(false); retryModels(value => value + 1); }}>{t("v3.navigation.retry")}</button></p>}
       {!models && !modelsFailed && <p role="status" className="muted">{t("v3.navigation.loading")}</p>}
-      {models && !models.length && <p className="notice">{a("noModels")}</p>}
+      {models && !models.length && !localEdition && <p className="notice">{a("noModels")}</p>}
       <label>{a("model")}<select value={values.modelId} disabled={!models?.length} onChange={event => void update({ modelId: event.target.value })}>
         <option value="">{a("siteDefault")}</option>{models?.map(model => <option key={model.id} value={model.id}>{model.displayName}</option>)}
       </select></label>
@@ -151,8 +158,8 @@ export default function SettingsPage() {
           onChange={event => void update({ pinned: event.target.checked ? [...values.pinned, model.id] : values.pinned.filter(id => id !== model.id) })} />{model.displayName}</label>)}
       </fieldset>}
       <label className="check"><input type="checkbox" checked={values.autoTranslate} onChange={event => void update({ autoTranslate: event.target.checked })} />{a("autoTranslate")}</label>
-      <SettingsHelp label={a("usageHelp")}><p>{a("usage")}</p></SettingsHelp>
-    </section>}
+      {!localEdition && <SettingsHelp label={a("usageHelp")}><p>{a("usage")}</p></SettingsHelp>}
+    </section></>}
     {section === "voice" && <section className="surface settings-card form-stack">
       <label>{a("voice")}<select value={values.speechVoice} onChange={event => void update({ speechVoice: event.target.value })}>
         <option value="">{a("autoVoice")}</option>
@@ -169,11 +176,16 @@ export default function SettingsPage() {
     </section>}
     {section === "privacy" && <section className="surface settings-card form-stack">
       <label className="check"><input type="checkbox" checked={values.historyEnabled} onChange={event => {
-        if (!event.target.checked || window.confirm(a("historyConfirm"))) void update({ historyEnabled: event.target.checked });
-      }} />{a("history")}</label>
-      <p className="muted">{a("historyHelp")}</p>
-      <p className="muted">{t("v3.translationPrivacy")}</p>
+        if (!event.target.checked || window.confirm(localEdition
+          ? (zh ? "将翻译原文和译文保存在此浏览器？" : "Save source texts and translations in this browser?") : a("historyConfirm"))) {
+          void update({ historyEnabled: event.target.checked });
+        }
+      }} />{localEdition ? (zh ? "保存本地翻译历史" : "Save local translation history") : a("history")}</label>
+      {localEdition ? <p className="muted">{zh ? "历史和收藏留在此浏览器。翻译时，提交给模型的文字会发送到你配置的供应商。"
+        : "History and favorites stay in this browser. Translation sends your submitted text to the configured provider."}</p>
+        : <><p className="muted">{a("historyHelp")}</p><p className="muted">{t("v3.translationPrivacy")}</p></>}
     </section>}
+    {section === "data" && <PersonalDataSettings key={user.id} />}
     {section === "account" && <>
       <div className="surface settings-card"><span className="muted">{t("v3.auth.username")}</span><p><strong>{user.username}</strong></p></div>
       <form className="surface settings-card form-stack" onSubmit={changePassword}>
@@ -197,7 +209,7 @@ export default function SettingsPage() {
         <summary>{item.name}</summary><p className="legacy-prompt">{item.content}</p>
         <button onClick={() => {
           if (!window.confirm(old("promptConfirm"))) return;
-          void api("/actions", { method: "POST", body: { name: item.name.slice(0, 100), instruction: item.content.slice(0, 4000),
+          void personalRequest("/actions", { method: "POST", body: { name: item.name.slice(0, 100), instruction: item.content.slice(0, 4000),
             format: "text", modelId: null, order: 0, pinned: false } }).then(() => status(old("imported"))).catch(failure => status(humanError(failure, zh), true));
         }}>{old("importPrompt")}</button>
       </details>)}

@@ -1,4 +1,4 @@
-FROM node:24.15.0-bookworm-slim AS deps
+FROM --platform=$BUILDPLATFORM node:24.15.0-bookworm-slim AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci --prefer-offline --no-audit
@@ -6,6 +6,14 @@ RUN --mount=type=cache,target=/root/.npm npm ci --prefer-offline --no-audit
 FROM deps AS build
 COPY . .
 RUN npm run build
+
+FROM deps AS local-build
+COPY . .
+RUN npm run build:local
+
+FROM nginx:1.28.2-alpine AS local
+COPY deploy/nginx.local.conf /etc/nginx/conf.d/default.conf
+COPY --from=local-build /app/dist-local/ /usr/share/nginx/html/
 
 FROM node:24.15.0-bookworm-slim AS runtime
 WORKDIR /app

@@ -1,3 +1,4 @@
+import { siteAsset } from "@/deployment";
 import {
   MAX_DOCUMENT_CHARS, MAX_DOCX_BYTES, MAX_PDF_BYTES, MAX_PDF_PAGES, MAX_TEXT_BYTES, ocrLanguages,
 } from "../../../shared/fileLimits";
@@ -81,7 +82,7 @@ async function pdfText(bytes: ArrayBuffer, signal: AbortSignal) {
   pdf.GlobalWorkerOptions.workerSrc = worker.default;
   const task = pdf.getDocument({
     data: new Uint8Array(bytes),
-    cMapUrl: new URL("/assets/pdf-v6/cmaps/", location.origin).href,
+    cMapUrl: new URL(siteAsset("assets/pdf-v6/cmaps/"), location.href).href,
     cMapPacked: true,
     useWorkerFetch: true,
     useWasm: false,
@@ -170,7 +171,7 @@ export async function recognizeImage(canvas: HTMLCanvasElement, language: string
     if (!ocrLanguages.some(item => item.id === language)) throw new Error("unsupported_file");
     const buffer = await encodePhoto(canvas, signal);
     signal.throwIfAborted();
-    const origin = new URL("/assets/ocr-v7/", location.origin).href;
+    const origin = new URL(siteAsset("assets/ocr-v7/"), location.href).href;
     const engine = new Worker(origin + "worker.min.js");
     worker = engine;
     const langs = language.split("+");

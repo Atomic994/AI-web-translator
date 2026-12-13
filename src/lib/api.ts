@@ -1,3 +1,5 @@
+import { localEdition } from "@/deployment";
+
 export class ApiError extends Error {
   readonly status: number; readonly code: string;
   constructor(status: number, code: string) { super(code); this.status = status; this.code = code; }
@@ -6,7 +8,9 @@ export async function responseError(response: Response) {
   const data = await response.json().catch(() => null);
   return new ApiError(response.status, data?.error?.code ?? "network_error");
 }
-export async function api<T>(path: string, options: { method?: string; body?: unknown; signal?: AbortSignal; headers?: HeadersInit } = {}) {
+export interface ApiOptions { method?: string; body?: unknown; signal?: AbortSignal; headers?: HeadersInit }
+export async function api<T>(path: string, options: ApiOptions = {}) {
+  if (localEdition) throw new ApiError(404, "backend_required");
   const headers = new Headers(options.headers);
   if (options.body !== undefined) headers.set("Content-Type", "application/json");
   const response = await fetch("/api" + path, { method: options.method, signal: options.signal, credentials: "same-origin", headers,
@@ -50,6 +54,18 @@ const messages: Record<string, [string, string]> = {
   network_error: ["请求失败，请检查连接并重试", "Request failed. Check your connection and try again"],
   extensions_disabled: ["管理员已停用浏览器扩展", "The administrator has disabled browser extensions"],
   pairing_unavailable: ["配对已失效、已使用或达到设备上限。请在扩展中重新发起。", "The pairing has expired, was used, or reached the device limit. Start again in the extension."],
+  local_storage_failed: ["无法读取或保存本地资料。请检查浏览器存储权限与可用空间。", "Could not read or save browser data. Check storage permissions and available space."],
+  local_network: ["浏览器无法连接供应商。请检查网络、API 地址及供应商的 CORS 设置。", "The browser could not connect to the provider. Check the connection, API URL and provider CORS settings."],
+  local_model_key: ["模型缺少当前会话的 API Key，请在设置中重新填写。", "This model needs an API key for this session. Enter it in Settings."],
+  local_model_rejected: ["供应商拒绝了认证，请检查 API Key 和访问权限。", "The provider rejected authentication. Check your API key and access."],
+  local_endpoint: ["请输入安全且可由浏览器直连的 Chat Completions URL。", "Enter a secure Chat Completions URL reachable by your browser."],
+  personal_invalid: ["资料文件格式或字段无效。", "The personal data file has an invalid format or fields."],
+  personal_limits: ["资料文件超过记录数或字段长度限制。", "The personal data file exceeds a record or field limit."],
+  personal_version: ["此版本的资料文件暂不支持。", "This personal data file version is unsupported."],
+  personal_account_changed: ["目标账号或会话已变更，请重新预览。", "The destination account or session changed. Preview again."],
+  personal_preview_required: ["预览已失效，请重新预览后确认。", "This preview is no longer valid. Preview the merge again."],
+  body_too_large: ["文件超过可导入大小。", "The file is too large to import."],
+  backend_required: ["此功能需要译桌服务器版。", "This feature requires the TransStack server edition."],
 };
 export function humanError(error: unknown, chinese: boolean) {
   const key = error instanceof ApiError ? error.code : "network_error";

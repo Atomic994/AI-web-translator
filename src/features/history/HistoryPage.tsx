@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { api, humanError } from "@/lib/api";
+import { humanError } from "@/lib/api";
+import { personalRequest } from "@/lib/personalRequest";
+import { localEdition } from "@/deployment";
 import type { HistoryFilterOptions, HistoryItem } from "../../../shared/contracts";
 import { builtinActions } from "../../../shared/learning";
 import { LANGUAGES } from "@/constants/languages";
@@ -27,7 +29,7 @@ export default function HistoryPage({ favorites = false }: { favorites?: boolean
   useEffect(() => {
     const request = new AbortController();
     const timer = window.setTimeout(() => {
-      api<HistoryItem[]>(`/history?${filters}&offset=${offset}`, { signal: request.signal }).then(setItems).catch(failure => {
+      personalRequest<HistoryItem[]>(`/history?${filters}&offset=${offset}`, { signal: request.signal }).then(setItems).catch(failure => {
         if (!request.signal.aborted) setError(humanError(failure, zh));
       });
     }, 180);
@@ -35,7 +37,7 @@ export default function HistoryPage({ favorites = false }: { favorites?: boolean
   }, [filters, offset, revision, zh]);
   useEffect(() => {
     const request = new AbortController();
-    api<HistoryFilterOptions>("/history/filters" + (favorites ? "?favorite=1" : ""), { signal: request.signal }).then(data => {
+    personalRequest<HistoryFilterOptions>("/history/filters" + (favorites ? "?favorite=1" : ""), { signal: request.signal }).then(data => {
       if (request.signal.aborted) return;
       setOptions(data);
       setFilterError("");
@@ -47,7 +49,7 @@ export default function HistoryPage({ favorites = false }: { favorites?: boolean
   async function mutate(path: string, method: string, body?: unknown) {
     try {
       setError("");
-      await api(path, { method, body });
+      await personalRequest(path, { method, body });
       setRevision(value => value + 1);
     } catch (failure) { setError(humanError(failure, zh)); }
   }
@@ -75,7 +77,8 @@ export default function HistoryPage({ favorites = false }: { favorites?: boolean
             : item.name ?? l("已删除的操作", "Deleted action") + " · " + item.id.slice(0, 8)}</option>;
         })}
       </select>
-      <a className="button-link" href={"/api/history/export?" + filters} download>{l("导出最近 100 条", "Export latest 100")}</a>
+      {localEdition ? <Link className="button-link" to="/settings?section=data">{l("导出个人资料", "Export personal data")}</Link>
+        : <a className="button-link" href={"/api/history/export?" + filters} download>{l("导出最近 100 条", "Export latest 100")}</a>}
       <button onClick={() => {
         if (window.confirm(favorites ? l("删除全部收藏及对应记录？", "Delete all favorites and their history entries?")
           : l("仅清空未收藏历史？", "Clear history entries that are not favorited?"))) {
@@ -88,7 +91,8 @@ export default function HistoryPage({ favorites = false }: { favorites?: boolean
     {filterError && <p className="notice error" role="alert">{filterError}</p>}
     {items?.length === 0 && <p className="muted">{l("暂无记录", "No entries")}</p>}
     {items?.map(item => <article className="surface history-item" key={item.id}>
-      <div className="muted">{new Date(item.created_at).toLocaleString()} · {item.model_name} · {item.source_language} → {item.target_language}</div>
+      <div className="muted">{new Date(item.created_at).toLocaleString()} · {item.model_name} · {item.source_language} → {item.target_language}
+        {item.action_name && <> · {item.action_name}</>}</div>
       <p dir="auto">{item.source_text}</p><p dir="auto">{item.output_text}</p>
       <div className="control-row">
         <button onClick={() => navigate("/", { state: { historyId: item.id } })}>{l("恢复", "Restore")}</button>

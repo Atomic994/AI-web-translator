@@ -8,5 +8,6 @@ export interface SessionContext {
   save: (update: Partial<Preferences>, palette?: Palette) => Promise<void>;
   end: () => void;
   reloadSite: () => void;
+  reloadPreferences: () => void;
 }
 export const useSession = () => useOutletContext<SessionContext>();

@@ -35,6 +35,7 @@ export async function request(current, path, { body, signal, auth = true } = {})
     });
     if (!response.ok) {
       const error = await response.json().catch(() => undefined);
+      if (!auth && path === "/status" && response.status === 404) throw new Error("backend_required");
       throw new Error(error?.error?.code ?? "network_error");
     }
     return response;
@@ -48,7 +49,8 @@ export async function request(current, path, { body, signal, auth = true } = {})
 export async function status(current) {
   const response = await request(current, "/status", { auth: false, signal: AbortSignal.timeout(8000) });
   const site = await response.json().catch(() => null);
-  if (site?.origin !== current.origin || site.version !== 1) throw new Error("wrong_instance");
+  if (!site) throw new Error("backend_required");
+  if (site.origin !== current.origin || site.version !== 1) throw new Error("wrong_instance");
   if (!site.enabled) throw new Error("extensions_disabled");
 }
 

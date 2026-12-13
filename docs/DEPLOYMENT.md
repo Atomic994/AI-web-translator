@@ -1,10 +1,45 @@
 # 部署与本地开发
 
-两种方式都需要持久数据库、唯一站点 origin、数据库外保存的 256 bit 供应商主密钥。开发可用 loopback HTTP。公网服务使用 HTTPS，Cookie 自动启用 Secure。
+部署时在个人版与服务器版中选择。个人版是固定的静态构建，打开网页直接进入工作台。服务器版需要持久数据库、准确的站点 origin 和独立的 256 bit 供应商主密钥，公网使用 HTTPS。V6 由源码构建验收，已发布的 `0.5.2` 镜像提供原服务器功能。
+
+| 平台 | Local | Server |
+| --- | --- | --- |
+| Docker | `docker-compose.local.yml` | `docker-compose.yml` + SQLite |
+| Cloudflare | `wrangler.local.jsonc` 纯静态资产或已有 Pages | `wrangler.jsonc` + D1 |
+| Vercel | 仓库根目录 `vercel.json` | 外接后端模板，真实托管转发待验证 |
+| GitHub Pages | `.github/workflows/deploy-pages.yml` 开源静态演示 | 使用 Docker 或 Cloudflare Server |
+
+## Docker Compose
+
+### 仅启用前端
+
+在有仓库构建上下文的目录执行。Portainer 等管理工具请选择这一份 Compose，构建路径指向仓库根目录。
+
+```sh
+docker compose -f docker-compose.local.yml config --quiet
+docker compose -f docker-compose.local.yml up -d --build --wait
+docker compose -f docker-compose.local.yml ps
+```
+
+默认监听 `127.0.0.1:8080`。用 `LOCAL_WEB_PORT` 与 `LOCAL_WEB_LISTEN` 自定义入口。配置无需 `.env`、管理账号、数据库或主密钥。从源码可独立构建静态镜像：
+
+```sh
+docker build --target local -t transstack-local:dev .
+```
+
+打开工作台后，从「设置 → 翻译偏好」添加允许当前浏览器来源跨域调用的 HTTPS OpenAI Chat Completions URL、上游模型 ID 和个人 Key。HTTP 回环地址可用于本机调试。模型地址和名称保存在本浏览器，Key 只保留在当前页面会话内存中。生成一条测试译文后可在「设置 → 资料管理」备份。历史默认关闭，可在「历史与隐私」开启；主动收藏也可保留译文。
 
 ## Docker Compose 与 SQLite
 
-预构建版通过 `docker-compose.yml` 启动一个 `transstack` 服务，由 `.env` 中的 `TRANSSTACK_VERSION` 固定镜像版本。同一个 HTTP 端口提供前端和 `/api`，数据卷单独挂载。[预构建镜像部署与 Docker 命令行示例](../README.md#docker-快速启动)
+预构建版通过 `docker-compose.yml` 启动一个 `transstack` 服务，由 `.env` 中的 `TRANSSTACK_VERSION` 固定镜像版本。同一个 HTTP 端口提供前端和 `/api`，数据卷单独挂载。
+
+```sh
+docker compose config --quiet
+docker compose pull
+docker compose up -d --no-build --wait
+```
+
+当前 V6 特性用下面的源码构建路线。[预构建镜像部署与 Docker 命令行示例](../README.md#docker-快速启动)
 
 ### 从源码构建
 
@@ -13,20 +48,49 @@
 ```sh
 test -e .env || cp .env.example .env
 mkdir -p secrets
-# 按 README 生成供应商主密钥，并让容器 UID 1000 可读取
-export TRANSSTACK_IMAGE=transstack-local
+if [ ! -e secrets/provider_master_key ]; then
+  (umask 077
+   set -C
+   docker run --rm node:24.15.0-bookworm-slim node -p 'require("node:crypto").randomBytes(32).toString("base64url")' > secrets/provider_master_key)
+fi
+export TRANSSTACK_IMAGE=transstack-server-local
+export TRANSSTACK_VERSION=v6-dev
 docker compose config --quiet
 docker compose up -d --build --wait
-docker compose exec transstack npm --silent run admin:initial-password
 ```
 
-SQLite 在启动时执行版本化迁移，持久卷挂载到 `/data`。空库会按 `.env` 的 `ADMIN_USERNAME` 创建管理员，默认 `admin`。上面的终端命令只在首次配置使用临时密码时执行。预设初始密码时，用 `docker compose -f docker-compose.yml -f compose.admin-password.yml up -d --build --wait` 启动，通过 `ADMIN_PASSWORD_PATH` 指定可供容器 UID 1000 读取的私有文件。使用临时密码的管理员必须在首次登录后换密码，改名可选。使用预设密码时也可直接保留凭据。已有账户继续使用数据库中的凭据。备份路径、升级和恢复见 [备份与迁移](MIGRATION.md)。
+生成密钥的示例使用默认路径。自定义 `PROVIDER_MASTER_KEY_PATH` 时，准备对应路径的文件。Linux 上确认容器 UID 1000 可读取私有密钥文件，例如密钥独立归该 UID 管理时使用 `sudo chown 1000 secrets/provider_master_key`。已有实例继续使用原主密钥。
+
+SQLite 在启动时执行版本化迁移，持久卷挂载到 `/data`。空库会按 `.env` 的 `ADMIN_USERNAME` 创建管理员，默认 `admin`。仅在首次配置使用临时密码时执行 `docker compose exec transstack npm --silent run admin:initial-password`。预设初始密码时，用 `docker compose -f docker-compose.yml -f compose.admin-password.yml up -d --build --wait` 启动，通过 `ADMIN_PASSWORD_PATH` 指定可供容器 UID 1000 读取的私有文件。使用临时密码的管理员必须在首次登录后换密码，改名可选。使用预设密码时也可直接保留凭据。已有账户继续使用数据库中的凭据。备份路径、升级和恢复见 [备份与迁移](MIGRATION.md)。
 
 回滚到 `v0.5.0` 时使用升级前的数据库和对应的供应商主密钥。旧版无法强制完成首次设置，回滚前请完成临时密码替换，或使用升级前的备份恢复到隔离库后再切换。
 
 Docker 默认仅允许标准端口 HTTPS 公网出站。私有 New API 可以通过 `ALLOWED_PRIVATE_UPSTREAMS` 配置精确 origin，例如 `http://gateway.lan:3000`。API 在连接前解析并固定已检查的地址，保持原始主机用于 TLS 校验。不要将允许的 origin 指向开放正向代理。
 
-也可以用 `docker build -t transstack-local:0.5.2 .` 单独构建。Dockerfile 在构建阶段编译前端，把产物与 Node API 一同复制到最终镜像。启动后 Node 在一个端口提供静态文件、前端路由和 `/api`，并对 SQLite 应用迁移。
+也可以用 `docker build --target runtime -t transstack-server-local:v6-dev .` 单独构建。Dockerfile 在构建阶段编译前端，把产物与 Node API 一同复制到最终镜像。启动后 Node 在一个端口提供静态文件、前端路由和 `/api`，并对 SQLite 应用迁移。
+
+### 并排测试和模式切换
+
+同机验收时分别使用项目名 `transstack-personal`、`transstack-server` 及两个端口。不同端口各自保存浏览器资料。
+
+```sh
+LOCAL_WEB_PORT=8081 docker compose -p transstack-personal -f docker-compose.local.yml up -d --build --wait
+```
+
+要在同一地址切换，先备份服务器 SQLite、主密钥和浏览器 JSON，再用原 Compose 项目名停止当前实例。保留原 `sqlite` 卷，使用另一份 YAML 启动所需模式。回到 Server 时使用原项目名、卷、主密钥和站点地址。旧镜像回滚使用升级前备份和同一主密钥。[备份与回滚](MIGRATION.md)
+
+## Cloudflare 纯静态个人版
+
+使用独立的 Worker 名称 `transstack-personal`。该配置只读取 `dist-local/`，每个已知页面都有静态 HTML 入口，缺失 URL 返回 404。
+
+```sh
+npm ci
+npm run build:local
+npx wrangler deploy --config wrangler.local.jsonc --dry-run
+npx wrangler deploy --config wrangler.local.jsonc
+```
+
+最后一行由有权限的部署者执行。打开该 Worker 自己的 URL，直接进入工作台。已有 Cloudflare Pages 项目也可用 `npm run build:local` 和输出目录 `dist-local`，项目须保持纯静态。使用固定 HTTPS 域名可以保留该浏览器的存储来源。[Workers Static Assets](https://developers.cloudflare.com/workers/static-assets/)
 
 ## Workers、D1 与 Static Assets
 
@@ -81,13 +145,43 @@ PBKDF2 的托管运行时上限可能低于任务书建议值，本项目统一�
 3. 可在 **站点设置** 设默认模型、语言及配额，然后签发邀请码。完整邀请码在创建时显示一次。用户访问注册页，输入账号密码和邀请码。
 4. 浏览器会话按准确同源运行。若请求返回 `origin_denied`，确认 TLS 入口域名、协议、端口及 `PUBLIC_ORIGIN` 完全一致。
 
+## Vercel
+
+### 静态个人版
+
+创建 Vercel 项目，选择仓库根目录及 Vite。保留 `vercel.json`，或显式设置 Install Command `npm ci`、Build Command `npm run build:local`、Output Directory `dist-local`。部署后打开项目的固定 HTTPS 域名，直接进入工作台。构建将已知 SPA 入口输出为对应 HTML，配置使用 Vercel 的 Clean URLs 处理无扩展名的链接。已在本地验证已知页面直达、刷新及 `/api` 404，真实 Vercel Preview 待验证。创建不同预览 URL 会改变浏览器存储来源。[Vercel Vite](https://vercel.com/docs/frameworks/frontend/vite)
+
+### 前端与外接后端 · 托管环境待验证
+
+准备独立 Vercel 项目与先验收过的 Docker 或 Workers 后端。把 `deploy/vercel.hybrid.example.json` 复制为该独立项目的 `vercel.json`，将两个 `backend.example.com` 替换成同一个受控 HTTPS 后端地址，保持 `/api` 两条规则排在页面规则之前。Vercel 使用 `npm run build` 和输出 `dist`；Docker 或 Worker 设置 `PUBLIC_ORIGIN` 为访问者实际打开的 Vercel HTTPS origin，保持原有来源校验。需要账号和扩展的实际业务可直接使用 Docker 或 Cloudflare Server。外接 Vercel 上线前还需验证 HTTPS、登录和退出 Cookie、邀请注册、SSE 首段及取消、数据重启持久性和扩展配对撤销。[Vercel rewrites](https://vercel.com/docs/routing/rewrites)
+
+## GitHub Pages
+
+GitHub Free 公开仓库可将它作为非商业开源演示。使用合成样例，使用者自己的敏感资料宜留在其控制的独立站点来源。
+
+1. 在 GitHub 仓库打开 **Settings → Pages → Build and deployment → Source → GitHub Actions**。
+2. 手动运行 **Deploy TransStack personal demo**。工作流根据 Pages 实际 base path 构建，上传 `dist-local/`，由 `github-pages` 环境发布。PR 只构建和测试。
+3. 使用 Actions 输出的地址打开工作台。项目路径如 `/TransStack/` 的历史入口为 `/TransStack/#/history`。自定义域名根路径使用 `/`。本地等效构建命令如下：
+
+```sh
+TRANSSTACK_PAGES_BASE=/TransStack/ npm run build:local
+```
+
+同一 `<owner>.github.io` 下的不同应用路径使用不同数据库名来避免本应用串读。浏览器安全边界仍是整个 origin。账号、邀请码与扩展功能使用 Server 路线。[Pages 官方工作流](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages) · [用途与限制](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits)
+
+## 个人资料搬迁
+
+打开「设置 → 资料管理」，下载包含历史、收藏、生词、私人术语及可移植偏好的明文 JSON。目标端选择文件、查看账号和合并预览，再确认。偏好需要显式勾选，历史开关保持目标原设置。服务器按目标留存期报告并跳过过期的未收藏历史。历史原日期、收藏关联和模型可读名称保留，旧模型 ID 与私人 Action 配置留在原实例。实例数据库备份另见 [备份与恢复](MIGRATION.md)。
+
+单个导入文件限 8 MiB，历史、生词及术语各限 10,000 条。导出按所选类别保留完整记录。资料总量较大时可按类别导出。如单个类别也超过限额，需在导入前把对应数组拆进多个保留相同格式和版本的 JSON 文件，逐份预览并合并。
+
 ## GitHub Actions
 
 CI 执行 lint、构建、单元测试、双运行时集成、Wrangler 本地迁移、dry-run、Playwright 和 Compose 构建。
 
 发布 Docker 版本时，在 `main` 更新 `package.json`、`package-lock.json` 与 README 更新日志，将 Compose 默认版本和文档示例同步到本次发布号。提交后推送与 `package.json` 一致的 `vMAJOR.MINOR.PATCH` 标签。
 
-标签推送会触发 **Publish TransStack Docker image**，把 Linux `amd64` 与 `arm64` 构建结果发布为同一个 `ghcr.io/<owner>/transstack:<version>` 标签。工作流摘要会列出镜像标签和 digest，后续作业拉取镜像验证网页入口、静态文件和首次管理员设置。发布使用仓库的 `GITHUB_TOKEN` 及作业的 `packages: write` 权限。GHCR 新包首次发布后由包管理员检查可见性。公开镜像可匿名拉取，私有包可用有访问权限的账号登录 GHCR 后拉取。
+下一次经授权的版本标签会触发 **Publish TransStack Docker image**。服务器镜像沿用 `ghcr.io/<owner>/transstack:<version>`，个人版使用独立的 `ghcr.io/<owner>/transstack-local:<version>`。两者都检查 Linux `amd64` 与 `arm64` 清单，并在各自架构的 GitHub runner 上启动 Compose 烟测。发布使用仓库的 `GITHUB_TOKEN` 及作业的 `packages: write` 权限。GHCR 新包首次发布后由包管理员检查可见性。
 
 生产部署由有权限的人员在对应环境执行。Cloudflare Token 放入环境 Secrets，权限限制在指定账户的 Worker 与 D1。
 

@@ -47,6 +47,8 @@ export interface HistoryItem {
   id: string; request_id: string; source_text: string; output_text: string; source_language: string;
   detected_language: string | null; target_language: string; model_id: string; model_name: string;
   action_id: string; domain_id: string; favorite: number; created_at: number;
+  action_name?: string | null;
+  saved_automatically?: number;
   format: "text" | "markdown";
 }
 

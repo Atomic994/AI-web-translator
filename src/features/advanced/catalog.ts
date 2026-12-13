@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, humanError } from "@/lib/api";
+import { humanError } from "@/lib/api";
+import { personalRequest } from "@/lib/personalRequest";
 import type { PublicModel } from "../../../shared/contracts";
 
 interface Catalog {
@@ -14,7 +15,7 @@ export function useCatalog(chinese: boolean) {
   const [failure, setFailure] = useState("");
   const refresh = useCallback(async (signal?: AbortSignal) => {
     try {
-      const next = await api<Catalog>("/models", { signal });
+      const next = await personalRequest<Catalog>("/models", { signal });
       if (!signal?.aborted) {
         setCatalog(next);
         setFailure("");
@@ -31,8 +32,8 @@ export function useCatalog(chinese: boolean) {
   return { catalog, failure, refresh };
 }
 
-export function downloadText(text: string, filename: string) {
-  const url = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }));
+export function downloadText(text: string, filename: string, type = "text/plain;charset=utf-8") {
+  const url = URL.createObjectURL(new Blob([text], { type }));
   const link = document.createElement("a");
   link.href = url;
   link.download = filename;

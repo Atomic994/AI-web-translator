@@ -1,4 +1,5 @@
 import { ApiError, responseError } from "@/lib/api";
+import { localEdition } from "@/deployment";
 import type { TranslationRequest } from "../../../../shared/contracts";
 import { readSSE } from "../../../../shared/sse";
 
@@ -24,6 +25,11 @@ export async function requestTranslation(input: TranslationRequest, signal: Abor
   const publish = () => onUpdate?.({ ...state });
   publish();
   try {
+    if (localEdition) {
+      const { translateLocal } = await import("./localTranslation");
+      await translateLocal(state, signal, publish);
+      return state;
+    }
     const response = await fetch("/api/translate", {
       method: "POST",
       headers: { "Content-Type": "application/json" },

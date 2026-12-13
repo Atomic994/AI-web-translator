@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import Translator from "@/features/translate/components/Translator";
-import { api, humanError } from "@/lib/api";
+import { humanError } from "@/lib/api";
+import { personalRequest } from "@/lib/personalRequest";
 import type { HistoryItem } from "../../../shared/contracts";
 
 function Restore({ id }: { id: string }) {
@@ -12,7 +13,7 @@ function Restore({ id }: { id: string }) {
   const [error, setError] = useState("");
   useEffect(() => {
     const request = new AbortController();
-    api<HistoryItem>("/history/" + encodeURIComponent(id), { signal: request.signal }).then(setItem).catch(failure => {
+    personalRequest<HistoryItem>("/history/" + encodeURIComponent(id), { signal: request.signal }).then(setItem).catch(failure => {
       if (!request.signal.aborted) setError(humanError(failure, zh));
     });
     return () => request.abort();

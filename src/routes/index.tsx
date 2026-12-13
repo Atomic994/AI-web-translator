@@ -1,6 +1,8 @@
-import { createBrowserRouter } from "react-router-dom";
+import { createBrowserRouter, createHashRouter } from "react-router-dom";
 import { lazy, Suspense } from "react";
 import AppLayout from "@/layouts/AppLayout/AppLayout";
+import LocalLayout from "@/layouts/AppLayout/LocalLayout";
+import { localEdition, pagesEdition } from "@/deployment";
 import HomePage from "@/pages/home/HomePage";
 import FileTranslationPage from "@/features/advanced/FileTranslationPage";
 const HistoryPage = lazy(() => import("@/features/history/HistoryPage"));
@@ -10,8 +12,9 @@ const LearningPage = lazy(() => import("@/features/learning/LearningPage"));
 const ComparePage = lazy(() => import("@/features/advanced/ComparePage"));
 const ExtensionPage = lazy(() => import("@/features/extensions/ExtensionPage"));
 
-export const router = createBrowserRouter([{
-  path: "/", element: <AppLayout />, children: [
+const createRouter = pagesEdition ? createHashRouter : createBrowserRouter;
+export const router = createRouter([{
+  path: "/", element: localEdition ? <LocalLayout /> : <AppLayout />, children: [
     { index: true, element: <HomePage /> },
     { path: "image", element: <FileTranslationPage key="image" mode="image" /> },
     { path: "document", element: <FileTranslationPage key="document" mode="document" /> },

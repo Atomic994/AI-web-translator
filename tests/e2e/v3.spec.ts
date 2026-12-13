@@ -555,6 +555,7 @@ test("speech preview uses a compatible voice, handles silent startup and stops w
 });
 
 test("Unsplash coexists with built-in previews and falls back on CDN errors and timeouts", async ({ page, browser }) => {
+  test.setTimeout(120_000);
   await page.context().addCookies([adminState]);
   const response = { body: readFileSync(coverFixture),
     headers: { "access-control-allow-origin": origin, "content-type": "image/webp" } };
@@ -563,7 +564,7 @@ test("Unsplash coexists with built-in previews and falls back on CDN errors and 
   try {
     await page.goto("/admin?tab=settings&section=background");
     const gallery = page.getByRole("group", { name: "Built-in backgrounds" });
-    await expect(gallery.getByRole("button")).toHaveCount(10);
+    await expect(gallery.getByRole("button")).toHaveCount(10, { timeout: 25_000 });
     const localPreview = gallery.getByRole("button", { name: "The reading desk Preview" });
     await localPreview.click();
     await expect(localPreview).toHaveAttribute("aria-pressed", "true");

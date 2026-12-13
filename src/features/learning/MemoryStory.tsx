@@ -1,5 +1,6 @@
 import { lazy, Suspense, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { localEdition } from "@/deployment";
 import { useSession } from "@/features/auth/session";
 import { humanError } from "@/lib/api";
 import { createRequestId } from "@/lib/requestId";
@@ -27,13 +28,15 @@ export default function MemoryStory({ words }: { words: { word: string; language
 
   return <article className="surface settings-card page-stack">
     <h2>{l("生词记忆文章", "Vocabulary story")}</h2>
-    <p className="muted">{l("将选中的词发送给所选模型，生成一篇 AI 记忆短文。每次生成计入一次请求。", "Send the selected words to an AI model to write a short practice story. Each generation uses one request.")}</p>
+    <p className="muted">{localEdition
+      ? l("将选中的词发送给你配置的模型，生成一篇记忆短文。", "Send the selected words to your configured model to write a practice story.")
+      : l("将选中的词发送给所选模型，生成一篇 AI 记忆短文。每次生成计入一次请求。", "Send the selected words to an AI model to write a short practice story. Each generation uses one request.")}</p>
     <p dir="auto">{words.map(item => item.word).join(" · ")}</p>
     <fieldset className="control-row" disabled={busy}>
       <LanguageField label={l("文章语言", "Story language")} value={target} onChange={value => { setTarget(value); clear(); }} />
       <label>{l("文章模型", "Story model")}<select aria-label={l("文章模型", "Story model")} value={model?.id ?? ""}
         onChange={event => { setSelected(event.target.value); clear(); }}>
-        {!model && <option value="">{l("暂无公共模型", "No public models")}</option>}
+        {!model && <option value="">{localEdition ? l("暂无直连模型", "No browser-connected models") : l("暂无公共模型", "No public models")}</option>}
         {catalog?.models.map(item => <option value={item.id} key={item.id}>{item.displayName}</option>)}
       </select></label>
     </fieldset>

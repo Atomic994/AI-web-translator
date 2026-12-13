@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Link } from "react-router-dom";
+import { localEdition } from "@/deployment";
 import { useSession } from "@/features/auth/session";
 import LanguagePairPicker from "@/features/translate/components/LanguagePairPicker";
 import { requestTranslation } from "@/features/translate/services/requestTranslation";
@@ -232,11 +234,15 @@ export default function FileTranslationPage({ mode }: { mode: "image" | "documen
       onStop={busy === "reading" ? () => task.current?.abort() : undefined}
       phase={busy === "reading" ? t(ocrProgress === undefined ? "v4.camera.loading" : "v4.camera.recognizing", { percent: ocrProgress })
         : photoReview && !busy ? t(`v4.camera.${photoReview}`) : ""} />}
-    <p className="muted">{l("文件在浏览器中处理。点击翻译后，只有下方文字会发给所选模型并计入额度。此页的文本和结果仅保存在当前页面。", "Files are processed in your browser. Translate sends only the editable text below to the selected model and uses your quota. Text and results stay on this page.")}</p>
+    <p className="muted">{localEdition
+      ? l("文件在浏览器中处理。点击翻译会把校对后的文字发给你配置的模型。原文件和结果仅留在当前页面。", "Files are processed in your browser. Translate sends the edited text to your configured model. The original files and results stay on this page.")
+      : l("文件在浏览器中处理。点击翻译后，只有下方文字会发给所选模型并计入额度。此页的文本和结果仅保存在当前页面。", "Files are processed in your browser. Translate sends only the editable text below to the selected model and uses your quota. Text and results stay on this page.")}</p>
     {failure && <p className="notice error" role="alert">{failure} <button onClick={() => void refresh()}>{l("刷新模型", "Refresh models")}</button></p>}
+    {localEdition && catalog && !model && <p className="notice"><Link to="/settings?section=translation">
+      {l("先提取或校对文字，也可在设置中添加直连模型。", "You can extract and edit text now. Add a browser-connected model in Settings to translate.")}</Link></p>}
     <fieldset className="control-row" disabled={!!busy}>
       <label>{l("模型", "Model")}<select aria-label={l("模型", "Model")} value={model?.id ?? ""} onChange={event => { setModel(event.target.value); resetResult(); }}>
-        {!model && <option value="">{l("暂无公共模型", "No public models")}</option>}
+        {!model && <option value="">{localEdition ? l("暂无直连模型", "No browser-connected models") : l("暂无公共模型", "No public models")}</option>}
         {catalog?.models.map(item => <option key={item.id} value={item.id}>{item.displayName}</option>)}
       </select></label>
     </fieldset>

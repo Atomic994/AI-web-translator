@@ -155,7 +155,9 @@ export default function AppLayout() {
   const adminDenied = adminPath && !!session && session.user.role !== "admin";
   const settingsRoute = path === "/settings" || (adminPath && !adminDenied);
   const workspace = ["/", "/image", "/document", "/extensions", "/compare"].includes(path);
-  const displayError = error != null && <p role="alert" className="notice error">{humanError(error, zh)} <button onClick={() => {
+  const displayError = error != null && <p role="alert" className="notice error">{!session
+    ? (zh ? "服务器暂时不可用，请重试。" : "The server is unavailable. Try again.")
+    : humanError(error, zh)} <button onClick={() => {
     setError(undefined); setRefresh(value => value + 1);
   }}>{t("v3.navigation.retry")}</button></p>;
   const loading = displayError || <p role="status" className="muted">
@@ -197,7 +199,8 @@ export default function AppLayout() {
       {adminDenied
         ? <div className="access-denied"><p role="alert" className="notice error">{t("v3.navigation.adminRequired")}</p>
           <Link to="/">{t("v3.navigation.workspace")}</Link></div>
-        : <Outlet key={session.user.id} context={{ ...session, save, end: endEverywhere, reloadSite: () => retrySite(value => value + 1) }} />}
+        : <Outlet key={session.user.id} context={{ ...session, save, end: endEverywhere,
+          reloadSite: () => retrySite(value => value + 1), reloadPreferences: () => setRefresh(value => value + 1) }} />}
     </main>
   </>;
 }

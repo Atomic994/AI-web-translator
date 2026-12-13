@@ -2,7 +2,9 @@ import { lazy, Suspense, useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { LANGUAGES } from "@/constants/languages";
-import { api, humanError } from "@/lib/api";
+import { humanError } from "@/lib/api";
+import { personalRequest } from "@/lib/personalRequest";
+import { localEdition } from "@/deployment";
 import type { PublicModel } from "../../../shared/contracts";
 import { builtinActions } from "../../../shared/learning";
 const MemoryStory = lazy(() => import("./MemoryStory"));
@@ -81,12 +83,12 @@ export default function LearningPage({ section }: { section: Section }) {
   useEffect(() => {
     const request = new AbortController();
     const params = new URLSearchParams({ q, offset: String(offset) });
-    api<Row[]>(path + "?" + params, { signal: request.signal }).then(data => {
+    personalRequest<Row[]>(path + "?" + params, { signal: request.signal }).then(data => {
       if (!request.signal.aborted) setItems(data);
     }).catch(error => {
       if (!request.signal.aborted) setNotice(humanError(error, chinese));
     });
-    if (section === "actions") api<{ models: PublicModel[] }>("/models", { signal: request.signal }).then(data => {
+    if (section === "actions") personalRequest<{ models: PublicModel[] }>("/models", { signal: request.signal }).then(data => {
       if (!request.signal.aborted) setModels(data.models);
     }).catch(() => {});
     return () => request.abort();
@@ -107,19 +109,20 @@ export default function LearningPage({ section }: { section: Section }) {
         <input type="search" aria-label={l("搜索生词", "Search vocabulary")} placeholder={l("搜索生词", "Search vocabulary")} value={q}
           onChange={event => { setQuery(event.target.value); setOffset(0); }} />
         <button disabled={busy} onClick={() => void perform(async () => {
-          const item = await api<Row | null>(path + "/random");
+          const item = await personalRequest<Row | null>(path + "/random");
           setReview(item ?? undefined); setRevealed(false);
           if (!item) setNotice(l("暂无生词", "No words to review"));
         })}>{l("随机复习", "Random review")}</button>
       </>}
-      {section !== "actions" && <a className="button-link" href={"/api" + path + "/export"} download>{l("导出 CSV", "Export CSV")}</a>}
-      {section === "glossary" && <label>{l("导入 CSV", "Import CSV")}<input type="file" accept=".csv,text/csv" disabled={busy} onChange={event => {
+      {section !== "actions" && (localEdition ? <Link className="button-link" to="/settings?section=data">{l("导入或导出 JSON", "Import or export JSON")}</Link>
+        : <a className="button-link" href={"/api" + path + "/export"} download>{l("导出 CSV", "Export CSV")}</a>)}
+      {!localEdition && section === "glossary" && <label>{l("导入 CSV", "Import CSV")}<input type="file" accept=".csv,text/csv" disabled={busy} onChange={event => {
         const file = event.currentTarget.files?.[0];
         event.currentTarget.value = "";
         if (!file || !window.confirm(l("导入最多 100 条术语，并覆盖同语言对的匹配项？", "Import up to 100 terms and update matching language pairs?"))) return;
         void perform(async () => {
           if (file.size > 35_000) { setNotice(l("CSV 文件过大", "CSV file is too large")); return; }
-          const result = await api<{ imported: number }>(path + "/import", { method: "POST", body: { csv: await file.text() } });
+          const result = await personalRequest<{ imported: number }>(path + "/import", { method: "POST", body: { csv: await file.text() } });
           setNotice(l("已导入", "Imported") + " " + result.imported);
         });
       }} /></label>}
@@ -132,12 +135,12 @@ export default function LearningPage({ section }: { section: Section }) {
     {review && <article className="surface settings-card page-stack"><h2>{review.word}</h2>
       {revealed ? <><p>{review.definition}</p><button onClick={() => setReview(undefined)}>{l("结束", "Close")}</button></>
         : <button disabled={busy} onClick={() => void perform(async () => {
-          await api(path + "/" + review.id + "/review", { method: "POST" }); setRevealed(true);
+          await personalRequest(path + "/" + review.id + "/review", { method: "POST" }); setRevealed(true);
         })}>{l("查看释义", "Reveal definition")}</button>}
     </article>}
     {editing && <Editor key={String(editing.id ?? "new")} section={section} row={editing} models={models} l={l}
       onCancel={() => setEditing(undefined)} onSave={value => void perform(async () => {
-        await api(path + (editing.id ? "/" + editing.id : ""), { method: editing.id ? "PATCH" : "POST", body: value });
+        await personalRequest(path + (editing.id ? "/" + editing.id : ""), { method: editing.id ? "PATCH" : "POST", body: value });
         setEditing(undefined);
       })} />}
     {items.map(item => <article className="surface admin-record" key={String(item.id)}>
@@ -160,7 +163,7 @@ export default function LearningPage({ section }: { section: Section }) {
         <button onClick={() => setEditing(item)}>{l("编辑", "Edit")}</button>
         <button disabled={busy} onClick={() => {
           if (window.confirm(l("删除此条目？", "Delete this entry?"))) void perform(async () => {
-            await api(path + "/" + item.id, { method: "DELETE" });
+            await personalRequest(path + "/" + item.id, { method: "DELETE" });
             setStorySelection(selection => {
               const next = { ...selection };
               delete next[String(item.id)];

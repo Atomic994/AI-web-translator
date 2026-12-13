@@ -11,14 +11,16 @@ permissions:
 jobs:
   publish:
     runs-on: ubuntu-latest
-    outputs:
-      image: ${{ steps.image.outputs.repository }}
-      version: ${{ steps.image.outputs.version }}
+    strategy:
+      matrix:
+        edition: [server, personal]
     steps:
       - uses: actions/checkout@v4
       - name: Validate version and image name
         id: image
         shell: bash
+        env:
+          EDITION: ${{ matrix.edition }}
         run: |
           version=$(node -p 'require("./package.json").version')
           if [[ "$GITHUB_REF_TYPE" != tag || ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ || "$GITHUB_REF_NAME" != "v$version" ]]; then
@@ -26,7 +28,14 @@ jobs:
             exit 1
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "repository=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/transstack" >> "$GITHUB_OUTPUT"
+          image="transstack"
+          target="runtime"
+          if [[ "$EDITION" == personal ]]; then
+            image="transstack-local"
+            target="local"
+          fi
+          echo "repository=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/$image" >> "$GITHUB_OUTPUT"
+          echo "target=$target" >> "$GITHUB_OUTPUT"
       - uses: docker/setup-qemu-action@v3
         with:
           platforms: arm64
@@ -41,6 +50,7 @@ jobs:
         uses: docker/build-push-action@v6
         with:
           context: .
+          target: ${{ steps.image.outputs.target }}
           platforms: linux/amd64,linux/arm64
           push: true
           tags: ${{ steps.image.outputs.repository }}:${{ steps.image.outputs.version }}
@@ -56,10 +66,14 @@ jobs:
 
   verify:
     needs: publish
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.runner }}
     permissions:
       contents: read
       packages: read
+    strategy:
+      matrix:
+        edition: [server, personal]
+        runner: [ubuntu-latest, ubuntu-24.04-arm]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -70,17 +84,33 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Verify the published image over one HTTP port
+      - name: Verify image architectures and run the Compose smoke test
         shell: bash
         env:
-          TRANSSTACK_IMAGE: ${{ needs.publish.outputs.image }}
-          TRANSSTACK_VERSION: ${{ needs.publish.outputs.version }}
+          EDITION: ${{ matrix.edition }}
         run: |
-          mkdir -p secrets
-          (umask 077
-           node -p 'require("node:crypto").randomBytes(32).toString("base64url")' > secrets/provider_master_key)
-          sudo chown 1000 secrets/provider_master_key
-          docker compose pull
-          docker compose up -d --no-build --wait --wait-timeout 90
-          test "$(docker compose ps --services --status running)" = transstack
-          node tests/docker-admin-smoke.ts
+          version="${GITHUB_REF_NAME#v}"
+          if [[ "$EDITION" == server ]]; then
+            export TRANSSTACK_IMAGE="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/transstack" TRANSSTACK_VERSION="$version"
+            compose=(docker compose)
+            smoke=tests/docker-admin-smoke.ts
+            image="$TRANSSTACK_IMAGE:$version"
+            mkdir -p secrets
+            (umask 077
+             node -p 'require("node:crypto").randomBytes(32).toString("base64url")' > secrets/provider_master_key)
+            sudo chown 1000 secrets/provider_master_key
+          else
+            export TRANSSTACK_LOCAL_IMAGE="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/transstack-local" TRANSSTACK_LOCAL_VERSION="$version"
+            compose=(docker compose -f docker-compose.local.yml)
+            smoke=tests/static-docker-smoke.ts
+            image="$TRANSSTACK_LOCAL_IMAGE:$version"
+          fi
+          docker buildx imagetools inspect --raw "$image" | node -e '
+            const fs = require("node:fs");
+            const entries = JSON.parse(fs.readFileSync(0, "utf8")).manifests;
+            const architectures = new Set(entries.filter(entry => entry.platform?.os === "linux").map(entry => entry.platform.architecture));
+            if (!architectures.has("amd64") || !architectures.has("arm64")) process.exit(1);
+          '
+          "${compose[@]}" pull
+          "${compose[@]}" up -d --no-build --wait --wait-timeout 90
+          node "$smoke"

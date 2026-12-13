@@ -31,7 +31,7 @@ data.patch("/me/preferences", async c => {
 });
 
 const fields = `id,request_id,source_text,output_text,source_language,detected_language,target_language,model_id,model_name,
-  action_id,domain_id,favorite,created_at,format`;
+  action_id,action_name,domain_id,favorite,created_at,format`;
 function historyScope(c: Ctx) {
   const filters = ["user_id=?", "(favorite=1 OR expires_at>?)"];
   const values: Value[] = [c.get("user").id, Date.now()];
@@ -47,7 +47,7 @@ function historyFilter(c: Ctx) {
   }
   for (const [query, column] of [["source", "source_language"], ["target", "target_language"], ["action", "action_id"], ["model", "model_id"]]) {
     const value = c.req.query(query);
-    if (value) { filters.push(`${column}=?`); values.push(value.slice(0, 100)); }
+    if (value) { filters.push(`${column}=?`); values.push(value.slice(0, 120)); }
   }
   return { where: filters.join(" AND "), values };
 }
@@ -74,9 +74,9 @@ data.get("/history/filters", async c => {
         SELECT model_id, model_name, row_number() OVER (PARTITION BY model_id ORDER BY created_at DESC,id DESC) AS position
         FROM history WHERE ${where}
       ) WHERE position=1 ORDER BY name,id`, ...values),
-    db.all<HistoryFilterOptions["actions"][number]>(`
-      SELECT used.action_id AS id, a.name FROM (
-        SELECT DISTINCT action_id FROM history WHERE ${where}
+      db.all<HistoryFilterOptions["actions"][number]>(`
+      SELECT used.action_id AS id, COALESCE(a.name,used.action_name) AS name FROM (
+        SELECT action_id,max(action_name) AS action_name FROM history WHERE ${where} GROUP BY action_id
       ) used LEFT JOIN actions a ON a.id=used.action_id AND a.user_id=?
       ORDER BY COALESCE(a.name,used.action_id),used.action_id`, ...values, c.get("user").id),
   ]);

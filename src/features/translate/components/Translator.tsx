@@ -5,7 +5,9 @@ import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { LANGUAGES } from "@/constants/languages";
 import { useSession } from "@/features/auth/session";
-import { api, humanError } from "@/lib/api";
+import { humanError } from "@/lib/api";
+import { personalRequest } from "@/lib/personalRequest";
+import { localEdition } from "@/deployment";
 import { defaultDomain, domainName } from "@/lib/domainName";
 import { createRequestId } from "@/lib/requestId";
 import { detectLanguage } from "../../../../shared/language";
@@ -51,15 +53,15 @@ export default function Translator({ restored }: { restored?: HistoryItem }) {
   const { result, start, stop, clear, setResult } = useTranslate(restored);
   const running = result?.status === "running";
   const refresh = useCallback(async (signal?: AbortSignal) => {
-    const data = await api<Catalog>("/models", { signal });
+    const data = await personalRequest<Catalog>("/models", { signal });
     if (!signal?.aborted && mounted.current) setCatalog(data);
   }, []);
   useEffect(() => {
     mounted.current = true;
     const request = new AbortController();
     Promise.resolve().then(() => refresh(request.signal)).catch(error => { if (!request.signal.aborted) setNotice(humanError(error, zh)); });
-    api<Domain[]>("/domains", { signal: request.signal }).then(setDomains).catch(() => {});
-    api<UserAction[]>("/actions", { signal: request.signal }).then(setActions).catch(() => {});
+    personalRequest<Domain[]>("/domains", { signal: request.signal }).then(setDomains).catch(() => {});
+    personalRequest<UserAction[]>("/actions", { signal: request.signal }).then(setActions).catch(() => {});
     return () => { mounted.current = false; request.abort(); };
   }, [refresh, zh]);
   useEffect(() => {
@@ -180,12 +182,15 @@ export default function Translator({ restored }: { restored?: HistoryItem }) {
   async function favorite() {
     if (!result || stale || result.status !== "done") return;
     const { input, output, modelName, detected, historyId } = result;
-    if (!result.favorite && !window.confirm(l("将当前原文和译文保存到此账号的收藏？", "Save this source text and translation to your favorites?"))) return;
+    if (!result.favorite && !window.confirm(localEdition
+      ? l("将当前原文和译文收藏在此浏览器？", "Save this source text and translation in this browser?")
+      : l("将当前原文和译文保存到此账号的收藏？", "Save this source text and translation to your favorites?"))) return;
     try {
       const next = !result.favorite;
       let id = historyId;
-      if (id) await api("/history/" + id, { method: "PATCH", body: { favorite: next } });
-      else id = (await api<{ id: string }>("/history/favorite", { method: "POST", body: {
+      if (id) await personalRequest("/history/" + id, { method: "PATCH", body: { favorite: next } });
+      else if (localEdition) id = await (await import("../services/localTranslation")).saveLocalFavorite(result);
+      else id = (await personalRequest<{ id: string }>("/history/favorite", { method: "POST", body: {
         requestId: input.requestId, sourceText: input.text, outputText: output, sourceLanguage: input.sourceLanguage,
         targetLanguage: input.targetLanguage, detectedLanguage: detected, modelName, actionId: input.actionId ?? "builtin-translate",
         domainId: input.domainId ?? "general", format: result.format ?? "text",
@@ -285,7 +290,9 @@ export default function Translator({ restored }: { restored?: HistoryItem }) {
         : <button className="primary" type="button" disabled={!ready} onClick={() => launch()}><Play size={15} />
           {viewingHistory ? t("v4.retranslate") : l("翻译", "Translate")}</button>}
     </div>
-    {catalog && !model && <p className="notice" role="status">{l("暂无可用公共模型，请联系管理员。", "No public models are available. Contact your administrator.")}</p>}
+    {catalog && !model && <p className="notice" role="status">{localEdition
+      ? <Link to="/settings?section=translation">{l("在设置中添加直连模型即可翻译。", "Add a browser-connected model in Settings to translate.")}</Link>
+      : l("暂无可用公共模型，请联系管理员。", "No public models are available. Contact your administrator.")}</p>}
     {model && (catalog?.defaultFallback || !!preferredModel && preferredModel !== modelId) && <p className="notice">{l("首选模型已停用，已切换至可用模型。", "The preferred model is unavailable. An available model was selected.")}</p>}
     {((result?.failure && result.status !== "cancelled") || notice) && <p role="status" className="notice">{notice || humanError(result?.failure, zh)} <Link to="/settings">{l("设置", "Settings")}</Link></p>}
     <div className="control-row">

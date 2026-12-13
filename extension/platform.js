@@ -26,6 +26,7 @@ export function userMessage(code) {
     not_configured: ["请先在扩展设置填写译桌地址。", "Enter your TransStack address in extension settings."],
     pairing_pending: ["请先在译桌网页确认授权。", "Approve the pairing on the TransStack website first."],
     pairing_unavailable: ["配对已失效。请重新发起。", "This pairing is unavailable. Start a new one."],
+    backend_required: ["未检测到译桌后端。浏览器扩展需要服务器版。", "No TransStack server was detected. This extension requires the server edition."],
     device_unauthorized: ["设备未授权、凭据过期或已撤销，请重新配对。", "This device is unpaired, expired or revoked. Pair again."],
     extensions_disabled: ["管理员已停用此实例的网页扩展。", "Extensions are disabled on this instance."],
     restricted_page: ["浏览器禁止扩展访问此页面。请把文字手动粘贴到译桌。", "Extensions cannot access this page. Paste the text into TransStack manually."],

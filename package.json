@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite --port 5170",
     "build": "tsc -b && tsc -p tsconfig.server.json && vite build",
+    "build:local": "tsc -b && vite build --mode personal",
     "build:extension": "node --experimental-transform-types scripts/build-extension.ts",
     "lint": "eslint .",
     "preview": "vite preview",
@@ -19,6 +20,7 @@
     "test": "node --experimental-transform-types --test tests/*.test.ts",
     "test:integration": "node --experimental-transform-types --test tests/integration/*.test.ts",
     "test:e2e": "playwright test",
+    "test:v6": "playwright test --config playwright.v6.config.ts",
     "dev:worker": "wrangler dev",
     "export:portable": "node --experimental-transform-types scripts/export-portable.ts"
   },

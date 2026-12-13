@@ -25,7 +25,7 @@ function navigationSection(path: string) {
   if (library.some(item => item.to === path) || learningRoutes.includes(path)) return "library";
 }
 
-export function WorkspaceHeader({ name, user, path, onLogout }: { name: string; user: Identity; path: string; onLogout: () => void }) {
+export function WorkspaceHeader({ name, user, path, onLogout }: { name: string; user?: Identity; path: string; onLogout?: () => void }) {
   const { t } = useTranslation();
   const section = navigationSection(path);
   return <header className="app-header">
@@ -43,7 +43,7 @@ export function WorkspaceHeader({ name, user, path, onLogout }: { name: string; 
                 <Dialog.Close className="language-picker-close" aria-label={t("v3.workbench.closeTools")}><X size={20} aria-hidden="true" /></Dialog.Close>
               </div>
               <nav aria-label={t("v3.workbench.modes")}>
-                {modes.map(({ to, label, icon: Icon }) => <Dialog.Close key={to} asChild>
+                {modes.filter(mode => user || mode.to !== "/extensions").map(({ to, label, icon: Icon }) => <Dialog.Close key={to} asChild>
                   <NavLink to={to} end><Icon size={18} aria-hidden="true" />{t(`v3.workbench.${label}`)}</NavLink>
                 </Dialog.Close>)}
               </nav>
@@ -67,7 +67,7 @@ export function WorkspaceHeader({ name, user, path, onLogout }: { name: string; 
           <BookOpen size={18} aria-hidden="true" /><span>{t("v3.workbench.library")}</span>
         </Link>
       </nav>
-      <DropdownMenu.Root>
+      {user ? <DropdownMenu.Root>
         <DropdownMenu.Trigger className="account-trigger" aria-label={t("v3.workbench.accountMenu", { username: user.username })}>
           <span className="account-avatar"><UserRound size={17} aria-hidden="true" /></span>
           <span className="account-name">{user.username}</span>
@@ -88,7 +88,9 @@ export function WorkspaceHeader({ name, user, path, onLogout }: { name: string; 
             </DropdownMenu.Item>
           </DropdownMenu.Content>
         </DropdownMenu.Portal>
-      </DropdownMenu.Root>
+      </DropdownMenu.Root> : <Link className="account-trigger" to="/settings" aria-label={t("v3.navigation.settings")}>
+        <Settings size={17} aria-hidden="true" /><span className="account-name">{t("v3.navigation.settings")}</span>
+      </Link>}
     </div>
   </header>;
 }

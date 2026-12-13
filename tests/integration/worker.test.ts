@@ -7,6 +7,7 @@ import { unstable_splitSqlQuery } from "wrangler";
 import { digest, token } from "../../server/src/security.ts";
 import { readSSE } from "../../shared/sse.ts";
 import { protocols } from "../../shared/contracts.ts";
+import { personalBundle } from "../../shared/personalData.ts";
 import { fixtureResponse, key, masterKey, mockOrigin, mockText, origin, password } from "../fixtures.ts";
 import { fixturePhoto, unsplashCollection, unsplashId, unsplashKey, unsplashOrigin } from "../unsplash-fixture.ts";
 
@@ -72,10 +73,10 @@ test("workerd + D1 runs portable migrations, hashes passwords, serializes invite
     const sql = readFileSync("migrations/" + name, "utf8");
     await db.batch(unstable_splitSqlQuery(sql).map(query => db.prepare(query)));
   }
-  async function dispatch(path: string, method = "GET", body?: unknown, session = "", bearer?: string) {
+  async function dispatch(path: string, method = "GET", body?: unknown, session = "", bearer?: string, owner?: string) {
     return worker.dispatchFetch(origin + path, {
       method, headers: { Origin: origin, Cookie: session, "Content-Type": "application/json",
-        ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}) },
+        ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}), ...(owner ? { "X-Translator-Account": owner } : {}) },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   }
@@ -88,12 +89,29 @@ test("workerd + D1 runs portable migrations, hashes passwords, serializes invite
   assert.equal(login.status, 200, await login.clone().text());
   t.diagnostic(`workerd login wall time: ${Math.round(performance.now() - authStarted)} ms`);
   const admin = session(login);
-  assert.equal((await login.json()).adminSetup, "profile");
+  const owner = await login.json() as { id: string; adminSetup: string };
+  assert.equal(owner.adminSetup, "profile");
   assert.equal((await dispatch("/api/admin/invites", "GET", undefined, admin)).status, 403);
   const complete = await dispatch("/api/auth/admin-setup", "POST", { username: "owner" }, admin);
   assert.equal(complete.status, 200);
   assert.deepEqual(await complete.json(), { signInAgain: false });
   assert.equal(Object.hasOwn(await (await dispatch("/api/auth/me", "GET", undefined, admin)).json(), "adminSetup"), false);
+  const personalEndpoint = "/api/me/personal-data";
+  const personalFixture = { bundle: personalBundle({
+    history: [], vocabulary: [], glossary: [{ source_lang: "en", target_lang: "de",
+      source_term: "portable", target_term: "tragbar", case_sensitive: 0 }],
+    preferences: { targetLanguage: "de" },
+  }), includePreferences: true };
+  const previewData = await dispatch(personalEndpoint + "/preview", "POST", personalFixture, admin, undefined, owner.id);
+  assert.equal(previewData.status, 200, await previewData.clone().text());
+  const { receipt } = await previewData.json() as { receipt: string };
+  const importData = await dispatch(personalEndpoint + "/import", "POST", { ...personalFixture, receipt }, admin, undefined, owner.id);
+  assert.equal(importData.status, 200, await importData.clone().text());
+  const exportData = await dispatch(personalEndpoint, "GET", undefined, admin, undefined, owner.id);
+  assert.equal(exportData.status, 200);
+  const personalExport = await exportData.json() as typeof personalFixture.bundle;
+  assert.deepEqual(personalExport.glossary, personalFixture.bundle.glossary);
+  assert.equal(personalExport.preferences?.targetLanguage, "de");
   assert.equal(await db.prepare("SELECT COUNT(*) AS count FROM users").first("count"), 1);
   assert.equal((await dispatch("/api/xyz", "GET", undefined, admin)).status, 404);
   const create = async (maxUses: number) => {
