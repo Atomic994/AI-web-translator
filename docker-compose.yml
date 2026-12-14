@@ -13,9 +13,9 @@ services:
     volumes:
       - sqlite:/data
     ports:
-      - "${WEB_LISTEN:-127.0.0.1}:${WEB_PORT:-8687}:8080"
+      - "${WEB_LISTEN:-127.0.0.1}:${WEB_PORT:-8687}:8687"
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/api/health/ready').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8687/api/health/ready').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
       start_period: 5s
       interval: 15s
       timeout: 5s

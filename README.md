@@ -90,7 +90,7 @@
 
 ## Docker 快速启动
 
-安装 Docker。用 Docker Compose 部署时还需要 Docker Compose v2。以下步骤使用项目发布在 GHCR 的 `latest` 预构建镜像，适用于 Linux `amd64` 和 `arm64`，无需在本地构建。每次版本发布会同时更新 `latest`。默认从本机访问 `http://localhost:8687`。
+安装 Docker。用 Docker Compose 部署时还需要 Docker Compose v2。以下步骤使用项目发布在 GHCR 的 `latest` 预构建镜像，适用于 Linux `amd64` 和 `arm64`，无需在本地构建。每次版本发布会同时更新 `latest`。镜像内部和宿主机默认端口均为 `8687`，默认从本机访问 `http://localhost:8687`。
 
 个人版是纯前端静态站，打开即用；服务器版在同一个容器内提供网站和 API，并用 SQLite 数据卷保存账号、历史与设置。先选择版本，再选择 **Docker Compose** 或 **Docker 命令行** 其中一种部署方式。
 
@@ -116,7 +116,7 @@ docker compose -f docker-compose.local.yml ps
 ```sh
 docker pull ghcr.io/atomic994/transstack-local:latest
 docker run -d --name transstack-local --restart unless-stopped \
-  -p 127.0.0.1:8687:8080 ghcr.io/atomic994/transstack-local:latest
+  -p 127.0.0.1:8687:8687 ghcr.io/atomic994/transstack-local:latest
 ```
 
 打开 `http://localhost:8687` 即可进入工作台。个人版无需 `.env`、数据库卷或管理员账号。在「设置 → 翻译偏好」添加允许浏览器跨域访问的模型地址、上游模型 ID 和会话 Key。Compose 使用 `LOCAL_WEB_PORT` 和 `LOCAL_WEB_LISTEN` 调整入口，使用 `TRANSSTACK_LOCAL_VERSION` 选择镜像版本。 [个人版使用与模式切换](docs/DEPLOYMENT.md#docker-compose)
@@ -192,7 +192,7 @@ docker pull ghcr.io/atomic994/transstack:latest
 docker volume create transstack-sqlite
 
 docker run -d --name transstack --restart unless-stopped \
-  --env-file .env -p 127.0.0.1:8687:8080 \
+  --env-file .env -p 127.0.0.1:8687:8687 \
   -e PROVIDER_MASTER_KEY_FILE=/run/secrets/provider_master_key \
   --mount "type=bind,source=$(pwd)/secrets/provider_master_key,target=/run/secrets/provider_master_key,readonly" \
   --mount type=volume,source=transstack-sqlite,target=/data \

@@ -40,7 +40,7 @@ docker compose up -d --wait
 
 复制 `.env.example` 为 `.env`，按需设置 `PUBLIC_ORIGIN`、`WEB_LISTEN` 和 `WEB_PORT`，并准备 `PROVIDER_MASTER_KEY_PATH` 指定的私有密钥文件。Linux 上确认容器 UID 1000 可以读取。已有实例沿用原项目名、卷和主密钥。完整启动命令见 [README 的预构建镜像部署步骤](../README.md#docker-快速启动)。
 
-默认绑定宿主机 `127.0.0.1:8687`，转发至容器的 `8080`。仅覆盖 `WEB_PORT` 时，从 `.env` 移除 `PUBLIC_ORIGIN` 一行可使用对应的本机地址。配置公网入口时，由 TLS 反代保持原始 Host 和 HTTPS Origin，关闭 SSE 缓冲与缓存，读取超时至少 200 秒。默认按容器看到的 TCP 对端地址限流。需要按反代传入的客户端 IP 限流时，将 `TRUST_PROXY_IP` 设置为直接反代的实际对端 IP，并让反代覆盖入站的 `X-Real-IP` 请求头。
+默认绑定宿主机 `127.0.0.1:8687`，转发至容器内部的 `8687`。仅覆盖 `WEB_PORT` 时，从 `.env` 移除 `PUBLIC_ORIGIN` 一行可使用对应的本机地址。配置公网入口时，由 TLS 反代保持原始 Host 和 HTTPS Origin，关闭 SSE 缓冲与缓存，读取超时至少 200 秒。默认按容器看到的 TCP 对端地址限流。需要按反代传入的客户端 IP 限流时，将 `TRUST_PROXY_IP` 设置为直接反代的实际对端 IP，并让反代覆盖入站的 `X-Real-IP` 请求头。
 
 SQLite 在启动时执行版本化迁移，持久卷挂载到 `/data`。空库会按 `.env` 的 `ADMIN_USERNAME` 创建管理员，默认 `admin`。仅在首次配置使用临时密码时执行 `docker compose exec transstack npm --silent run admin:initial-password`。预设初始密码时，用 `docker compose -f docker-compose.yml -f compose.admin-password.yml up -d --wait` 启动，通过 `ADMIN_PASSWORD_PATH` 指定可供容器 UID 1000 读取的私有文件。使用临时密码的管理员必须在首次登录后换密码，改名可选。使用预设密码时也可直接保留凭据。已有账户继续使用数据库中的凭据。备份路径、升级和恢复见 [备份与迁移](MIGRATION.md)。
 
