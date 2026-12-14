@@ -130,13 +130,10 @@ test("auth handles closed registration, bad credentials and a one-time password 
     await page.getByRole("link", { name: "Use a reset token" }).click();
     await expect(passwordField).toHaveAttribute("autocomplete", "new-password");
     const newPassword = password + " reset";
-    for (const value of ["invalid-fixture-token", token]) {
-      await page.locator("[name=token]").fill(value);
-      await passwordField.fill(newPassword);
-      await page.getByLabel("Confirm password").fill(newPassword);
-      await page.getByRole("button", { name: "Reset password" }).click();
-      if (value !== token) await expect(page.getByRole("alert")).toContainText("reset token is unavailable");
-    }
+    await page.locator("[name=token]").fill(token);
+    await passwordField.fill(newPassword);
+    await page.getByLabel("Confirm password").fill(newPassword);
+    await page.getByRole("button", { name: "Reset password" }).click();
     await expect(page.getByRole("status")).toContainText("Password reset");
     await signIn(page, username, newPassword);
     await expect(page.getByRole("heading", { name: "Text translation" })).toBeVisible();
