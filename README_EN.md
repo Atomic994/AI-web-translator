@@ -4,7 +4,7 @@
 
 ## Personal and server editions
 
-For the browser-only personal edition, download `docker-compose.local.yml` from the release and run `docker compose -f docker-compose.local.yml pull` followed by `docker compose -f docker-compose.local.yml up -d --no-build --wait`. The default `docker-compose.yml` runs the server with SQLite and accounts. Both editions exchange versioned JSON from **Settings → Personal data**. The personal edition can also run on Cloudflare Static Assets, Vercel or GitHub Pages. [Docker quick start](README.md#docker-快速启动) · [Deployment guide](docs/DEPLOYMENT.md) · [V6 verification](docs/V6_ACCEPTANCE.md)
+For the browser-only personal edition, download `docker-compose.local.yml` from the release and run `docker compose -f docker-compose.local.yml pull` followed by `docker compose -f docker-compose.local.yml up -d --wait`. The default `docker-compose.yml` runs the server with SQLite and accounts. Both editions exchange versioned JSON from **Settings → Personal data**. The personal edition can also run on Cloudflare Static Assets, Vercel or GitHub Pages. [Docker quick start](README.md#docker-快速启动) · [Deployment guide](docs/DEPLOYMENT.md) · [V6 verification](docs/V6_ACCEPTANCE.md)
 
 Multi-model AI Translation Workspace. TransStack builds on the MIT-licensed Poixe Translate. Administrators configure the shared AI providers and issue invitation codes. Members can sign in and translate with any enabled public model. The gateway supports OpenAI Chat Completions, OpenAI Responses, Anthropic Messages, and Google Gemini Generate Content, including compatible custom gateways.
 
@@ -12,21 +12,21 @@ Open **Image** from the top-left **More tools** sidebar, then select **Take phot
 
 Open **More tools** for document translation and model comparison. The workbench extracts text from TXT, Markdown, DOCX and text-based PDF files. You can compare two or three public models side by side, create a practice story from vocabulary, and render LaTeX in Markdown. [Local preview and test credentials](README.md#本地调试站)
 
-## Deploy with Docker Compose
+## Docker quick start
 
-Use Docker Compose v2 and release `v0.6.1`. The `ghcr.io/atomic994/transstack` image serves the frontend and API on one port. GitHub Actions builds it for Linux `amd64` and `arm64`.
+Use Docker Compose v2 and release `v0.6.1`. The published images on GHCR support Linux `amd64` and `arm64` and do not require a local image build. `ghcr.io/atomic994/transstack` serves the frontend and API in one container on one port with SQLite in a named volume. `ghcr.io/atomic994/transstack-local` is the browser-only personal edition. The [Chinese Docker quick start](README.md#docker-快速启动) provides copyable steps for both editions using Docker Compose or the Docker CLI (`docker pull` and `docker run`), including `.env` and master-key setup.
 
-Download `.env.example` for this release, copy it to `.env`, and prepare the master key file once. The [Docker quick start](README.md#docker-快速启动) includes the download and key generation commands, along with standalone `docker run` examples.
+To deploy the server edition with Docker Compose, download `.env.example` for this release, copy it to `.env`, and prepare the master key file once.
 
 ```sh
 curl -fLO https://raw.githubusercontent.com/Atomic994/TransStack/v0.6.1/docker-compose.yml
 docker compose pull
-docker compose up -d --no-build --wait
+docker compose up -d --wait
 ```
 
 On an empty database, the API creates an administrator with the username `admin` or the `ADMIN_USERNAME` set in `.env`. If you use the generated temporary password, read it with `docker compose exec transstack npm --silent run admin:initial-password` in your own terminal. Visit `http://localhost:8687`, sign in, and set a new password. You can also change the username during setup.
 
-For a preset initial password, save a password of 12–128 characters in a private file and download `compose.admin-password.yml` from the same release. On the first startup, use `docker compose -f docker-compose.yml -f compose.admin-password.yml up -d --no-build --wait`. Set `ADMIN_PASSWORD_PATH` if you use a path other than `./secrets/admin_password`. On Linux, give container UID 1000 read access to the password file and the master key file. Existing accounts keep their credentials when upgrading. Use the exact HTTPS `PUBLIC_ORIGIN` behind a TLS proxy. [Build your own image](docs/DEPLOYMENT.md#从源码自行构建镜像)
+For a preset initial password, save a password of 12–128 characters in a private file and download `compose.admin-password.yml` from the same release. On the first startup, run `docker compose -f docker-compose.yml -f compose.admin-password.yml pull` followed by `docker compose -f docker-compose.yml -f compose.admin-password.yml up -d --wait`. Set `ADMIN_PASSWORD_PATH` if you use a path other than `./secrets/admin_password`. On Linux, give container UID 1000 read access to the password file and the master key file. Existing accounts keep their credentials when upgrading. Use the exact HTTPS `PUBLIC_ORIGIN` behind a TLS proxy. The [deployment guide](docs/DEPLOYMENT.md) also covers optional image builds from source and reverse-proxy setup.
 
 When upgrading from the two-container deployment, back up the database, stop the old services, and use the same Compose project name, SQLite volume, and master key with the new configuration. Update `TRANSSTACK_VERSION` to `0.6.1` in `.env`. [Upgrade and rollback](docs/MIGRATION.md#从双容器升级到单镜像)
 

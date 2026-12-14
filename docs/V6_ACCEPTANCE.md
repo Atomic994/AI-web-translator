@@ -66,7 +66,9 @@ Lint 通过，依赖审计返回 0 个已报漏洞。单元测试 9 项、集成
 用实际静态容器代替 Playwright 本地静态测试服务时，可执行下面这组命令。`TRANSLATOR_V6_SCREENSHOTS=1` 让 Chromium 用例更新图片，`TRANSLATOR_V6_RESTART_LOCAL=1` 会重启指定的隔离测试项目。
 
 ```sh
-LOCAL_WEB_PORT=55746 docker compose -f docker-compose.local.yml -p transstack-v6-local-check up -d --build --wait
+docker build --target local -t transstack-local-v6-validation:dev .
+LOCAL_WEB_PORT=55746 TRANSSTACK_LOCAL_IMAGE=transstack-local-v6-validation TRANSSTACK_LOCAL_VERSION=dev \
+  docker compose -f docker-compose.local.yml -p transstack-v6-local-check up -d --wait
 TRANSLATOR_V6_LOCAL_ORIGIN=http://localhost:55746 node tests/static-docker-smoke.ts -p transstack-v6-local-check
 TRANSLATOR_V6_LOCAL_ORIGIN=http://localhost:55746 TRANSLATOR_V6_SCREENSHOTS=1 TRANSLATOR_V6_RESTART_LOCAL=1 npm run test:v6
 docker compose -f docker-compose.local.yml -p transstack-v6-local-check stop
@@ -120,7 +122,7 @@ npx wrangler deploy --config wrangler.local.jsonc --dry-run
 
 核对 `v0.6.1` 对应提交 `6739a9c` 的发布工作流。Server 与 Local 的发布作业成功，`ubuntu-latest` 与 `ubuntu-24.04-arm` 上的四项验证作业均通过。每项作业检查双架构清单、拉取发布镜像、启动 Compose，并执行相应的服务器管理员或静态版隔离测试。该结果对应已发布的镜像。 [GitHub Actions 运行记录](https://github.com/Atomic994/TransStack/actions/runs/49204923235)
 
-当前工作树的 `runtime` 和 `local` Dockerfile 目标也分别完成构建，并用 `--pull never --no-build` 启动。两个健康检查为 `200`，静态版 `/api/auth/me` 为 `404`。本次构建使用本地镜像标签。
+当前工作树的 `runtime` 和 `local` Dockerfile 目标也分别完成构建，并用 `--pull never` 启动。两个健康检查为 `200`，静态版 `/api/auth/me` 为 `404`。本次构建使用本地镜像标签。
 
 服务器和个人版构建、lint、9 项单元测试及 10 项集成测试通过。Chromium、Firefox 和 WebKit 的 21 项专项端到端测试通过，覆盖主题登录继承、账户切换、语言下划线的中间帧、减少动态效果、窄屏圆角、历史恢复和查词标签。V6 端到端 12 项通过。iPhone 视口的 WebKit 触屏模拟也观察到下划线的中间帧，真机留待外部验收。Vercel 托管验证按部署者安排留待后续。
 

@@ -54,11 +54,13 @@ jobs:
             (umask 077
              node -p 'require("node:crypto").randomBytes(32).toString("base64url")' > secrets/provider_master_key)
             sudo chown 1000 secrets/provider_master_key
+            docker build --target runtime -t transstack-ci:dev .
             docker compose config --quiet
-            docker compose up -d --build --wait
+            docker compose up -d --wait
             node tests/docker-admin-smoke.ts
           else
+            docker build --target local -t transstack-local-ci:dev .
             docker compose -f docker-compose.local.yml config --quiet
-            docker compose -f docker-compose.local.yml up -d --build --wait
+            docker compose -f docker-compose.local.yml up -d --wait
             node tests/static-docker-smoke.ts
           fi
