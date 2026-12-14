@@ -85,7 +85,7 @@ PBKDF2 的托管运行时上限可能低于任务书建议值，本项目统一�
 
 CI 执行 lint、构建、单元测试、双运行时集成、Wrangler 本地迁移、dry-run、Playwright 和 Compose 构建。
 
-发布 Docker 版本时，在 `main` 更新 `package.json`、`package-lock.json` 与 README 更新日志，将 Compose 默认版本和文档示例同步到本次发布号。提交后推送与 `package.json` 一致的 `vMAJOR.MINOR.PATCH` 标签。
+发布 Docker 版本时，在 `main` 更新 `package.json`、`package-lock.json`，将 Compose 默认版本和文档示例同步到本次发布号。提交后推送与 `package.json` 一致的 `vMAJOR.MINOR.PATCH` 标签。镜像构建和烟测通过后，在同名 [GitHub Release](https://github.com/Atomic994/AI-web-translator/releases) 写明变更、镜像标签和升级步骤。补写旧版本时选择已有标签。
 
 标签推送会触发 **Publish TransStack Docker image**，把 Linux `amd64` 与 `arm64` 构建结果发布为同一个 `ghcr.io/<owner>/transstack:<version>` 标签。工作流摘要会列出镜像标签和 digest，后续作业拉取镜像验证网页入口、静态文件和首次管理员设置。发布使用仓库的 `GITHUB_TOKEN` 及作业的 `packages: write` 权限。GHCR 新包首次发布后由包管理员检查可见性。公开镜像可匿名拉取，私有包可用有访问权限的账号登录 GHCR 后拉取。
 
