@@ -12,15 +12,23 @@ export default function SettingsLayout<K extends string>({ title, icon: Icon, it
   const { t } = useTranslation();
   const { user } = useSession();
   const pane = useRef<HTMLDivElement>(null);
+  const content = useRef<HTMLDivElement>(null);
+  const sidebar = useRef<HTMLElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const previous = useRef({ detail, current });
   const categoryButtons = useRef(new Map<K, HTMLButtonElement>());
   useEffect(() => {
     const mobile = window.matchMedia("(max-width: 767px)").matches;
+    const leavingDetail = mobile && !detail && previous.current.detail;
     pane.current?.scrollTo(0, 0);
     if (mobile && detail) titleRef.current?.focus({ preventScroll: true });
-    else if (mobile && previous.current.detail) categoryButtons.current.get(previous.current.current)?.focus();
+    else if (leavingDetail) categoryButtons.current.get(previous.current.current)?.focus();
     previous.current = { detail, current };
+    if ((mobile && !detail && !leavingDetail) || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const panel = leavingDetail ? sidebar.current : content.current;
+    const motion = panel?.animate([{ opacity: .55, transform: "translateY(5px)" }, { opacity: 1, transform: "translateY(0)" }],
+      { duration: 180, easing: "ease-out" });
+    return () => motion?.cancel();
   }, [current, detail, heading]);
   return <div className="settings-layout" data-detail={detail}>
     <div>
@@ -35,7 +43,7 @@ export default function SettingsLayout<K extends string>({ title, icon: Icon, it
       </nav>}
     </div>
     <div className="settings-body">
-      <nav className="settings-sidebar" aria-label={title}>
+      <nav ref={sidebar} className="settings-sidebar" aria-label={title}>
         {items.map(({ id, name, icon: ItemIcon }) => <button type="button" key={id} ref={button => {
           if (button) categoryButtons.current.set(id, button);
           else categoryButtons.current.delete(id);
@@ -44,7 +52,7 @@ export default function SettingsLayout<K extends string>({ title, icon: Icon, it
           onClick={() => onSelect(id)}><ItemIcon size={18} aria-hidden="true" />{name}<ChevronRight className="category-arrow directional" size={16} aria-hidden="true" /></button>)}
       </nav>
       <div ref={pane} className="settings-detail">
-        <div className="settings-content">
+        <div ref={content} className="settings-content">
           <h2 ref={titleRef} tabIndex={-1}>{heading ?? items.find(item => item.id === current)?.name}</h2>
           {children}
         </div>

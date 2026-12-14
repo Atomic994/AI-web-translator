@@ -1,14 +1,20 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
+import { BlobReader, TextWriter, ZipReader } from "@zip.js/zip.js";
 import { mkdir, readFile } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
 import type { PersonalBundle } from "../../shared/personalData.ts";
-import { personalBundle } from "../../shared/personalData.ts";
+import { personalBundle, personalBundleSchema, personalMaxBytes } from "../../shared/personalData.ts";
 import { browserAdminSession } from "../unsplash-fixture.ts";
 import { password } from "../fixtures.ts";
 import { fixtureKey, localDemoOrigin, pagesOrigin, pagesPath, providerOrigin } from "./fixtures.ts";
 
 const local = process.env.TRANSLATOR_V6_LOCAL_ORIGIN ?? localDemoOrigin;
 const server = "http://localhost:5270";
+const repositoryPages = pagesOrigin + pagesPath;
+const pagesDeployments = [
+  { origin: repositoryPages, term: "Repository demo" },
+  { origin: pagesOrigin, term: "Root demo" },
+];
 const section = "/settings?section=data";
 const source = "A synthetic phrase for the migration check";
 const translation = "Lokale Übersetzung";
@@ -175,41 +181,85 @@ test("personal edition stores real CORS translation and moves all supported data
   }
 });
 
-test("static routes exclude the API and Pages honors base paths on a refresh", async ({ page, request }) => {
+test("Pages root and repository paths reload and move personal data without an API", async ({ page, request }) => {
   const api = await request.get(local + "/api/auth/me");
   expect(api.status()).toBe(404);
-  await page.goto(local + "/extensions");
-  await expect(page.getByRole("heading", { name: "Unavailable in the personal edition" })).toBeVisible();
-  const bad = await request.get(pagesOrigin + "/api/extension/v1/status");
-  expect(bad.status()).toBe(404);
+  for (const route of ["/extensions", "/admin", "/login", "/register", "/reset-password"]) {
+    await page.goto(local + route);
+    await expect(page.getByRole("heading", { name: "Unavailable in the personal edition" })).toBeVisible();
+  }
   const resources: string[] = [];
-  page.on("request", item => { if (item.url().startsWith(pagesOrigin)) resources.push(item.url()); });
-  const pages = pagesOrigin + pagesPath;
-  await page.goto(pages + "/#/history");
-  await expect(page.getByRole("heading", { name: "History" })).toBeVisible();
-  await page.reload();
-  await expect(page.getByRole("heading", { name: "History" })).toBeVisible();
-  const worker = await request.get(pages + "/assets/ocr-v7/worker.min.js");
-  expect(worker.ok()).toBeTruthy();
-  const lang = await request.get(pages + "/assets/ocr-v7/eng.traineddata.gz");
-  expect(lang.ok()).toBeTruthy();
-  expect(resources.every(url => url.startsWith(pages + "/"))).toBeTruthy();
-  const fixture = personalBundle({ history: [], vocabulary: [],
-    glossary: [{ source_lang: "en", target_lang: "de", source_term: "Demo term", target_term: "Beispiel", case_sensitive: 0 }] });
-  await importBundle(page, pages + "/#", fixture, 1);
-  expect((await readBundle(page, pages + "/#")).glossary).toEqual(fixture.glossary);
-  await page.goto(pagesOrigin + "/#/glossary");
-  await expect(page.getByRole("heading", { name: "Glossary" })).toBeVisible();
-  expect((await readBundle(page, pagesOrigin + "/#")).glossary).toHaveLength(0);
+  page.on("request", item => { if (item.url().startsWith(pagesOrigin + "/")) resources.push(item.url()); });
+  for (const { origin: pages, term } of pagesDeployments) {
+    resources.length = 0;
+    expect((await request.get(pages + "/api/extension/v1/status")).status()).toBe(404);
+    await page.goto(pages + "/#/history");
+    await expect(page.getByRole("heading", { name: "History" })).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "History" })).toBeVisible();
+    expect((await readBundle(page, pages + "/#")).glossary).toHaveLength(0);
+    const fixture = personalBundle({ history: [], vocabulary: [],
+      glossary: [{ source_lang: "en", target_lang: "de", source_term: term, target_term: "Beispiel", case_sensitive: 0 }] });
+    await importBundle(page, pages + "/#", fixture, 1);
+    expect((await readBundle(page, pages + "/#")).glossary).toEqual(fixture.glossary);
+    await page.goto(pages + "/#/glossary");
+    await expect(page.getByText(term, { exact: true })).toBeVisible();
+    expect(resources.filter(url => url.startsWith(pages + "/api/"))).toEqual([]);
+  }
+  expect((await readBundle(page, repositoryPages + "/#")).glossary.map(row => row.source_term)).toEqual(["Repository demo"]);
 });
 
-test("Pages recognizes an image using assets under its repository path", async ({ page }) => {
-  const pages = pagesOrigin + pagesPath;
+test("personal edition explains denied browser storage", async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "indexedDB", {
+      configurable: true,
+      value: { open() { throw new DOMException("Storage denied for this synthetic test", "SecurityError"); } },
+    });
+  });
+  await page.goto(local);
+  await expect(page.getByRole("alert")).toContainText("Could not read or save browser data");
+});
+
+test("a large personal backup downloads as importable JSON parts", async ({ page, browser }) => {
+  const history = Array.from({ length: 30 }, (_, index): PersonalBundle["history"][number] => ({
+    source_text: `Synthetic translation ${index}`, output_text: "合成资料".repeat(25_000), source_language: "en",
+    detected_language: "en", target_language: "zh-CN", model_name: "Fixture", action_id: "builtin-translate",
+    action_name: null, domain_id: "general", favorite: 1, saved_automatically: 1, created_at: index, format: "text",
+  }));
+  for (const rows of [history.slice(0, 15), history.slice(15)]) {
+    await importBundle(page, local, personalBundle({ history: rows, vocabulary: [], glossary: [] }), rows.length);
+  }
+
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Export personal data JSON" }).click();
+  const archive = await download;
+  expect(archive.suggestedFilename()).toMatch(/\.zip$/);
+  await expect(page.getByRole("status").filter({ hasText: "The ZIP contains 3 JSON files" })).toBeVisible();
+  const zip = new ZipReader(new BlobReader(new Blob([await readFile((await archive.path())!)])), { useWebWorkers: false });
+  const parts: PersonalBundle[] = [];
+  try {
+    for (const item of await zip.getEntries()) {
+      if (item.directory) continue;
+      expect(item.filename).toMatch(/-part-\d+\.json$/);
+      expect(item.uncompressedSize).toBeLessThanOrEqual(personalMaxBytes);
+      parts.push(personalBundleSchema.parse(JSON.parse(await item.getData(new TextWriter()))));
+    }
+  } finally { await zip.close(); }
+  expect(parts.flatMap(part => part.history).sort((a, b) => a.created_at - b.created_at)).toEqual(history);
+
+  const target = await browser.newContext({ locale: "en-US" });
+  try {
+    const destination = await target.newPage();
+    for (const part of parts) await importBundle(destination, local, part, part.history.length);
+    for (const part of parts) await importBundle(destination, local, part, 0);
+  } finally { await target.close(); }
+});
+
+test("Pages recognizes an image under both root and repository paths", async ({ page }) => {
   const resources: string[] = [];
   page.on("request", request => {
-    if (request.url().startsWith(pagesOrigin)) resources.push(request.url());
+    if (request.url().startsWith(pagesOrigin + "/")) resources.push(request.url());
   });
-  await page.goto(pages + "/#/image");
   const sample = await page.evaluate(() => {
     const canvas = document.createElement("canvas");
     canvas.width = 960;
@@ -222,13 +272,18 @@ test("Pages recognizes an image using assets under its repository path", async (
     context.fillText("LOCAL OCR SAMPLE", 34, 125);
     return canvas.toDataURL("image/png").split(",")[1];
   });
-  const chooser = page.waitForEvent("filechooser");
-  await page.getByRole("button", { name: "Choose photo" }).click();
-  await (await chooser).setFiles({ name: "pages-ocr.png", mimeType: "image/png", buffer: Buffer.from(sample, "base64") });
-  await page.getByRole("button", { name: "Recognize text" }).click();
-  await expect(page.getByRole("textbox", { name: "Editable source" })).toHaveValue(/LOCAL OCR SAMPLE/i, { timeout: 45_000 });
-  expect(resources.some(url => url === pages + "/assets/ocr-v7/worker.min.js")).toBeTruthy();
-  expect(resources.every(url => url.startsWith(pages + "/") && !url.startsWith(pages + "/api/"))).toBeTruthy();
+  for (const { origin: pages } of pagesDeployments) {
+    resources.length = 0;
+    await page.goto(pages + "/#/image");
+    const chooser = page.waitForEvent("filechooser");
+    await page.getByRole("button", { name: "Choose photo" }).click();
+    await (await chooser).setFiles({ name: "pages-ocr.png", mimeType: "image/png", buffer: Buffer.from(sample, "base64") });
+    await page.getByRole("button", { name: "Recognize text" }).click();
+    await expect(page.getByRole("textbox", { name: "Editable source" })).toHaveValue(/LOCAL OCR SAMPLE/i, { timeout: 45_000 });
+    expect(resources).toContain(pages + "/assets/ocr-v7/worker.min.js");
+    expect(resources.every(url => url.startsWith(pages + "/") && !url.startsWith(pages + "/api/"))).toBeTruthy();
+    if (pages === pagesOrigin) expect(resources.filter(url => url.startsWith(repositoryPages + "/"))).toEqual([]);
+  }
 });
 
 test("server outages cannot switch an instance to browser storage", async ({ page }) => {

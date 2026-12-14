@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
-import { mkdtempSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { once } from "node:events";
 import { tmpdir } from "node:os";
@@ -14,8 +14,15 @@ writeFileSync(masterKey, randomBytes(32).toString("base64url"));
 const project = `transstack-v6-upgrade-${randomBytes(3).toString("hex")}`;
 const origin = "http://127.0.0.1:55754";
 const gateway = "http://host.docker.internal:55753";
+const baselineImage = { TRANSSTACK_IMAGE: "ghcr.io/atomic994/transstack", TRANSSTACK_VERSION: "0.5.2" };
+const testVersion = process.env.TRANSLATOR_V6_IMAGE_TAG ?? "dev";
+const latestMigration = [
+  "import { DatabaseSync } from 'node:sqlite';",
+  "const db = new DatabaseSync('/data/translator.sqlite');",
+  "console.log(db.prepare('SELECT name FROM schema_migrations ORDER BY name DESC LIMIT 1').get().name);",
+].join("\n");
 const env = { ...process.env, PROVIDER_MASTER_KEY_PATH: masterKey, WEB_PORT: "55754", WEB_LISTEN: "127.0.0.1", PUBLIC_ORIGIN: origin,
-  ADMIN_USERNAME: "upgrade-admin", ALLOWED_PRIVATE_UPSTREAMS: gateway, TRANSSTACK_IMAGE: "ghcr.io/atomic994/transstack", TRANSSTACK_VERSION: "0.5.2" };
+  ADMIN_USERNAME: "upgrade-admin", ALLOWED_PRIVATE_UPSTREAMS: gateway, ...baselineImage };
 const providerKey = "fixture-v6-legacy-provider";
 const unsplashKey = "fixture-v6-legacy-unsplash-key";
 const adminPassword = randomBytes(24).toString("base64url");
@@ -30,15 +37,16 @@ const mock = createServer((request, response) => {
 }).listen(55753, "0.0.0.0");
 await once(mock, "listening");
 
+function compose(name: string, variables: NodeJS.ProcessEnv, ...args: string[]) {
+  return execFileSync("docker", ["compose", "-p", name, ...args], { env: variables, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+}
 function docker(...args: string[]) {
-  return execFileSync("docker", ["compose", "-p", project, ...args], { env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  return compose(project, env, ...args);
 }
 function dockerLocal(...args: string[]) {
-  return execFileSync("docker", ["compose", "-f", "docker-compose.local.yml", "-p", `${project}-local`, ...args], {
-    env: { ...env, LOCAL_WEB_PORT: "55754", LOCAL_WEB_LISTEN: "127.0.0.1",
-      TRANSSTACK_LOCAL_IMAGE: "transstack-local-v6-validation", TRANSSTACK_LOCAL_VERSION: "dev" },
-    encoding: "utf8", stdio: ["ignore", "pipe", "pipe"],
-  });
+  return compose(`${project}-local`, { ...env, LOCAL_WEB_PORT: "55754", LOCAL_WEB_LISTEN: "127.0.0.1",
+    TRANSSTACK_LOCAL_IMAGE: process.env.TRANSLATOR_V6_LOCAL_IMAGE ?? "transstack-local-v6-validation",
+    TRANSSTACK_LOCAL_VERSION: testVersion }, "-f", "docker-compose.local.yml", ...args);
 }
 async function call(route: string, expected: number, method = "GET", data?: object, cookie = "", id = "") {
   const result = await fetch(origin + "/api" + route, { method, headers: {
@@ -88,8 +96,8 @@ try {
   console.log("Seeded a published 0.5.2 instance and took a backup of its SQLite data.");
 
   docker("down");
-  env.TRANSSTACK_IMAGE = "transstack-server-v6-validation";
-  env.TRANSSTACK_VERSION = "dev";
+  env.TRANSSTACK_IMAGE = process.env.TRANSLATOR_V6_SERVER_IMAGE ?? "transstack-server-v6-validation";
+  env.TRANSSTACK_VERSION = testVersion;
   docker("up", "-d", "--no-build", "--wait", "--wait-timeout", "75");
   await ready();
   const existing = await (await call("/auth/me", 200, "GET", undefined, admin)).json();
@@ -107,9 +115,8 @@ try {
   assert.deepEqual(refreshed.models, ["fixture"]);
   await call("/auth/register", 201, "POST", { username: "upgraded-invited", password: adminPassword,
     confirmPassword: adminPassword, inviteCode: invite.code });
-  assert.match(docker("exec", "-T", "transstack", "node", "--input-type=module", "-e",
-    "import { DatabaseSync } from 'node:sqlite'; const db=new DatabaseSync('/data/translator.sqlite'); console.log(db.prepare('SELECT name FROM schema_migrations ORDER BY name DESC LIMIT 1').get().name);"),
-  /0009_personal_data/);
+  assert.equal(docker("exec", "-T", "transstack", "node", "--input-type=module", "-e", latestMigration).trim(),
+    "0009_personal_data.sql");
   console.log("The V6 migration kept the existing session, administrator, invitation, theme, history, favorite, model secret and Unsplash configuration.");
 
   docker("stop");
@@ -130,6 +137,41 @@ try {
   const restoredModels = await (await call("/admin/providers/" + provider.id + "/refresh-models", 200, "POST", undefined, admin)).json();
   assert.deepEqual(restoredModels.models, ["fixture"]);
   console.log("Switched the same origin to Local, then restored Server with its existing volume, credentials and history.");
+
+  const snapshot = join(path, "before-v6.sqlite");
+  const rollback = (...args: string[]) => compose(`${project}-rollback`, { ...env, ...baselineImage }, ...args);
+  try {
+    docker("cp", "transstack:/data/before-v6.sqlite", snapshot);
+    docker("stop");
+    rollback("run", "--rm", "--no-deps", "--user", "root", "-v", `${path}:/snapshot:ro`, "transstack", "sh", "-ec",
+      "test ! -e /data/translator.sqlite; cp /snapshot/before-v6.sqlite /data/translator.sqlite; chown 1000:1000 /data/translator.sqlite");
+    rollback("up", "-d", "--no-build", "--wait", "--wait-timeout", "75");
+    await ready();
+    const oldLogin = await call("/auth/login", 200, "POST", { username: "upgrade-admin", password: adminPassword });
+    assert.equal((await oldLogin.json()).id, id);
+    const oldSession = cookie(oldLogin);
+    const oldHistory = await (await call("/history?favorite=1", 200, "GET", undefined, oldSession)).json();
+    assert.equal(oldHistory[0].id, histories[0].id);
+    assert.equal(oldHistory[0].source_text, "Legacy fixture phrase");
+    const oldPrefs = await (await call("/me/preferences", 200, "GET", undefined, oldSession, id)).json();
+    assert.equal(oldPrefs.theme, "dark");
+    assert.deepEqual(await (await call("/admin/login-background", 200, "GET", undefined, oldSession)).json(), background);
+    const oldModels = await (await call("/admin/providers/" + provider.id + "/refresh-models", 200, "POST", undefined, oldSession)).json();
+    assert.deepEqual(oldModels.models, ["fixture"]);
+    assert.equal(rollback("exec", "-T", "transstack", "node", "--input-type=module", "-e", latestMigration).trim(),
+      "0008_admin_setup.sql");
+    await call("/auth/login", 401, "POST", { username: "upgraded-invited", password: adminPassword });
+    console.log("Restored the pre-upgrade snapshot in a new volume and verified 0.5.2 account, history, theme, Unsplash configuration and model decryption.");
+  } finally {
+    try { rollback("down"); }
+    finally { rmSync(snapshot, { force: true }); }
+  }
+  docker("up", "-d", "--no-build", "--wait", "--wait-timeout", "75");
+  await ready();
+  const keptUpgrade = await call("/auth/login", 200, "POST", { username: "upgraded-invited", password: adminPassword });
+  assert.equal((await keptUpgrade.json()).role, "user");
+  assert.equal((await (await call("/auth/me", 200, "GET", undefined, admin)).json()).id, id);
+  console.log("The upgraded volume still contains the post-upgrade account after the isolated rollback test.");
 } finally {
   docker("down");
   mock.closeAllConnections();

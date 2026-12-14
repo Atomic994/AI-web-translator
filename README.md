@@ -71,7 +71,7 @@
 
 ## Docker 快速启动
 
-安装 Docker。用 Docker Compose 部署时还需要 Docker Compose v2。以下步骤使用项目发布在 GHCR 的 `0.6.1` 预构建镜像，适用于 Linux `amd64` 和 `arm64`，无需在本地构建。默认从本机访问 `http://localhost:8687`。
+安装 Docker。用 Docker Compose 部署时还需要 Docker Compose v2。以下步骤使用项目发布在 GHCR 的 `0.6.1` 预构建镜像，适用于 Linux `amd64` 和 `arm64`，无需在本地构建。每次版本发布会同时更新版本标签和 `latest`；正式部署建议固定版本，便于升级和回滚。默认从本机访问 `http://localhost:8687`。
 
 个人版是纯前端静态站，打开即用；服务器版在同一个容器内提供网站和 API，并用 SQLite 数据卷保存账号、历史与设置。先选择版本，再选择 **Docker Compose** 或 **Docker 命令行** 其中一种部署方式。
 

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, Navigate, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { api, ApiError, humanError } from "@/lib/api";
-import { saveAccountPalette, type Palette } from "@/lib/appearance";
+import { palettes, saveAccountPalette, takeSignInPalette, type Palette } from "@/lib/appearance";
 import { useThemeStore } from "@/stores/theme.store";
 import AdminSetupForm from "@/features/auth/AdminSetupForm";
 import AuthForm from "@/features/auth/AuthForm";
@@ -14,6 +14,11 @@ import { brand, siteTitle } from "../../../shared/brand";
 
 interface Session { user: Identity; prefs: Preferences | null }
 interface Owner { id: string; confirmedMode: Preferences["theme"]; themeExplicit?: boolean; themeVersion: number }
+
+function preferenceBody(update: Partial<Preferences>, palette: Palette | undefined, explicit: boolean | undefined) {
+  // Older servers reject unknown preference fields.
+  return palette && explicit !== undefined ? { ...update, themeExplicit: palette !== "classic" } : update;
+}
 
 export default function AppLayout() {
   const { pathname: path, search, hash } = useLocation();
@@ -28,6 +33,7 @@ export default function AppLayout() {
   const queue = useRef(Promise.resolve());
   const channel = useRef<BroadcastChannel>(null);
   const activeUser = useRef<Owner | null>(null);
+  const signInTheme = useRef<{ id: string; palette: Palette } | null>(null);
   const generation = useRef(0);
   const [refresh, setRefresh] = useState(0);
   const [ending, setEnding] = useState(false);
@@ -59,12 +65,29 @@ export default function AppLayout() {
     const options = { signal: request.signal };
     const accept = async (user: Identity) => {
       if (request.signal.aborted || generation.current !== current) return;
+      if (signInTheme.current?.id !== user.id) signInTheme.current = null;
       if (user.adminSetup) {
         setSession({ user, prefs: null });
         return;
       }
-      const prefs = await api<Preferences>("/me/preferences", { ...options, headers: { "X-Translator-Account": user.id } });
+      const accountOptions = { ...options, headers: { "X-Translator-Account": user.id } };
+      let prefs = await api<Preferences>("/me/preferences", accountOptions);
       if (request.signal.aborted || generation.current !== current) return;
+      const choice = signInTheme.current;
+      if (choice?.id === user.id) {
+        try {
+          prefs = await api<Preferences>("/me/preferences", { ...accountOptions, method: "PATCH",
+            body: preferenceBody({ theme: palettes[choice.palette].mode }, choice.palette, prefs.themeExplicit) });
+          if (request.signal.aborted || generation.current !== current) return;
+          saveAccountPalette(user.id, choice.palette);
+          channel.current?.postMessage("changed");
+        } catch (failure) {
+          if (request.signal.aborted || generation.current !== current) return;
+          setError(failure);
+        }
+        signInTheme.current = null;
+      }
+      takeSignInPalette();
       activeUser.current = { id: user.id, confirmedMode: prefs.theme, themeExplicit: prefs.themeExplicit, themeVersion: 0 };
       useThemeStore.getState().activate(user.id, prefs.theme, undefined, prefs.themeExplicit);
       if (prefs.uiLanguage) void i18n.changeLanguage(prefs.uiLanguage);
@@ -114,8 +137,7 @@ export default function AppLayout() {
     const operation = queue.current.then(async () => {
       if (!owner || activeUser.current !== owner) return;
       try {
-        // Older backends reject unknown preference fields, including themeExplicit.
-        const body = palette && owner.themeExplicit !== undefined ? { ...update, themeExplicit: palette !== "classic" } : update;
+        const body = preferenceBody(update, palette, owner.themeExplicit);
         const prefs = await api<Preferences>("/me/preferences", { method: "PATCH", body,
           headers: { "X-Translator-Account": owner.id } });
         if (activeUser.current !== owner) return;
@@ -141,6 +163,7 @@ export default function AppLayout() {
     try {
       await queue.current;
       await api("/auth/logout", { method: "POST" });
+      signInTheme.current = null;
       endEverywhere();
     } catch (failure) { setError(failure); }
     finally { setEnding(false); }
@@ -167,9 +190,15 @@ export default function AppLayout() {
   if (!session) return authPath ? <AuthShell site={site} loadImage={!!site || siteFailed}>
     <AuthForm key={path} mode={path} registration={site?.registration} siteFailed={siteFailed}
       adminSetupDone={adminSetupDone}
-      retrySite={() => { setSiteFailed(false); retrySite(value => value + 1); }} onAuth={() => {
+      retrySite={() => { setSiteFailed(false); retrySite(value => value + 1); }} onAuth={user => {
+      const palette = takeSignInPalette();
+      if (palette) signInTheme.current = { id: user.id, palette };
+      else if (signInTheme.current?.id !== user.id) signInTheme.current = null;
       channel.current?.postMessage("changed");
-      window.location.replace(extensionReturn);
+      setSession(undefined);
+      setError(undefined);
+      setRefresh(value => value + 1);
+      void navigate(extensionReturn, { replace: true });
     }} />
   </AuthShell> : <Navigate to={loginPath} replace />;
   if (!session.prefs) return <AuthShell site={site} loadImage={!!site || siteFailed}>

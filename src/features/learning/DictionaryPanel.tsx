@@ -1,9 +1,9 @@
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { humanError } from "@/lib/api";
 import { personalRequest } from "@/lib/personalRequest";
 import { createRequestId } from "@/lib/requestId";
-import { LANGUAGES } from "@/constants/languages";
+import { translationLanguages } from "@/constants/languages";
 import useTranslate from "@/features/translate/hooks/useTranslate";
 
 const SafeMarkdown = lazy(() => import("./SafeMarkdown"));
@@ -11,14 +11,17 @@ export default function DictionaryPanel({ selected, context, source, target, mod
   selected: string; context: string; source: string; target: string; modelId: string;
   onDone: () => Promise<void>; speak: (value: string, language: string) => void;
 }) {
-  const { i18n } = useTranslation();
+  const { t, i18n } = useTranslation();
   const zh = i18n.language?.startsWith("zh") ?? false;
   const l = (cn: string, en: string) => zh ? cn : en;
   const [word, setWord] = useState(selected);
-  const [sourceLanguage, setSourceLanguage] = useState(source);
+  const [sourceLanguage, setSourceLanguage] = useState(translationLanguages.some(language => language.code === source) ? source : "auto");
   const [withContext, setContext] = useState(false);
   const [message, setMessage] = useState("");
   const { result, start, stop } = useTranslate();
+  const languages = useMemo(() => translationLanguages.map(item => ({
+    code: item.code, label: t(item.i18nKey, { defaultValue: item.nativeName }),
+  })).sort((a, b) => a.label.localeCompare(b.label, i18n.language)), [t, i18n.language]);
   const queryWord = word.trim();
   const contextText = withContext ? context.slice(0, 2000) : undefined;
   const stale = result && (result.input.text !== queryWord || result.input.sourceLanguage !== sourceLanguage ||
@@ -36,7 +39,7 @@ export default function DictionaryPanel({ selected, context, source, target, mod
       setMessage(l("已加入生词本", "Saved to vocabulary"));
     } catch (error) { setMessage(humanError(error, zh)); }
   }
-  return <section className="surface settings-card page-stack" aria-label={l("词典", "Dictionary")}>
+  return <section className="surface settings-card page-stack dictionary-panel" aria-label={l("词典", "Dictionary")}>
     <h2>{l("AI 词典", "AI dictionary")}</h2>
     <form className="control-row" onKeyDown={event => { if (event.key === "Enter") event.stopPropagation(); }} onSubmit={event => {
       event.preventDefault();
@@ -48,7 +51,7 @@ export default function DictionaryPanel({ selected, context, source, target, mod
       <input aria-label={l("单词或短语", "Word or phrase")} maxLength={120} value={word} onChange={event => setWord(event.target.value)} />
       <label>{l("词条语言", "Word language")}<select value={sourceLanguage} onChange={event => setSourceLanguage(event.target.value)}>
         <option value="auto">{l("自动检测", "Detect language")}</option>
-        {LANGUAGES.map(item => <option key={item.code} value={item.code}>{item.nativeName}</option>)}
+        {languages.map(item => <option key={item.code} value={item.code}>{item.label}</option>)}
       </select></label>
       {context && <label className="check"><input type="checkbox" checked={withContext} onChange={event => setContext(event.target.checked)} />
         {l("将上下文发送给模型", "Send context to the model")}</label>}

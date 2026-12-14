@@ -2,7 +2,7 @@ import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ArrowLeftRight, Check, ChevronDown, Search } from "lucide-react";
 import { Popover } from "radix-ui";
 import { useTranslation } from "react-i18next";
-import { LANGUAGES } from "@/constants/languages";
+import { LANGUAGES, translationLanguages } from "@/constants/languages";
 
 type Side = "source" | "target";
 interface Props {
@@ -21,6 +21,7 @@ const normalize = (value: string) => value.normalize("NFKD").replace(/\p{Mark}/g
   .replace(/[\s_-]+/gu, " ").trim().toLowerCase();
 const noRecent: string[] = [];
 const shortcuts = { source: ["auto", "en", "zh-CN"], target: ["en", "zh-CN", "es"] };
+const availableCodes = new Set(translationLanguages.map(language => language.code));
 
 function searchRank(terms: string[], query: string) {
   if (terms.includes(query)) return 0;
@@ -38,6 +39,7 @@ export default function LanguagePairPicker({ source, target, onSourceChange, onT
   const heading = useRef<HTMLHeadingElement>(null);
   const results = useRef<HTMLDivElement>(null);
   const restoreFocus = useRef(true);
+  const previous = useRef({ source, target });
   const [side, setSide] = useState<Side | null>(null);
   const [keyword, setKeyword] = useState("");
   const open = side !== null && !disabled;
@@ -51,27 +53,56 @@ export default function LanguagePairPicker({ source, target, onSourceChange, onT
   const automatic = { code: "auto", label: text("detect"), terms: [text("detect"), "auto", "自动检测", "detect language"].map(normalize) };
   const labelFor = (code: string) => code === "auto" ? automatic.label : languageNames.find(language => language.code === code)?.label ?? code;
   const selected = side === "source" ? source : target;
-  const available = side === "source" ? [automatic, ...languageNames] : languageNames;
+  const selectable = languageNames.filter(language => availableCodes.has(language.code));
+  const available = side === "source" ? [automatic, ...selectable] : selectable;
   const recentCodes = side === "source" ? recentSource : recentTarget;
-  const recent = query ? [] : [...new Set(recentCodes)].filter(code => code !== "auto")
-    .map(code => languageNames.find(language => language.code === code)).filter(language => language !== undefined);
+  const recent = query ? [] : [...new Set(recentCodes)]
+    .map(code => selectable.find(language => language.code === code)).filter(language => language !== undefined);
   const filtered = query ? available.map(language => ({ language, rank: searchRank(language.terms, query) }))
     .filter(result => result.rank >= 0).sort((a, b) => a.rank - b.rank).map(result => result.language)
     : available.filter(language => !recent.includes(language));
 
   useLayoutEffect(() => {
     const sides = Array.from(bar.current?.querySelectorAll<HTMLDivElement>(".language-side") ?? []);
-    const measure = () => {
-      for (const group of sides) {
-        const button = group.querySelector<HTMLButtonElement>(".language-trigger");
-        if (!button) continue;
-        group.style.setProperty("--language-indicator-x", `${button.offsetLeft}px`);
-        group.style.setProperty("--language-indicator-width", `${button.offsetWidth}px`);
+    const changed = { source: source !== previous.current.source, target: target !== previous.current.target };
+    previous.current = { source, target };
+
+    function measure(group: HTMLDivElement, animate: boolean) {
+      const button = group.querySelector<HTMLButtonElement>(".language-trigger");
+      const line = group.querySelector<HTMLElement>(".language-indicator");
+      if (!button || !line) return;
+      const start = group.getBoundingClientRect().left;
+      const target = button.getBoundingClientRect();
+      const x = `${target.left - start}px`;
+      const width = `${target.width}px`;
+      if (!animate && group.style.getPropertyValue("--language-indicator-x") === x &&
+          group.style.getPropertyValue("--language-indicator-width") === width) return;
+
+      const from = line.getBoundingClientRect();
+      for (const animation of line.getAnimations()) animation.cancel();
+      group.style.setProperty("--language-indicator-x", x);
+      group.style.setProperty("--language-indicator-width", width);
+      if (!animate || !from.width || !target.width || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+      const rest = { transform: `translateX(${x}) scaleX(1)` };
+      const timing = { duration: 360, easing: "cubic-bezier(.22, .65, .29, 1)" };
+      if (Math.abs(from.left - target.left) < 1 && Math.abs(from.width - target.width) < 1) {
+        // On narrow screens every language occupies the same button.
+        const inset = getComputedStyle(group).direction === "rtl" ? .64 : 0;
+        line.animate([
+          { transform: `translateX(${target.left - start + inset * target.width}px) scaleX(.36)` },
+          rest,
+        ], timing);
+      } else {
+        line.animate([
+          { transform: `translateX(${from.left - start}px) scaleX(${from.width / target.width})` },
+          rest,
+        ], timing);
       }
-    };
-    measure();
-    const resize = new ResizeObserver(measure);
+    }
+    const resize = new ResizeObserver(() => { for (const group of sides) measure(group, false); });
     for (const group of sides) {
+      measure(group, changed[group.dataset.languageSide as Side]);
       resize.observe(group);
       for (const button of group.querySelectorAll("button")) resize.observe(button);
     }
@@ -110,7 +141,7 @@ export default function LanguagePairPicker({ source, target, onSourceChange, onT
   }
   function languageSide(next: Side, code: string, recent: string[]) {
     const pinned = shortcuts[next];
-    const extra = pinned.includes(code) ? recent.find(item => !pinned.includes(item) && item !== "auto") : code;
+    const extra = pinned.includes(code) ? recent.find(item => availableCodes.has(item) && !pinned.includes(item)) : code;
     const items = quick ? [...pinned, ...(extra ? [extra] : [])] : [code];
     return <div className="language-side" data-language-side={next}>
       {items.map(item => {

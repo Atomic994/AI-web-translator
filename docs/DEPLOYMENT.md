@@ -1,6 +1,6 @@
 # 部署与本地开发
 
-部署时在个人版与服务器版中选择。个人版是固定的静态构建，打开网页直接进入工作台。服务器版需要持久数据库、准确的站点 origin 和独立的 256 bit 供应商主密钥，公网使用 HTTPS。`v0.6.1` 提供对应的预构建镜像。Docker 部署默认直接拉取 GHCR 预构建镜像；只有希望从源码自行构建镜像时，才需要阅读[从源码自行构建镜像](#从源码自行构建镜像)一节。
+部署时在个人版与服务器版中选择。个人版是固定的静态构建，打开网页直接进入工作台。服务器版需要持久数据库、准确的站点 origin 和独立的 256 bit 供应商主密钥，公网使用 HTTPS。`v0.6.1` 提供对应的预构建镜像。每次版本发布会同时更新版本标签和 `latest`，生产部署建议固定版本。Docker 部署默认直接拉取 GHCR 预构建镜像；只有希望从源码自行构建镜像时，才需要阅读[从源码自行构建镜像](#从源码自行构建镜像)一节。
 
 从源码运行和验收时使用 Node.js 24。Dockerfile 与 GitHub Actions 固定为 `24.15.0`。本地服务、管理员脚本和回归测试仍使用 Node 24 的 TypeScript 转换参数。
 
@@ -115,6 +115,17 @@ docker buildx build --platform linux/amd64,linux/arm64 --target runtime \
 ```sh
 npm ci
 npm run build:local
+```
+
+两版同时在本机预览时，请在不同终端中运行。服务器版可继续使用 Wrangler 默认端口 `8787` 和默认状态目录，个人版使用单独端口及状态目录，避免两个 Wrangler 进程争用本地 SQLite 文件。
+
+```sh
+npx wrangler dev --config wrangler.local.jsonc --local --port 8788 --persist-to .wrangler/state-static
+```
+
+打开 `http://localhost:8788` 验证工作台，刷新 `/history` 检查深层路由。可用首页 `/` 做健康探测，`/api/auth/me` 应返回 `404`。准备发布时使用以下命令。
+
+```sh
 npx wrangler deploy --config wrangler.local.jsonc --dry-run
 npx wrangler deploy --config wrangler.local.jsonc
 ```
@@ -206,7 +217,7 @@ TRANSSTACK_PAGES_BASE=/TransStack/ npm run build:local
 
 打开「设置 → 资料管理」，下载包含历史、收藏、生词、私人术语及可移植偏好的明文 JSON。目标端选择文件、查看账号和合并预览，再确认。偏好需要显式勾选，历史开关保持目标原设置。服务器按目标留存期报告并跳过过期的未收藏历史。历史原日期、收藏关联和模型可读名称保留，旧模型 ID 与私人 Action 配置留在原实例。实例数据库备份另见 [备份与恢复](MIGRATION.md)。
 
-单个导入文件限 8 MiB，历史、生词及术语各限 10,000 条。导出按所选类别保留完整记录。资料总量较大时可按类别导出。如单个类别也超过限额，需在导入前把对应数组拆进多个保留相同格式和版本的 JSON 文件，逐份预览并合并。
+单个导入文件限 8 MiB，历史、生词及术语各限 10,000 条。导出按所选类别保留完整记录。大备份会自动打包成 ZIP，里面每份 JSON 都在导入上限以内。解压后逐份选择 JSON、预览并确认合并。若导出了可移植偏好，它会作为单独一份 JSON，导入时可选择是否应用。
 
 ## GitHub Actions
 

@@ -137,6 +137,8 @@ test("requires a new dictionary lookup after a language change before saving", a
     const language = page.getByLabel("Word language");
     const lookup = page.getByRole("button", { name: "Look up", exact: true });
     const save = page.getByRole("button", { name: "Save to vocabulary", exact: true });
+    await expect(language.locator('option[value="sl"]')).toHaveText("Slovene");
+    await expect(language.locator('option[value="x-base64"]')).toHaveCount(0);
     await language.selectOption("en");
     await lookup.click();
     await expect(save).toBeVisible();
@@ -150,5 +152,9 @@ test("requires a new dictionary lookup after a language change before saving", a
     await expect(page.getByText("Saved to vocabulary", { exact: true })).toBeVisible();
     const vocabulary = await (await page.request.get("/api/vocabulary")).json();
     expect(vocabulary).toEqual([expect.objectContaining({ word: "notebook", source_lang: "ja", meaning_lang: "en" })]);
+    await page.addInitScript(() => localStorage.setItem("i18nextLng", "zh-CN"));
+    await page.reload();
+    await page.getByRole("button", { name: "查词", exact: true }).click();
+    await expect(page.getByLabel("词条语言").locator('option[value="sl"]')).toHaveText("斯洛文尼亚语");
   } finally { await admin.dispose(); }
 });

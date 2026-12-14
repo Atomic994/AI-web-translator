@@ -108,7 +108,7 @@ test("language menus search both sides and stay usable on a narrow screen", asyn
   await target.click();
   await expect(sourceMenu).toHaveCount(0);
   await expect(targetMenu.getByRole("button", { name: "Detect language", exact: true })).toHaveCount(0);
-  await search.fill("no-languages-match-this");
+  await search.fill("Base64");
   await expect(targetMenu.getByRole("status")).toHaveText("No matching languages");
   await search.fill("fr-CA");
   await search.press("Enter");
@@ -183,13 +183,57 @@ test("language menus search both sides and stay usable on a narrow screen", asyn
 
   const targetSide = page.locator('[data-language-side="target"]');
   const underline = targetSide.locator(".language-indicator");
-  await expect(underline).toHaveCSS("transition-property", "transform, width");
   await expect.poll(async () => Math.abs((await underline.boundingBox())!.x - (await target.boundingBox())!.x)).toBeLessThan(1);
   const previousX = (await underline.boundingBox())!.x;
-  await targetSide.getByRole("button", { name: "English", exact: true }).click();
+  const middleX = await targetSide.getByRole("button", { name: "English", exact: true }).evaluate(button => {
+    const line = button.parentElement!.querySelector(".language-indicator")!;
+    button.click();
+    return new Promise<number | null>(resolve => requestAnimationFrame(() => {
+      const animation = line.getAnimations()[0];
+      if (!animation) { resolve(null); return; }
+      animation.currentTime = Number(animation.effect?.getTiming().duration) / 2;
+      resolve(line.getBoundingClientRect().left);
+    }));
+  });
+  expect(middleX).not.toBeNull();
   await expect(target).toHaveAccessibleName("Target language: English");
   await expect.poll(async () => Math.abs((await underline.boundingBox())!.x - (await target.boundingBox())!.x)).toBeLessThan(1);
-  expect((await underline.boundingBox())!.x).toBeLessThan(previousX);
+  expect(middleX!).toBeGreaterThan((await underline.boundingBox())!.x);
+  expect(middleX!).toBeLessThan(previousX);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await targetSide.getByRole("button", { name: "Spanish", exact: true }).click();
+  await expect(target).toHaveAccessibleName("Target language: Spanish");
+  expect(await underline.evaluate(line => line.getAnimations().length)).toBe(0);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await target.click();
+  await search.fill("Japanese");
+  const middleWidth = await targetMenu.getByRole("button", { name: "Japanese", exact: true }).evaluate(button => {
+    const line = document.querySelector('[data-language-side="target"] .language-indicator')!;
+    button.click();
+    return new Promise<number | null>(resolve => requestAnimationFrame(() => {
+      const animation = line.getAnimations()[0];
+      if (!animation) { resolve(null); return; }
+      animation.currentTime = Number(animation.effect?.getTiming().duration) / 2;
+      resolve(line.getBoundingClientRect().width);
+    }));
+  });
+  expect(middleWidth).not.toBeNull();
+  await expect(target).toHaveAccessibleName("Target language: Japanese");
+  const finalWidth = (await target.boundingBox())!.width;
+  expect(middleWidth!).toBeLessThan(finalWidth - 5);
+  await expect.poll(async () => (await underline.boundingBox())!.width).toBeCloseTo(finalWidth, 0);
+
+  const sourceText = page.getByRole("textbox", { name: "Source text", exact: true });
+  const sourcePanel = sourceText.locator("..");
+  await page.keyboard.press("Tab");
+  await sourceText.focus();
+  await expect(sourceText).toBeFocused();
+  await expect(sourceText).toHaveCSS("outline-style", "none");
+  await expect(sourcePanel).toHaveCSS("border-top-left-radius", "14px");
+  await expect(sourcePanel).toHaveCSS("border-top-right-radius", "14px");
+  await expect(sourcePanel).toHaveCSS("border-top-color", "rgb(8, 66, 160)");
 });
 
 test("domain labels follow the interface language while custom names and request ids are preserved", async ({ page, baseURL }) => {

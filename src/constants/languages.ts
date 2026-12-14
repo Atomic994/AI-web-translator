@@ -1310,3 +1310,5 @@ export const LANGUAGES: Language[] = [
     searchTerms: ["二进制", "binary", "bits", "0101"],
   },
 ];
+
+export const translationLanguages = LANGUAGES.filter(language => language.code !== "x-base64");

@@ -14,7 +14,7 @@ Open **More tools** for document translation and model comparison. The workbench
 
 ## Docker quick start
 
-Use Docker Compose v2 and release `v0.6.1`. The published images on GHCR support Linux `amd64` and `arm64` and do not require a local image build. `ghcr.io/atomic994/transstack` serves the frontend and API in one container on one port with SQLite in a named volume. `ghcr.io/atomic994/transstack-local` is the browser-only personal edition. The [Chinese Docker quick start](README.md#docker-快速启动) provides copyable steps for both editions using Docker Compose or the Docker CLI (`docker pull` and `docker run`), including `.env` and master-key setup.
+Use Docker Compose v2 and release `v0.6.1`. The published images on GHCR support Linux `amd64` and `arm64` and do not require a local image build. Each release also updates the `latest` tag; pin the version tag for production upgrades and rollbacks. `ghcr.io/atomic994/transstack` serves the frontend and API in one container on one port with SQLite in a named volume. `ghcr.io/atomic994/transstack-local` is the browser-only personal edition. The [Chinese Docker quick start](README.md#docker-快速启动) provides copyable steps for both editions using Docker Compose or the Docker CLI (`docker pull` and `docker run`), including `.env` and master-key setup.
 
 To deploy the server edition with Docker Compose, download `.env.example` for this release, copy it to `.env`, and prepare the master key file once.
 

@@ -4,6 +4,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { Miniflare, convertV4MiniflareOptions } from "miniflare";
 import { unstable_splitSqlQuery } from "wrangler";
+import { DAY } from "../../server/src/common.ts";
 import { digest, token } from "../../server/src/security.ts";
 import { readSSE } from "../../shared/sse.ts";
 import { protocols } from "../../shared/contracts.ts";
@@ -11,7 +12,7 @@ import { personalBundle } from "../../shared/personalData.ts";
 import { fixtureResponse, key, masterKey, mockOrigin, mockText, origin, password } from "../fixtures.ts";
 import { fixturePhoto, unsplashCollection, unsplashId, unsplashKey, unsplashOrigin } from "../unsplash-fixture.ts";
 
-test("workerd + D1 runs portable migrations, hashes passwords, serializes invites and streams four protocols", async t => {
+test("workerd + D1 upgrades legacy favorites, hashes passwords, serializes invites and streams four protocols", async t => {
   execFileSync(process.execPath, ["node_modules/wrangler/bin/wrangler.js", "deploy", "--dry-run", "--outdir", ".wrangler/integration-bundle"], {
     stdio: "pipe", env: { ...process.env, WRANGLER_SEND_METRICS: "false" },
   });
@@ -69,10 +70,16 @@ test("workerd + D1 runs portable migrations, hashes passwords, serializes invite
   }));
   t.after(() => worker.dispose());
   const db = await worker.getD1Database("DB", "translator");
-  for (const name of readdirSync("migrations").sort()) {
-    const sql = readFileSync("migrations/" + name, "utf8");
-    await db.batch(unstable_splitSqlQuery(sql).map(query => db.prepare(query)));
+  const migrations = readdirSync("migrations").sort();
+  const personalMigration = migrations.indexOf("0009_personal_data.sql");
+  assert.ok(personalMigration > 0);
+  async function migrate(names: string[]) {
+    for (const name of names) {
+      const sql = readFileSync("migrations/" + name, "utf8");
+      await db.batch(unstable_splitSqlQuery(sql).map(query => db.prepare(query)));
+    }
   }
+  await migrate(migrations.slice(0, personalMigration));
   async function dispatch(path: string, method = "GET", body?: unknown, session = "", bearer?: string, owner?: string) {
     return worker.dispatchFetch(origin + path, {
       method, headers: { Origin: origin, Cookie: session, "Content-Type": "application/json",
@@ -95,7 +102,36 @@ test("workerd + D1 runs portable migrations, hashes passwords, serializes invite
   const complete = await dispatch("/api/auth/admin-setup", "POST", { username: "owner" }, admin);
   assert.equal(complete.status, 200);
   assert.deepEqual(await complete.json(), { signInAgain: false });
-  assert.equal(Object.hasOwn(await (await dispatch("/api/auth/me", "GET", undefined, admin)).json(), "adminSetup"), false);
+  const legacyFavorite = {
+    source_text: "Saved before the upgrade", output_text: "**Vor dem Upgrade gespeichert**",
+    source_language: "en", detected_language: "en", target_language: "de",
+    model_name: "Retired fixture model", action_id: "builtin-translate", action_name: null, domain_id: "general",
+    favorite: 1, saved_automatically: 0, created_at: Date.now() - 91 * DAY, format: "markdown",
+  } as const;
+  const legacyRequest = crypto.randomUUID();
+  const legacyModel = "retired-fixture-model";
+  const legacyExpiry = legacyFavorite.created_at + 90 * DAY;
+  await db.batch([
+    db.prepare(`INSERT INTO translation_requests
+      (user_id,request_id,model_id,started_at,lease_until,day,status,input_chars,output_chars)
+      VALUES (?,?,?,?,?,?,'done',?,?)`).bind(
+      owner.id, legacyRequest, legacyModel, legacyFavorite.created_at, legacyFavorite.created_at + 1000,
+      Math.floor(legacyFavorite.created_at / DAY), legacyFavorite.source_text.length, legacyFavorite.output_text.length,
+    ),
+    db.prepare(`INSERT INTO history
+      (id,user_id,request_id,source_text,output_text,source_language,detected_language,target_language,model_id,model_name,
+        action_id,domain_id,favorite,created_at,expires_at,format,saved_automatically)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(
+      crypto.randomUUID(), owner.id, legacyRequest, legacyFavorite.source_text, legacyFavorite.output_text,
+      legacyFavorite.source_language, legacyFavorite.detected_language, legacyFavorite.target_language, legacyModel,
+      legacyFavorite.model_name, legacyFavorite.action_id, legacyFavorite.domain_id, legacyFavorite.favorite,
+      legacyFavorite.created_at, legacyExpiry, legacyFavorite.format, legacyFavorite.saved_automatically,
+    ),
+  ]);
+  await migrate(migrations.slice(personalMigration));
+  const existingSession = await dispatch("/api/auth/me", "GET", undefined, admin);
+  assert.equal(existingSession.status, 200);
+  assert.deepEqual(await existingSession.json(), { id: owner.id, username: "owner", role: "admin" });
   const personalEndpoint = "/api/me/personal-data";
   const personalFixture = { bundle: personalBundle({
     history: [], vocabulary: [], glossary: [{ source_lang: "en", target_lang: "de",
@@ -110,6 +146,7 @@ test("workerd + D1 runs portable migrations, hashes passwords, serializes invite
   const exportData = await dispatch(personalEndpoint, "GET", undefined, admin, undefined, owner.id);
   assert.equal(exportData.status, 200);
   const personalExport = await exportData.json() as typeof personalFixture.bundle;
+  assert.deepEqual(personalExport.history, [legacyFavorite]);
   assert.deepEqual(personalExport.glossary, personalFixture.bundle.glossary);
   assert.equal(personalExport.preferences?.targetLanguage, "de");
   assert.equal(await db.prepare("SELECT COUNT(*) AS count FROM users").first("count"), 1);
