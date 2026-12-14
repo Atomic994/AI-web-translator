@@ -17,7 +17,7 @@
 
 个人版直接进入工作台，资料留在浏览器，用户自己配置可从浏览器直连的模型。翻译时提交的文字发给所选供应商。服务器版继续由管理员配置公共模型、发放邀请码以及管理浏览器扩展。两版可在「设置 → 资料管理」导出、预览及合并个人 JSON。两版均可从 GHCR 拉取镜像。 [四平台部署手册](docs/DEPLOYMENT.md) · [V6 验收记录](docs/V6_ACCEPTANCE.md)
 
-[工作台](#翻译工作台) · [API 配置](#api-配置) · [登录背景](#登录背景与-unsplash) · [Docker 快速启动](#docker-快速启动) · [Cloudflare Workers](#cloudflare-workers) · [版本发布](https://github.com/Atomic994/AI-web-translator/releases)
+[工作台](#翻译工作台) · [API 配置](#api-配置) · [登录背景](#登录背景与-unsplash) · [Docker 快速启动](#docker-快速启动) · [Cloudflare Workers](#cloudflare-workers) · [版本发布](https://github.com/Atomic994/TransStack/releases)
 
 ## 翻译工作台
 
@@ -71,34 +71,48 @@
 
 ## Docker 快速启动
 
-从 **`v0.5.2`** 起，`ghcr.io/atomic994/transstack` 一个镜像就能启动网站和 API。浏览器只需访问一个端口，SQLite 保存在独立数据卷中。
+安装 Docker。用 Compose 启动时还需要 Docker Compose v2。以下命令从 GHCR 拉取项目发布的 `0.6.1` 镜像，适用于 Linux `amd64` 和 `arm64`。默认从本机访问 `http://localhost:8687`。个人版和服务器版各选一种启动方式。
 
 ### 个人版 · 纯前端
 
-用以下命令拉取 `ghcr.io/atomic994/transstack-local:0.6.1` 并启动个人版。打开 `http://localhost:8687` 进入工作台。
+**Docker Compose**。在空目录下载该版本的 Compose 文件并启动。
 
 ```sh
+curl -fLO https://raw.githubusercontent.com/Atomic994/TransStack/v0.6.1/docker-compose.local.yml
 docker compose -f docker-compose.local.yml config --quiet
 docker compose -f docker-compose.local.yml pull
 docker compose -f docker-compose.local.yml up -d --no-build --wait
 docker compose -f docker-compose.local.yml ps
 ```
 
-在「设置 → 翻译偏好」添加浏览器可跨域访问的模型地址、上游模型 ID 和自己的会话 Key。个人版使用 `LOCAL_WEB_PORT` 和 `LOCAL_WEB_LISTEN` 调整对外访问，使用 `TRANSSTACK_LOCAL_VERSION` 选择镜像版本。 [首次使用和模式切换](docs/DEPLOYMENT.md#docker-compose)
+**Docker 命令行**。直接拉取镜像并启动。
 
-### 准备配置
+```sh
+docker pull ghcr.io/atomic994/transstack-local:0.6.1
+docker run -d --name transstack-local --restart unless-stopped \
+  -p 127.0.0.1:8687:8080 ghcr.io/atomic994/transstack-local:0.6.1
+```
 
-以下是服务器版配置。在 Linux 主机上安装 Docker 和 Docker Compose v2。下载对应版本的仓库源码，在仓库目录中执行以下命令。已有 `.env` 或主密钥时保留原文件。
+打开 `http://localhost:8687` 即可进入工作台。个人版无需 `.env`、数据库卷或管理员账号。在「设置 → 翻译偏好」添加允许浏览器跨域访问的模型地址、上游模型 ID 和会话 Key。Compose 使用 `LOCAL_WEB_PORT` 和 `LOCAL_WEB_LISTEN` 调整入口，使用 `TRANSSTACK_LOCAL_VERSION` 选择镜像版本。 [个人版使用与模式切换](docs/DEPLOYMENT.md#docker-compose)
 
-```bash
+### 服务器版 · 准备配置
+
+服务器镜像在同一个容器提供网站与 API，SQLite 保存在独立数据卷中。以下命令适用于 Linux。新装时先进入一个空目录。已有实例继续使用原目录、`.env` 和主密钥。
+
+```sh
+curl -fLO https://raw.githubusercontent.com/Atomic994/TransStack/v0.6.1/.env.example
 test -e .env || cp .env.example .env
 mkdir -p secrets
 if [ ! -e secrets/provider_master_key ]; then
-  (umask 077
-   set -o noclobber
-   docker run --rm node:24.15.0-bookworm-slim node -p 'require("node:crypto").randomBytes(32).toString("base64url")' > secrets/provider_master_key)
+  (set -eC
+   master_key=$(docker run --rm --entrypoint node ghcr.io/atomic994/transstack:0.6.1 \
+     -p 'require("node:crypto").randomBytes(32).toString("base64url")')
+   umask 077
+   printf '%s\n' "$master_key" > secrets/provider_master_key)
 fi
 ```
+
+确认密钥文件已生成，并让容器内的 UID 1000 可以读取。Linux 默认映射下，新装可以执行 `sudo chown 1000 secrets/provider_master_key`，保留 `0600` 权限。
 
 | `.env` 配置 | 默认值与用途 |
 | --- | --- |
@@ -111,33 +125,44 @@ fi
 | `ADMIN_USERNAME` | `admin`，只在空数据库首次启动时使用，可改为自选用户名 |
 | `ADMIN_PASSWORD_PATH` | 可选，配合 `compose.admin-password.yml` 挂载初始密码文件。默认路径为 `./secrets/admin_password` |
 
-Linux 主机上请让容器 UID 1000 可读取两个 Secret 文件，例如将文件所有者设为 UID 1000、权限设为 `0600`。初始密码采用单独的 Secret 文件，内容为一行 12–128 字符的密码。空库首次启动会自动创建管理员。未挂载初始密码时，容器自动生成独立临时密码。
+空库首次启动会自动创建管理员。默认生成一次性临时密码。若要预设初始密码，请在首次启动前准备单独的 Secret 文件，写入一行 12–128 字符的密码。Linux 上可将该文件的所有者设为 UID 1000、权限设为 `0600`。
 
-### 方式一 · Docker Compose（推荐）
+### 服务器版 · Docker Compose（推荐）
 
-GitHub Actions 为 Linux `amd64` 和 `arm64` 构建统一服务器镜像，并在推送后测试网页和管理员登录。以下是已发布镜像的启动方式。从源码构建可使用部署指南中的独立镜像名。
+在准备好 `.env` 和主密钥的目录中下载 Compose 文件。已有 Compose 部署先备份，再按升级指南更新文件。
 
-```bash
+```sh
+curl -fLO https://raw.githubusercontent.com/Atomic994/TransStack/v0.6.1/docker-compose.yml
+```
+
+**使用自动生成的临时密码**。启动后，在部署者自己的终端运行最后一条命令读取密码。
+
+```sh
+docker compose config --quiet
 docker compose pull
 docker compose up -d --no-build --wait
+docker compose ps
 docker compose exec transstack npm --silent run admin:initial-password
 ```
 
-末行只在使用临时密码时执行，请在部署者自己的终端读取。打开 `http://localhost:8687` 登录，设置新密码，可同时更改用户名。修改完成后用新凭据重新登录，临时密码随即失效。
+**使用预设初始密码**。如果已准备密码文件，首次启动时执行下列命令。完成首次设置后，可在下次重建时移除附加配置和初始密码文件。
 
-如已准备初始密码文件，启动时加上可选配置。首次登录后可改名、改密码，或保留预设凭据。完成设置后，可以在下次重建时移除附加配置和初始密码文件。
-
-```bash
+```sh
+curl -fLO https://raw.githubusercontent.com/Atomic994/TransStack/v0.6.1/compose.admin-password.yml
+docker compose -f docker-compose.yml -f compose.admin-password.yml pull
 docker compose -f docker-compose.yml -f compose.admin-password.yml up -d --no-build --wait
 ```
 
+打开 `http://localhost:8687`，使用 `.env` 中的 `ADMIN_USERNAME` 登录。临时密码须在首次登录后更换，也可以同时修改用户名。使用预设密码时，可以保留凭据或修改。已有实例继续使用数据库中的账号，读取临时密码的命令仅用于新装。
+
 **从 `0.5.0` 或 `0.5.1` 的双容器部署升级**时，先备份并停止旧容器，保留原 Compose 项目名、`sqlite` 卷和主密钥。再更新 Compose 文件和 `.env` 中的 `TRANSSTACK_VERSION`，执行 `pull` 和 `up`。 [升级与回滚步骤](docs/MIGRATION.md#从双容器升级到单镜像)
 
-### 方式二 · Docker 命令行
+### 服务器版 · Docker 命令行
 
-下例将网站和 API 一起通过宿主机 8687 端口访问。容器内部监听 8080。若调整 `-p`，同步修改 `.env` 的 `PUBLIC_ORIGIN`。从旧部署迁移时，把 `transstack-sqlite` 换为已有的 SQLite 卷名。
+在准备好 `.env` 和主密钥的目录中执行。若调整 `-p`，同步修改 `.env` 的 `PUBLIC_ORIGIN`。若自定义密钥路径，同步调整 `--mount` 的 `source`。从旧部署迁移时，把 `transstack-sqlite` 换为已有的 SQLite 卷名。如果已准备预设密码，请在首次运行前把 `-e ADMIN_PASSWORD_FILE=/run/secrets/admin_password` 和 `--mount "type=bind,source=$(pwd)/secrets/admin_password,target=/run/secrets/admin_password,readonly"` 加到镜像名之前。
 
-```bash
+```sh
+docker pull ghcr.io/atomic994/transstack:0.6.1
 docker volume create transstack-sqlite
 
 docker run -d --name transstack --restart unless-stopped \
@@ -147,11 +172,12 @@ docker run -d --name transstack --restart unless-stopped \
   --mount type=volume,source=transstack-sqlite,target=/data \
   ghcr.io/atomic994/transstack:0.6.1
 
-curl -fsS http://localhost:8687/api/health/ready
-docker exec -it transstack npm --silent run admin:initial-password
+curl --retry 10 --retry-connrefused --retry-delay 1 -fsS http://localhost:8687/api/health/ready
 ```
 
-使用预设密码时，在 `docker run` 的镜像名之前加入 `-e ADMIN_PASSWORD_FILE=/run/secrets/admin_password` 和 `--mount "type=bind,source=$(pwd)/secrets/admin_password,target=/run/secrets/admin_password,readonly"`，然后以预设密码登录。公网反代、从源码构建、备份和发版步骤见 [部署指南](docs/DEPLOYMENT.md#docker-compose-与-sqlite)。
+新装并使用自动生成的临时密码时，执行 `docker exec transstack npm --silent run admin:initial-password` 后打开 `http://localhost:8687` 登录，按提示设置新密码。
+
+[从源码自行构建镜像](docs/DEPLOYMENT.md#从源码自行构建镜像) · [部署、反代和初始化](docs/DEPLOYMENT.md#docker-compose-与-sqlite) · [备份与迁移](docs/MIGRATION.md)
 
 ## Cloudflare Workers
 
