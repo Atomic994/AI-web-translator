@@ -1,6 +1,6 @@
 # 部署与本地开发
 
-部署时在个人版与服务器版中选择。个人版是固定的静态构建，打开网页直接进入工作台。服务器版需要持久数据库、准确的站点 origin 和独立的 256 bit 供应商主密钥，公网使用 HTTPS。`v0.6.0` 提供对应的预构建镜像。
+部署时在个人版与服务器版中选择。个人版是固定的静态构建，打开网页直接进入工作台。服务器版需要持久数据库、准确的站点 origin 和独立的 256 bit 供应商主密钥，公网使用 HTTPS。`v0.6.1` 提供对应的预构建镜像。
 
 从源码运行和验收时使用 Node.js 24。Dockerfile 与 GitHub Actions 固定为 `24.15.0`。本地服务、管理员脚本和回归测试仍使用 Node 24 的 TypeScript 转换参数。
 
@@ -15,7 +15,7 @@
 
 ### 仅启用前端
 
-选用 `docker-compose.local.yml` 部署纯前端个人版。默认镜像为 `ghcr.io/atomic994/transstack-local:0.6.0`。
+选用 `docker-compose.local.yml` 部署纯前端个人版。默认镜像为 `ghcr.io/atomic994/transstack-local:0.6.1`。
 
 ```sh
 docker compose -f docker-compose.local.yml config --quiet

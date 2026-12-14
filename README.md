@@ -15,7 +15,7 @@
 | Vercel | Vite 静态项目，构建 `npm run build:local`，输出 `dist-local` | 外接 Docker 或 Cloudflare 并通过同源 `/api` 转发，托管环境待验证 |
 | GitHub Pages | 公开仓库的纯前端开源演示，通过 Actions 手动发布 | 静态托管，账号等功能使用 Docker 或 Cloudflare |
 
-个人版直接进入工作台，资料留在浏览器，用户自己配置可从浏览器直连的模型。翻译时提交的文字发给所选供应商。服务器版继续由管理员配置公共模型、发放邀请码以及管理浏览器扩展。两版可在「设置 → 资料管理」导出、预览及合并个人 JSON。从 `v0.6.0` 起，两版均可从 GHCR 拉取镜像。 [四平台部署手册](docs/DEPLOYMENT.md) · [V6 验收记录](docs/V6_ACCEPTANCE.md)
+个人版直接进入工作台，资料留在浏览器，用户自己配置可从浏览器直连的模型。翻译时提交的文字发给所选供应商。服务器版继续由管理员配置公共模型、发放邀请码以及管理浏览器扩展。两版可在「设置 → 资料管理」导出、预览及合并个人 JSON。两版均可从 GHCR 拉取镜像。 [四平台部署手册](docs/DEPLOYMENT.md) · [V6 验收记录](docs/V6_ACCEPTANCE.md)
 
 [工作台](#翻译工作台) · [API 配置](#api-配置) · [登录背景](#登录背景与-unsplash) · [Docker 快速启动](#docker-快速启动) · [Cloudflare Workers](#cloudflare-workers) · [版本发布](https://github.com/Atomic994/AI-web-translator/releases)
 
@@ -75,7 +75,7 @@
 
 ### 个人版 · 纯前端
 
-用以下命令拉取 `ghcr.io/atomic994/transstack-local:0.6.0` 并启动个人版。打开 `http://localhost:8687` 进入工作台。
+用以下命令拉取 `ghcr.io/atomic994/transstack-local:0.6.1` 并启动个人版。打开 `http://localhost:8687` 进入工作台。
 
 ```sh
 docker compose -f docker-compose.local.yml config --quiet
@@ -102,7 +102,7 @@ fi
 
 | `.env` 配置 | 默认值与用途 |
 | --- | --- |
-| `TRANSSTACK_VERSION` | `0.6.0`，Compose 用它选择镜像版本 |
+| `TRANSSTACK_VERSION` | `0.6.1`，Compose 用它选择镜像版本 |
 | `TRANSSTACK_IMAGE` | `ghcr.io/atomic994/transstack`，可换成自建的镜像名 |
 | `PUBLIC_ORIGIN` | `http://localhost:8687`，填浏览器实际访问的完整地址。公网和局域网地址需要 HTTPS |
 | `WEB_LISTEN` / `WEB_PORT` | `127.0.0.1` / `8687`，控制 Compose 的宿主机监听地址和端口 |
@@ -145,7 +145,7 @@ docker run -d --name transstack --restart unless-stopped \
   -e PROVIDER_MASTER_KEY_FILE=/run/secrets/provider_master_key \
   --mount "type=bind,source=$(pwd)/secrets/provider_master_key,target=/run/secrets/provider_master_key,readonly" \
   --mount type=volume,source=transstack-sqlite,target=/data \
-  ghcr.io/atomic994/transstack:0.6.0
+  ghcr.io/atomic994/transstack:0.6.1
 
 curl -fsS http://localhost:8687/api/health/ready
 docker exec -it transstack npm --silent run admin:initial-password

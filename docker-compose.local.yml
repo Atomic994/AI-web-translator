@@ -1,6 +1,6 @@
 services:
   transstack-local:
-    image: ${TRANSSTACK_LOCAL_IMAGE:-ghcr.io/atomic994/transstack-local}:${TRANSSTACK_LOCAL_VERSION:-0.6.0}
+    image: ${TRANSSTACK_LOCAL_IMAGE:-ghcr.io/atomic994/transstack-local}:${TRANSSTACK_LOCAL_VERSION:-0.6.1}
     build:
       context: .
       target: local

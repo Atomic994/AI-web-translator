@@ -127,7 +127,9 @@ export default function LanguagePairPicker({ source, target, onSourceChange, onT
       })}
       {quick && <button type="button" className="language-more" aria-label={text(next === "source" ? "chooseSource" : "chooseTarget")}
         {...pickerAttributes(next)}><ChevronDown size={17} aria-hidden="true" /></button>}
-      <span className="language-indicator" aria-hidden="true" />
+      <span className="language-indicator-track" aria-hidden="true">
+        <span className="language-indicator" />
+      </span>
     </div>;
   }
   const languageOptions = (options: typeof languageNames) => options.map(item => <button type="button" key={item.code}

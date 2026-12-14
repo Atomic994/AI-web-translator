@@ -168,15 +168,22 @@
   color: var(--primary);
   text-align: start;
 }
-.language-indicator {
+.language-indicator-track {
   position: absolute;
   inset-block-end: 0;
+  inset-inline: 0;
+  height: 2px;
+  overflow: hidden;
+  pointer-events: none;
+}
+.language-indicator {
+  position: absolute;
+  inset-block-start: 0;
   left: 0;
   width: var(--language-indicator-width, 0px);
-  height: 2px;
+  height: 100%;
   border-radius: 2px;
   background: var(--primary);
-  pointer-events: none;
   transform: translateX(var(--language-indicator-x, 0px));
   transition: transform 220ms cubic-bezier(.2, .7, .25, 1), width 220ms cubic-bezier(.2, .7, .25, 1);
 }
