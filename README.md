@@ -90,7 +90,7 @@
 
 ## Docker 快速启动
 
-安装 Docker。用 Docker Compose 部署时还需要 Docker Compose v2。以下步骤使用项目发布在 GHCR 的 `0.6.2` 预构建镜像，适用于 Linux `amd64` 和 `arm64`，无需在本地构建。每次版本发布会同时更新版本标签和 `latest`；正式部署建议固定版本，便于升级和回滚。默认从本机访问 `http://localhost:8687`。
+安装 Docker。用 Docker Compose 部署时还需要 Docker Compose v2。以下步骤使用项目发布在 GHCR 的 `latest` 预构建镜像，适用于 Linux `amd64` 和 `arm64`，无需在本地构建。每次版本发布会同时更新 `latest`。默认从本机访问 `http://localhost:8687`。
 
 个人版是纯前端静态站，打开即用；服务器版在同一个容器内提供网站和 API，并用 SQLite 数据卷保存账号、历史与设置。先选择版本，再选择 **Docker Compose** 或 **Docker 命令行** 其中一种部署方式。
 
@@ -102,7 +102,7 @@
 在空目录下载该版本的 Compose 文件并启动：
 
 ```sh
-curl -fLO https://raw.githubusercontent.com/Atomic994/TransStack/v0.6.2/docker-compose.local.yml
+curl -fLO https://raw.githubusercontent.com/Atomic994/TransStack/main/docker-compose.local.yml
 docker compose -f docker-compose.local.yml config --quiet
 docker compose -f docker-compose.local.yml pull
 docker compose -f docker-compose.local.yml up -d --wait
@@ -114,9 +114,9 @@ docker compose -f docker-compose.local.yml ps
 直接拉取镜像并启动：
 
 ```sh
-docker pull ghcr.io/atomic994/transstack-local:0.6.2
+docker pull ghcr.io/atomic994/transstack-local:latest
 docker run -d --name transstack-local --restart unless-stopped \
-  -p 127.0.0.1:8687:8080 ghcr.io/atomic994/transstack-local:0.6.2
+  -p 127.0.0.1:8687:8080 ghcr.io/atomic994/transstack-local:latest
 ```
 
 打开 `http://localhost:8687` 即可进入工作台。个人版无需 `.env`、数据库卷或管理员账号。在「设置 → 翻译偏好」添加允许浏览器跨域访问的模型地址、上游模型 ID 和会话 Key。Compose 使用 `LOCAL_WEB_PORT` 和 `LOCAL_WEB_LISTEN` 调整入口，使用 `TRANSSTACK_LOCAL_VERSION` 选择镜像版本。 [个人版使用与模式切换](docs/DEPLOYMENT.md#docker-compose)
@@ -126,12 +126,12 @@ docker run -d --name transstack-local --restart unless-stopped \
 服务器镜像在同一个容器提供网站与 API，SQLite 保存在独立数据卷中。以下命令适用于 Linux。新装时先进入一个空目录。已有实例继续使用原目录、`.env` 和主密钥。
 
 ```sh
-curl -fLO https://raw.githubusercontent.com/Atomic994/TransStack/v0.6.2/.env.example
+curl -fLO https://raw.githubusercontent.com/Atomic994/TransStack/main/.env.example
 test -e .env || cp .env.example .env
 mkdir -p secrets
 if [ ! -e secrets/provider_master_key ]; then
   (set -eC
-   master_key=$(docker run --rm --entrypoint node ghcr.io/atomic994/transstack:0.6.2 \
+   master_key=$(docker run --rm --entrypoint node ghcr.io/atomic994/transstack:latest \
      -p 'require("node:crypto").randomBytes(32).toString("base64url")')
    umask 077
    printf '%s\n' "$master_key" > secrets/provider_master_key)
@@ -142,7 +142,7 @@ fi
 
 | `.env` 配置 | 默认值与用途 |
 | --- | --- |
-| `TRANSSTACK_VERSION` | `0.6.2`，Compose 用它选择镜像版本 |
+| `TRANSSTACK_VERSION` | `latest`，Compose 用它选择镜像标签 |
 | `TRANSSTACK_IMAGE` | `ghcr.io/atomic994/transstack`，可换成自己的镜像地址 |
 | `PUBLIC_ORIGIN` | `http://localhost:8687`，填浏览器实际访问的完整地址。公网和局域网地址需要 HTTPS |
 | `WEB_LISTEN` / `WEB_PORT` | `127.0.0.1` / `8687`，控制 Compose 的宿主机监听地址和端口 |
@@ -158,7 +158,7 @@ fi
 在准备好 `.env` 和主密钥的目录中下载 Compose 文件。已有 Compose 部署先备份，再按升级指南更新文件。
 
 ```sh
-curl -fLO https://raw.githubusercontent.com/Atomic994/TransStack/v0.6.2/docker-compose.yml
+curl -fLO https://raw.githubusercontent.com/Atomic994/TransStack/main/docker-compose.yml
 ```
 
 **使用自动生成的临时密码**。启动后，在部署者自己的终端运行最后一条命令读取密码。
@@ -174,7 +174,7 @@ docker compose exec transstack npm --silent run admin:initial-password
 **使用预设初始密码**。如果已准备密码文件，首次启动时执行下列命令。完成首次设置后，可在下次重建时移除附加配置和初始密码文件。
 
 ```sh
-curl -fLO https://raw.githubusercontent.com/Atomic994/TransStack/v0.6.2/compose.admin-password.yml
+curl -fLO https://raw.githubusercontent.com/Atomic994/TransStack/main/compose.admin-password.yml
 docker compose -f docker-compose.yml -f compose.admin-password.yml pull
 docker compose -f docker-compose.yml -f compose.admin-password.yml up -d --wait
 ```
@@ -188,7 +188,7 @@ docker compose -f docker-compose.yml -f compose.admin-password.yml up -d --wait
 在准备好 `.env` 和主密钥的目录中执行。若调整 `-p`，同步修改 `.env` 的 `PUBLIC_ORIGIN`。若自定义密钥路径，同步调整 `--mount` 的 `source`。从旧部署迁移时，把 `transstack-sqlite` 换为已有的 SQLite 卷名。如果已准备预设密码，请在首次运行前把 `-e ADMIN_PASSWORD_FILE=/run/secrets/admin_password` 和 `--mount "type=bind,source=$(pwd)/secrets/admin_password,target=/run/secrets/admin_password,readonly"` 加到镜像名之前。
 
 ```sh
-docker pull ghcr.io/atomic994/transstack:0.6.2
+docker pull ghcr.io/atomic994/transstack:latest
 docker volume create transstack-sqlite
 
 docker run -d --name transstack --restart unless-stopped \
@@ -196,7 +196,7 @@ docker run -d --name transstack --restart unless-stopped \
   -e PROVIDER_MASTER_KEY_FILE=/run/secrets/provider_master_key \
   --mount "type=bind,source=$(pwd)/secrets/provider_master_key,target=/run/secrets/provider_master_key,readonly" \
   --mount type=volume,source=transstack-sqlite,target=/data \
-  ghcr.io/atomic994/transstack:0.6.2
+  ghcr.io/atomic994/transstack:latest
 
 curl --retry 10 --retry-connrefused --retry-delay 1 -fsS http://localhost:8687/api/health/ready
 ```
