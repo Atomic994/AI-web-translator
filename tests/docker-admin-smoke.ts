@@ -73,7 +73,7 @@ export async function verifyDockerAdmin(origin: string, composeArgs: string[]) {
 }
 
 if (import.meta.main) {
-  const origin = process.env.TRANSLATOR_TEST_ORIGIN ?? "http://localhost:8080";
+  const origin = process.env.TRANSLATOR_TEST_ORIGIN ?? "http://localhost:8687";
   await verifyDockerSite(origin);
   await verifyDockerAdmin(origin, process.argv.slice(2));
 }

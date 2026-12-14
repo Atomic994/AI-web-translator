@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 
-const origin = process.env.TRANSLATOR_V6_LOCAL_ORIGIN ?? "http://localhost:8080";
+const origin = process.env.TRANSLATOR_V6_LOCAL_ORIGIN ?? "http://localhost:8687";
 const args = ["compose", "-f", "docker-compose.local.yml", ...process.argv.slice(2)];
 const command = (extra: string[]) => execFileSync("docker", [...args, ...extra], { encoding: "utf8" }).trim();
 assert.equal(command(["ps", "--services", "--status", "running"]), "transstack-local");

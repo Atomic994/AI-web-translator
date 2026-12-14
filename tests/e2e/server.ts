@@ -13,7 +13,7 @@ import { fixtureResponse, key, masterKey, mockOrigin, password } from "../fixtur
 import { browserAdminSession, fixturePhoto, unsplashCollection, unsplashKey, unsplashOrigin } from "../unsplash-fixture.ts";
 
 const preview = process.argv.includes("--preview");
-const port = preview ? Number(process.env.TRANSLATOR_PREVIEW_PORT ?? 5271) : 5270;
+const port = preview ? Number(process.env.TRANSLATOR_PREVIEW_PORT ?? 8687) : 5270;
 const lanHost = preview ? process.env.TRANSLATOR_PREVIEW_LAN_IP?.trim() : undefined;
 if (lanHost && (!isIPv4(lanHost) || ipaddr.parse(lanHost).range() !== "private")) {
   throw new Error("TRANSLATOR_PREVIEW_LAN_IP must be a private IPv4 address");

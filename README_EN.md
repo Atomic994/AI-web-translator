@@ -1,6 +1,6 @@
 # TransStack
 
-[简体中文](README.md) · English
+[简体中文](README.md) · English · [Releases](https://github.com/Atomic994/AI-web-translator/releases)
 
 ## Personal and server editions
 
@@ -11,13 +11,6 @@ Multi-model AI Translation Workspace. TransStack builds on the MIT-licensed Poix
 Open **Image** from the top-left **More tools** sidebar, then select **Take photo** or **Choose photo** to review, rotate and crop an image. OCR runs in the browser. Proofread the extracted text before sending it to a model with **Translate**. Supported images are still JPG, PNG and WebP, up to 8 MiB, 12 megapixels and 6000 pixels per edge. If HEIC/HEIF fails, try a compatible image or screenshot. Local OCR packs cover English plus optional Simplified Chinese, Traditional Chinese, Japanese, German or French. Translation uses the network.
 
 Open **More tools** for document translation and model comparison. The workbench extracts text from TXT, Markdown, DOCX and text-based PDF files. You can compare two or three public models side by side, create a practice story from vocabulary, and render LaTeX in Markdown. [Local preview and test credentials](README.md#本地调试站)
-
-## V5 updates
-
-- The extension for Chrome, Edge, and Firefox translates selected text or displays bilingual paragraphs on the current page. Pair or revoke devices from **More tools → Web pages**. Extension translations stay out of cloud history.
-- The mobile header keeps **Translate** and **Library** in the same positions across pages. In the Chinese interface, the two parts of the brand stack to preserve room for the account name.
-- Classic light uses blue accents in the workbench and account settings. Saving a theme also works with older local preview servers.
-- Workers with D1 and Docker with SQLite share the extension API. [Build, installation, and rollback guide](docs/EXTENSION.md) · [Full changelog in Chinese](README.md#更新日志)
 
 ## Deploy with Docker Compose
 
@@ -31,7 +24,7 @@ docker compose up -d --no-build --wait
 docker compose exec transstack npm --silent run admin:initial-password
 ```
 
-On an empty database, the API creates an administrator with the username `admin` or the `ADMIN_USERNAME` set in `.env`. Read the generated temporary password with the final command in your own terminal. Visit `http://localhost:8080`, sign in, and set a new password. You can also change the username during setup.
+On an empty database, the API creates an administrator with the username `admin` or the `ADMIN_USERNAME` set in `.env`. Read the generated temporary password with the final command in your own terminal. Visit `http://localhost:8687`, sign in, and set a new password. You can also change the username during setup.
 
 For a preset initial password, save a password of 12–128 characters in a private file and add `-f compose.admin-password.yml` to the Compose startup command. Set `ADMIN_PASSWORD_PATH` if you use a path other than `./secrets/admin_password`. On Linux, give container UID 1000 read access to the password file and the master key file. Existing accounts keep their credentials when upgrading. Use the exact HTTPS `PUBLIC_ORIGIN` behind a TLS proxy.
 

@@ -23,7 +23,7 @@ docker compose -f docker-compose.local.yml up -d --build --wait
 docker compose -f docker-compose.local.yml ps
 ```
 
-默认监听 `127.0.0.1:8080`。用 `LOCAL_WEB_PORT` 与 `LOCAL_WEB_LISTEN` 自定义入口。配置无需 `.env`、管理账号、数据库或主密钥。从源码可独立构建静态镜像：
+默认监听 `127.0.0.1:8687`。用 `LOCAL_WEB_PORT` 与 `LOCAL_WEB_LISTEN` 自定义入口。配置无需 `.env`、管理账号、数据库或主密钥。从源码可独立构建静态镜像：
 
 ```sh
 docker build --target local -t transstack-local:dev .
@@ -45,7 +45,7 @@ docker compose up -d --no-build --wait
 
 ### 从源码构建
 
-要求 Docker Compose v2。复制 `.env.example` 为 `.env`，设置 `PUBLIC_ORIGIN`、`WEB_LISTEN` 和 `WEB_PORT`。默认绑定宿主机 `127.0.0.1:8080`。配置公网入口时，由 TLS 反代保持原始 Host 和 HTTPS Origin，关闭 SSE 缓冲与缓存，读取超时至少 200 秒。默认按容器看到的 TCP 对端地址限流。需要按反代传入的客户端 IP 限流时，将 `TRUST_PROXY_IP` 设置为直接反代的实际对端 IP，并让反代覆盖入站的 `X-Real-IP` 请求头。
+要求 Docker Compose v2。复制 `.env.example` 为 `.env`，设置 `PUBLIC_ORIGIN`、`WEB_LISTEN` 和 `WEB_PORT`。默认绑定宿主机 `127.0.0.1:8687`，转发至容器的 `8080`。仅覆盖 `WEB_PORT` 时，可省略 `PUBLIC_ORIGIN` 以使用对应的本机地址。配置公网入口时，由 TLS 反代保持原始 Host 和 HTTPS Origin，关闭 SSE 缓冲与缓存，读取超时至少 200 秒。默认按容器看到的 TCP 对端地址限流。需要按反代传入的客户端 IP 限流时，将 `TRUST_PROXY_IP` 设置为直接反代的实际对端 IP，并让反代覆盖入站的 `X-Real-IP` 请求头。
 
 ```sh
 test -e .env || cp .env.example .env
@@ -185,7 +185,7 @@ TRANSSTACK_PAGES_BASE=/TransStack/ npm run build:local
 
 CI 执行 lint、构建、单元测试、双运行时集成、Wrangler 本地迁移、dry-run、Playwright 和 Compose 构建。
 
-发布 Docker 版本时，在 `main` 更新 `package.json`、`package-lock.json` 与 README 更新日志，将 Compose 默认版本和文档示例同步到本次发布号。提交后推送与 `package.json` 一致的 `vMAJOR.MINOR.PATCH` 标签。
+发布 Docker 版本时，在 `main` 更新 `package.json`、`package-lock.json`，将 Compose 默认版本和文档示例同步到本次发布号。提交后推送与 `package.json` 一致的 `vMAJOR.MINOR.PATCH` 标签。镜像构建和烟测通过后，在同名 [GitHub Release](https://github.com/Atomic994/AI-web-translator/releases) 写明变更、镜像标签和升级步骤。补写旧版本时选择已有标签。
 
 下一次经授权的版本标签会触发 **Publish TransStack Docker image**。服务器镜像沿用 `ghcr.io/<owner>/transstack:<version>`，个人版使用独立的 `ghcr.io/<owner>/transstack-local:<version>`。两者都检查 Linux `amd64` 与 `arm64` 清单，并在各自架构的 GitHub runner 上启动 Compose 烟测。发布使用仓库的 `GITHUB_TOKEN` 及作业的 `packages: write` 权限。GHCR 新包首次发布后由包管理员检查可见性。
 
@@ -199,6 +199,6 @@ CI 执行 lint、构建、单元测试、双运行时集成、Wrangler 本地迁
 
 图片和文档原文件留在浏览器。只有点击翻译后的文字进入共享 API 和所选模型。对照每个模型计一次请求，受账号并发上限约束。两种工作台以及记忆文章均不保存云端历史。无需数据库迁移即可从 P1 升级，备份与回滚仍使用现有流程。
 
-`npm run build` 后运行 `npm run preview:local` 可预览生产构建，使用隔离的内存数据库和模拟模型。详见[本地调试站](../README.md#本地调试站)。
+`npm run build` 后运行 `npm run preview:local` 在 `http://localhost:8687/login` 预览生产构建，使用隔离的内存数据库和模拟模型。若与 Docker 同时运行，可用 `TRANSLATOR_PREVIEW_PORT` 为预览指定其他端口。详见[本地调试站](../README.md#本地调试站)。
 
 新增浏览器依赖的许可证随构建输出（`dist/assets/licenses`）。Tesseract.js、Tesseract.js Core 与 PDF.js 使用 Apache-2.0，KaTeX 使用 MIT，zip.js 使用 BSD-3-Clause。OCR 语言包的 npm 元数据标注 MIT，语言模型及其上游条款见 [Tesseract.js 训练数据](https://github.com/naptha/tessdata/blob/gh-pages/LICENSE) 和 [Tesseract OCR 训练数据](https://github.com/tesseract-ocr/tessdata_best/blob/main/LICENSE)。PDF 字符映射的 Adobe 版权文本位于 `dist/assets/pdf-v6/cmaps/LICENSE`。

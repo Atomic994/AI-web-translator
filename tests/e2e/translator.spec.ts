@@ -103,6 +103,7 @@ test("language menus search both sides and stay usable on a narrow screen", asyn
   await expect(source).toHaveAccessibleName("Source language: Japanese");
   await expect(source).toBeFocused();
   await source.click();
+  await expect(sourceMenu.getByRole("heading", { name: "Recently used" })).toBeVisible();
   await expect(sourceMenu.getByRole("button", { name: "Japanese", exact: true })).toHaveAttribute("aria-pressed", "true");
   await target.click();
   await expect(sourceMenu).toHaveCount(0);
@@ -172,6 +173,13 @@ test("language menus search both sides and stay usable on a narrow screen", asyn
   await page.reload();
   await expect(page.getByRole("heading", { name: "Text translation" })).toBeVisible();
   await expect(sidebar).toHaveCount(0);
+  const expand = page.getByRole("button", { name: "Choose target language", exact: true });
+  await expand.click();
+  await expect(search).toBeFocused();
+  await search.fill("fr_CA");
+  await search.press("Enter");
+  await expect(target).toHaveAccessibleName("Target language: Canadian French");
+  await expect(expand).toBeFocused();
 });
 
 test("domain labels follow the interface language while custom names and request ids are preserved", async ({ page, baseURL }) => {

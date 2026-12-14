@@ -5,7 +5,7 @@ services:
       context: .
     restart: unless-stopped
     environment:
-      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-http://localhost:8080}
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-http://localhost:${WEB_PORT:-8687}}
       ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
       PROVIDER_MASTER_KEY_FILE: /run/secrets/provider_master_key
       ALLOWED_PRIVATE_UPSTREAMS: ${ALLOWED_PRIVATE_UPSTREAMS:-}
@@ -15,7 +15,7 @@ services:
     volumes:
       - sqlite:/data
     ports:
-      - "${WEB_LISTEN:-127.0.0.1}:${WEB_PORT:-8080}:8080"
+      - "${WEB_LISTEN:-127.0.0.1}:${WEB_PORT:-8687}:8080"
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/api/health/ready').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
       start_period: 5s

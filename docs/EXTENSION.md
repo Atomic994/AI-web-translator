@@ -14,7 +14,7 @@ npm run build:extension -- --dev
 
 1. **Chrome / Edge**。解压对应的 Chromium ZIP。打开 `chrome://extensions` 或 `edge://extensions`，启用开发者模式，然后选择「加载已解压的扩展程序」并选中含 `manifest.json` 的目录。
 2. **Firefox 140 及以上**。打开 `about:debugging#/runtime/this-firefox`，选择「临时载入附加组件」并选择 ZIP 或解压目录的 `manifest.json`。未签名测试包会在 Firefox 重启时卸载。
-3. **本机模拟服务**。运行 `npm run build` 和 `npm run preview:local`，在开发包设置填写 `http://localhost:5271`。这套独立内存数据库提供测试账号 `admin` / `password` 和模拟模型。合成正文在 `http://localhost:5271/__fixtures/help.html`。重新启动会重建测试数据库。
+3. **本机模拟服务**。运行 `npm run build` 和 `npm run preview:local`，在开发包设置填写 `http://localhost:8687`。这套独立内存数据库提供测试账号 `admin` / `password` 和模拟模型。合成正文在 `http://localhost:8687/__fixtures/help.html`。重新启动会重建测试数据库。
 
 ## 配置和使用
 
