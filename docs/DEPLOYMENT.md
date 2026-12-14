@@ -1,6 +1,6 @@
 # 部署与本地开发
 
-部署时在个人版与服务器版中选择。个人版是固定的静态构建，打开网页直接进入工作台。服务器版需要持久数据库、准确的站点 origin 和独立的 256 bit 供应商主密钥，公网使用 HTTPS。`v0.6.1` 提供对应的预构建镜像。
+部署时在个人版与服务器版中选择。个人版是固定的静态构建，打开网页直接进入工作台。服务器版需要持久数据库、准确的站点 origin 和独立的 256 bit 供应商主密钥，公网使用 HTTPS。`v0.6.1` 提供对应的预构建镜像。Docker 部署默认直接拉取 GHCR 预构建镜像；只有希望从源码自行构建镜像时，才需要阅读[从源码自行构建镜像](#从源码自行构建镜像)一节。
 
 从源码运行和验收时使用 Node.js 24。Dockerfile 与 GitHub Actions 固定为 `24.15.0`。本地服务、管理员脚本和回归测试仍使用 Node 24 的 TypeScript 转换参数。
 
@@ -15,12 +15,12 @@
 
 ### 仅启用前端
 
-选用 `docker-compose.local.yml` 部署纯前端个人版。默认镜像为 `ghcr.io/atomic994/transstack-local:0.6.1`。
+选用 `docker-compose.local.yml` 部署纯前端个人版。默认镜像为 `ghcr.io/atomic994/transstack-local:0.6.1`。该 Compose 文件只引用预构建镜像，不会在本机构建。
 
 ```sh
 docker compose -f docker-compose.local.yml config --quiet
 docker compose -f docker-compose.local.yml pull
-docker compose -f docker-compose.local.yml up -d --no-build --wait
+docker compose -f docker-compose.local.yml up -d --wait
 docker compose -f docker-compose.local.yml ps
 ```
 
@@ -30,19 +30,19 @@ docker compose -f docker-compose.local.yml ps
 
 ## Docker Compose 与 SQLite
 
-预构建版通过 `docker-compose.yml` 启动一个 `transstack` 服务，由 `.env` 中的 `TRANSSTACK_VERSION` 固定镜像版本。同一个 HTTP 端口提供前端和 `/api`，数据卷单独挂载。
+预构建版通过 `docker-compose.yml` 启动一个 `transstack` 服务，由 `.env` 中的 `TRANSSTACK_VERSION` 固定镜像版本。该 Compose 文件只引用预构建镜像，不会在本机构建。同一个 HTTP 端口提供前端和 `/api`，数据卷单独挂载。
 
 ```sh
 docker compose config --quiet
 docker compose pull
-docker compose up -d --no-build --wait
+docker compose up -d --wait
 ```
 
 复制 `.env.example` 为 `.env`，按需设置 `PUBLIC_ORIGIN`、`WEB_LISTEN` 和 `WEB_PORT`，并准备 `PROVIDER_MASTER_KEY_PATH` 指定的私有密钥文件。Linux 上确认容器 UID 1000 可以读取。已有实例沿用原项目名、卷和主密钥。完整启动命令见 [README 的预构建镜像部署步骤](../README.md#docker-快速启动)。
 
 默认绑定宿主机 `127.0.0.1:8687`，转发至容器的 `8080`。仅覆盖 `WEB_PORT` 时，从 `.env` 移除 `PUBLIC_ORIGIN` 一行可使用对应的本机地址。配置公网入口时，由 TLS 反代保持原始 Host 和 HTTPS Origin，关闭 SSE 缓冲与缓存，读取超时至少 200 秒。默认按容器看到的 TCP 对端地址限流。需要按反代传入的客户端 IP 限流时，将 `TRUST_PROXY_IP` 设置为直接反代的实际对端 IP，并让反代覆盖入站的 `X-Real-IP` 请求头。
 
-SQLite 在启动时执行版本化迁移，持久卷挂载到 `/data`。空库会按 `.env` 的 `ADMIN_USERNAME` 创建管理员，默认 `admin`。仅在首次配置使用临时密码时执行 `docker compose exec transstack npm --silent run admin:initial-password`。预设初始密码时，用 `docker compose -f docker-compose.yml -f compose.admin-password.yml up -d --no-build --wait` 启动，通过 `ADMIN_PASSWORD_PATH` 指定可供容器 UID 1000 读取的私有文件。使用临时密码的管理员必须在首次登录后换密码，改名可选。使用预设密码时也可直接保留凭据。已有账户继续使用数据库中的凭据。备份路径、升级和恢复见 [备份与迁移](MIGRATION.md)。
+SQLite 在启动时执行版本化迁移，持久卷挂载到 `/data`。空库会按 `.env` 的 `ADMIN_USERNAME` 创建管理员，默认 `admin`。仅在首次配置使用临时密码时执行 `docker compose exec transstack npm --silent run admin:initial-password`。预设初始密码时，用 `docker compose -f docker-compose.yml -f compose.admin-password.yml up -d --wait` 启动，通过 `ADMIN_PASSWORD_PATH` 指定可供容器 UID 1000 读取的私有文件。使用临时密码的管理员必须在首次登录后换密码，改名可选。使用预设密码时也可直接保留凭据。已有账户继续使用数据库中的凭据。备份路径、升级和恢复见 [备份与迁移](MIGRATION.md)。
 
 回滚到 `v0.5.0` 时使用升级前的数据库和对应的供应商主密钥。旧版无法强制完成首次设置，回滚前请完成临时密码替换，或使用升级前的备份恢复到隔离库后再切换。
 
@@ -53,24 +53,26 @@ Docker 默认仅允许标准端口 HTTPS 公网出站。私有 New API 可以通
 同机验收时分别使用项目名 `transstack-personal`、`transstack-server` 及两个端口。不同端口各自保存浏览器资料。
 
 ```sh
-LOCAL_WEB_PORT=8081 docker compose -p transstack-personal -f docker-compose.local.yml up -d --no-build --wait
+LOCAL_WEB_PORT=8081 docker compose -p transstack-personal -f docker-compose.local.yml up -d --wait
 ```
 
 要在同一地址切换，先备份服务器 SQLite、主密钥和浏览器 JSON，再用原 Compose 项目名停止当前实例。保留原 `sqlite` 卷，使用另一份 YAML 启动所需模式。回到 Server 时使用原项目名、卷、主密钥和站点地址。旧镜像回滚使用升级前备份和同一主密钥。[备份与回滚](MIGRATION.md)
 
 ## 从源码自行构建镜像
 
-下载或检出要构建的版本，在包含 `Dockerfile` 的仓库根目录运行。选 `local` 目标构建纯前端，或选 `runtime` 目标构建包含网站和 API 的单容器服务器版。这两个目标都在构建阶段编译前端。
+常规部署直接使用 README 的预构建镜像步骤即可。若想使用自己的构建产物，可按本节从源码构建。仓库中的 `docker-compose.yml` 与 `docker-compose.local.yml` 只引用镜像，不会在本机构建；构建由下面的 `docker build` 命令完成。
+
+下载或检出要构建的版本，在包含 `Dockerfile` 的仓库根目录运行。选 `local` 目标构建纯前端静态镜像，或选 `runtime` 目标构建包含网站和 API 的单容器服务器版镜像。这两个目标都会在构建阶段编译前端。
 
 ### 个人版
 
 ```sh
 docker build --target local -t transstack-local:custom .
 TRANSSTACK_LOCAL_IMAGE=transstack-local TRANSSTACK_LOCAL_VERSION=custom \
-  docker compose -f docker-compose.local.yml up -d --pull never --no-build --wait
+  docker compose -f docker-compose.local.yml up -d --pull never --wait
 ```
 
-使用 Docker 命令行时，按 [README 的个人版命令](../README.md#个人版--纯前端) 跳过 `docker pull`，把 `docker run` 的镜像改为 `transstack-local:custom`。
+使用 Docker 命令行时，按 [README 的个人版命令](../README.md#docker-快速启动) 跳过 `docker pull`，把 `docker run` 的镜像改为 `transstack-local:custom`。
 
 ### 服务器版
 
@@ -92,10 +94,19 @@ fi
 ```sh
 docker build --target runtime -t transstack-server:custom .
 TRANSSTACK_IMAGE=transstack-server TRANSSTACK_VERSION=custom \
-  docker compose up -d --pull never --no-build --wait
+  docker compose up -d --pull never --wait
 ```
 
-也可以把这两个变量写进 `.env`，供之后的 Compose 命令复用。使用 Docker 命令行时，按 [README 的服务器版命令](../README.md#服务器版--docker-命令行) 跳过 `docker pull`，把 `docker run` 的镜像改为 `transstack-server:custom`。首次登录和持久卷用法与发布镜像相同。
+也可以把这两个变量写进 `.env`，供之后的 Compose 命令复用。使用 Docker 命令行时，按 [README 的服务器版命令](../README.md#docker-快速启动) 跳过 `docker pull`，把 `docker run` 的镜像改为 `transstack-server:custom`。首次登录和持久卷用法与发布镜像相同。
+
+以上 `docker build` 构建当前主机架构的镜像。需要构建并推送多架构镜像时，可使用 Buildx，例如：
+
+```sh
+docker buildx build --platform linux/amd64,linux/arm64 --target runtime \
+  -t your-registry/transstack:custom --push .
+```
+
+个人版把 `--target runtime` 换成 `--target local`，镜像名换成自己的个人版仓库地址即可。多架构构建需要可用的 Buildx 和对应的模拟器或原生构建节点。
 
 ## Cloudflare 纯静态个人版
 

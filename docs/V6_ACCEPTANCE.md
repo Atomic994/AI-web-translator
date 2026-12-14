@@ -56,7 +56,9 @@ Lint 通过，依赖审计返回 0 个已报漏洞。单元测试 9 项、集成
 用实际静态容器代替 Playwright 本地静态测试服务时，可执行下面这组命令。`TRANSLATOR_V6_SCREENSHOTS=1` 让 Chromium 用例更新图片，`TRANSLATOR_V6_RESTART_LOCAL=1` 会重启指定的隔离测试项目。
 
 ```sh
-LOCAL_WEB_PORT=55746 docker compose -f docker-compose.local.yml -p transstack-v6-local-check up -d --build --wait
+docker build --target local -t transstack-local-v6-validation:dev .
+LOCAL_WEB_PORT=55746 TRANSSTACK_LOCAL_IMAGE=transstack-local-v6-validation TRANSSTACK_LOCAL_VERSION=dev \
+  docker compose -f docker-compose.local.yml -p transstack-v6-local-check up -d --wait
 TRANSLATOR_V6_LOCAL_ORIGIN=http://localhost:55746 node tests/static-docker-smoke.ts -p transstack-v6-local-check
 TRANSLATOR_V6_LOCAL_ORIGIN=http://localhost:55746 TRANSLATOR_V6_SCREENSHOTS=1 TRANSLATOR_V6_RESTART_LOCAL=1 npm run test:v6
 docker compose -f docker-compose.local.yml -p transstack-v6-local-check stop

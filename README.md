@@ -10,7 +10,7 @@
 
 | 平台 | 个人版 Local · 免登录 | 服务器版 Server · 账号及邀请码 |
 | --- | --- | --- |
-| Docker | `docker compose -f docker-compose.local.yml up -d --no-build --wait` | `docker compose up -d --no-build --wait` |
+| Docker | `docker compose -f docker-compose.local.yml pull` + `docker compose -f docker-compose.local.yml up -d --wait` | `docker compose pull` + `docker compose up -d --wait` |
 | Cloudflare | `npm run build:local` + `wrangler.local.jsonc` 静态资产 | `npm run build` + `wrangler.jsonc` + D1 |
 | Vercel | Vite 静态项目，构建 `npm run build:local`，输出 `dist-local` | 外接 Docker 或 Cloudflare 并通过同源 `/api` 转发，托管环境待验证 |
 | GitHub Pages | 公开仓库的纯前端开源演示，通过 Actions 手动发布 | 静态托管，账号等功能使用 Docker 或 Cloudflare |
@@ -71,21 +71,28 @@
 
 ## Docker 快速启动
 
-安装 Docker。用 Compose 启动时还需要 Docker Compose v2。以下命令从 GHCR 拉取项目发布的 `0.6.1` 镜像，适用于 Linux `amd64` 和 `arm64`。默认从本机访问 `http://localhost:8687`。个人版和服务器版各选一种启动方式。
+安装 Docker。用 Docker Compose 部署时还需要 Docker Compose v2。以下步骤使用项目发布在 GHCR 的 `0.6.1` 预构建镜像，适用于 Linux `amd64` 和 `arm64`，无需在本地构建。默认从本机访问 `http://localhost:8687`。
 
-### 个人版 · 纯前端
+个人版是纯前端静态站，打开即用；服务器版在同一个容器内提供网站和 API，并用 SQLite 数据卷保存账号、历史与设置。先选择版本，再选择 **Docker Compose** 或 **Docker 命令行** 其中一种部署方式。
 
-**Docker Compose**。在空目录下载该版本的 Compose 文件并启动。
+- **Docker Compose（推荐）**：下载对应的 Compose 文件，先 `pull` 再 `up -d --wait`，适合长期运行和后续升级。
+- **Docker 命令行**：使用 `docker pull` 和 `docker run` 直接启动，适合快速试用或接入已有容器管理。
+
+### 个人版 · Docker Compose
+
+在空目录下载该版本的 Compose 文件并启动：
 
 ```sh
 curl -fLO https://raw.githubusercontent.com/Atomic994/TransStack/v0.6.1/docker-compose.local.yml
 docker compose -f docker-compose.local.yml config --quiet
 docker compose -f docker-compose.local.yml pull
-docker compose -f docker-compose.local.yml up -d --no-build --wait
+docker compose -f docker-compose.local.yml up -d --wait
 docker compose -f docker-compose.local.yml ps
 ```
 
-**Docker 命令行**。直接拉取镜像并启动。
+### 个人版 · Docker 命令行
+
+直接拉取镜像并启动：
 
 ```sh
 docker pull ghcr.io/atomic994/transstack-local:0.6.1
@@ -117,7 +124,7 @@ fi
 | `.env` 配置 | 默认值与用途 |
 | --- | --- |
 | `TRANSSTACK_VERSION` | `0.6.1`，Compose 用它选择镜像版本 |
-| `TRANSSTACK_IMAGE` | `ghcr.io/atomic994/transstack`，可换成自建的镜像名 |
+| `TRANSSTACK_IMAGE` | `ghcr.io/atomic994/transstack`，可换成自己的镜像地址 |
 | `PUBLIC_ORIGIN` | `http://localhost:8687`，填浏览器实际访问的完整地址。公网和局域网地址需要 HTTPS |
 | `WEB_LISTEN` / `WEB_PORT` | `127.0.0.1` / `8687`，控制 Compose 的宿主机监听地址和端口 |
 | `PROVIDER_MASTER_KEY_PATH` | `./secrets/provider_master_key`，用于加密模型供应商和 Unsplash 密钥。Linux 上确保容器 UID 1000 可读 |
@@ -140,7 +147,7 @@ curl -fLO https://raw.githubusercontent.com/Atomic994/TransStack/v0.6.1/docker-c
 ```sh
 docker compose config --quiet
 docker compose pull
-docker compose up -d --no-build --wait
+docker compose up -d --wait
 docker compose ps
 docker compose exec transstack npm --silent run admin:initial-password
 ```
@@ -150,7 +157,7 @@ docker compose exec transstack npm --silent run admin:initial-password
 ```sh
 curl -fLO https://raw.githubusercontent.com/Atomic994/TransStack/v0.6.1/compose.admin-password.yml
 docker compose -f docker-compose.yml -f compose.admin-password.yml pull
-docker compose -f docker-compose.yml -f compose.admin-password.yml up -d --no-build --wait
+docker compose -f docker-compose.yml -f compose.admin-password.yml up -d --wait
 ```
 
 打开 `http://localhost:8687`，使用 `.env` 中的 `ADMIN_USERNAME` 登录。临时密码须在首次登录后更换，也可以同时修改用户名。使用预设密码时，可以保留凭据或修改。已有实例继续使用数据库中的账号，读取临时密码的命令仅用于新装。
@@ -177,7 +184,7 @@ curl --retry 10 --retry-connrefused --retry-delay 1 -fsS http://localhost:8687/a
 
 新装并使用自动生成的临时密码时，执行 `docker exec transstack npm --silent run admin:initial-password` 后打开 `http://localhost:8687` 登录，按提示设置新密码。
 
-[从源码自行构建镜像](docs/DEPLOYMENT.md#从源码自行构建镜像) · [部署、反代和初始化](docs/DEPLOYMENT.md#docker-compose-与-sqlite) · [备份与迁移](docs/MIGRATION.md)
+[部署、反代和初始化](docs/DEPLOYMENT.md#docker-compose-与-sqlite) · [备份与迁移](docs/MIGRATION.md)
 
 ## Cloudflare Workers
 

@@ -112,5 +112,5 @@ jobs:
             if (!architectures.has("amd64") || !architectures.has("arm64")) process.exit(1);
           '
           "${compose[@]}" pull
-          "${compose[@]}" up -d --no-build --wait --wait-timeout 90
+          "${compose[@]}" up -d --wait --wait-timeout 90
           node "$smoke"

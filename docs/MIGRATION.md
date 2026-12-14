@@ -27,13 +27,13 @@ WEB_PORT=8081 PUBLIC_ORIGIN=http://localhost:8081 docker compose -p translator-r
 
 恢复数据库时要防止测试环境向真实供应商请求，先移除公网流量与出站访问或使用模拟网关。检查用户数、历史数、邀请计数、密码验证和密钥解密。如用于生产恢复，撤销历史快照带回的会话及重置令牌，再切回流量。
 
-升级前先备份。运行 `docker compose up -d --build --wait` 后检查健康与迁移。回滚应用和回滚 schema 分开决策。旧版本不支持已更新的 schema 时，停写并用升级前快照和对应镜像恢复，同时记录切换窗口的数据差异。
+升级前先备份。预构建镜像升级时修改 `.env` 中的版本，运行 `docker compose pull` 和 `docker compose up -d --wait` 后检查健康与迁移。需要从源码自行构建镜像时，按 [部署手册的源码构建步骤](DEPLOYMENT.md#从源码自行构建镜像) 构建并用自建镜像标签启动。回滚应用和回滚 schema 分开决策。旧版本不支持已更新的 schema 时，停写并用升级前快照和对应镜像恢复，同时记录切换窗口的数据差异。
 
 ### 从双容器升级到单镜像
 
 1. 使用 `0.5.0` 或 `0.5.1` 的原配置和原项目名，在原 `api` 服务中运行 `npm run backup -- /data/pre-0.5.2.sqlite`，通过 `docker compose cp api:/data/pre-0.5.2.sqlite ./backups/` 将快照复制到宿主机。另存同一站点的供应商主密钥及原 Compose 文件。
 2. 保留 `sqlite` 卷，用旧配置执行 `docker compose stop web api`。旧文件包含 `compose.release.yml` 或自定义覆盖文件时，沿用原 `-f` 参数。使用 `docker compose ls` 核对原项目名称。
-3. 切换到 `0.5.2` 的配置，将 `.env` 的 `TRANSSTACK_VERSION` 更新为 `0.5.2`。用 `docker compose -p <原项目名> pull` 和 `docker compose -p <原项目名> up -d --no-build --wait` 启动。沿用原主密钥和对外 URL。核对新容器的 `/data` 挂载及管理员登录、历史和模型。
+3. 切换到 `0.5.2` 的配置，将 `.env` 的 `TRANSSTACK_VERSION` 更新为 `0.5.2`。用 `docker compose -p <原项目名> pull` 和 `docker compose -p <原项目名> up -d --wait` 启动。沿用原主密钥和对外 URL。核对新容器的 `/data` 挂载及管理员登录、历史和模型。
 4. 如需回滚，先停 `transstack`，再以原项目名、原 Compose 文件和原镜像恢复 `api` 与 `web`。`0.5.2` 本身没有新增数据库迁移。从 `0.5.0` 跨过管理员初始化迁移时，按照升级前数据库快照和对应主密钥恢复。
 
 ## D1
