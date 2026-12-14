@@ -33,12 +33,12 @@ Open **More tools** for document translation and model comparison. The workbench
 
 ## Docker quick start
 
-Use Docker Compose v2 and release `v0.6.1`. The published images on GHCR support Linux `amd64` and `arm64` and do not require a local image build. Each release also updates the `latest` tag; pin the version tag for production upgrades and rollbacks. `ghcr.io/atomic994/transstack` serves the frontend and API in one container on one port with SQLite in a named volume. `ghcr.io/atomic994/transstack-local` is the browser-only personal edition. The [Chinese Docker quick start](README.md#docker-快速启动) provides copyable steps for both editions using Docker Compose or the Docker CLI (`docker pull` and `docker run`), including `.env` and master-key setup.
+Use Docker Compose v2 and release `v0.6.2`. The published images on GHCR support Linux `amd64` and `arm64` and do not require a local image build. Each release also updates the `latest` tag; pin the version tag for production upgrades and rollbacks. `ghcr.io/atomic994/transstack` serves the frontend and API in one container on one port with SQLite in a named volume. `ghcr.io/atomic994/transstack-local` is the browser-only personal edition. The [Chinese Docker quick start](README.md#docker-快速启动) provides copyable steps for both editions using Docker Compose or the Docker CLI (`docker pull` and `docker run`), including `.env` and master-key setup.
 
 To deploy the server edition with Docker Compose, download `.env.example` for this release, copy it to `.env`, and prepare the master key file once.
 
 ```sh
-curl -fLO https://raw.githubusercontent.com/Atomic994/TransStack/v0.6.1/docker-compose.yml
+curl -fLO https://raw.githubusercontent.com/Atomic994/TransStack/v0.6.2/docker-compose.yml
 docker compose pull
 docker compose up -d --wait
 ```
@@ -47,7 +47,7 @@ On an empty database, the API creates an administrator with the username `admin`
 
 For a preset initial password, save a password of 12–128 characters in a private file and download `compose.admin-password.yml` from the same release. On the first startup, run `docker compose -f docker-compose.yml -f compose.admin-password.yml pull` followed by `docker compose -f docker-compose.yml -f compose.admin-password.yml up -d --wait`. Set `ADMIN_PASSWORD_PATH` if you use a path other than `./secrets/admin_password`. On Linux, give container UID 1000 read access to the password file and the master key file. Existing accounts keep their credentials when upgrading. Use the exact HTTPS `PUBLIC_ORIGIN` behind a TLS proxy. The [deployment guide](docs/DEPLOYMENT.md) also covers optional image builds from source and reverse-proxy setup.
 
-When upgrading from the two-container deployment, back up the database, stop the old services, and use the same Compose project name, SQLite volume, and master key with the new configuration. Update `TRANSSTACK_VERSION` to `0.6.1` in `.env`. [Upgrade and rollback](docs/MIGRATION.md#从双容器升级到单镜像)
+When upgrading from the two-container deployment, back up the database, stop the old services, and use the same Compose project name, SQLite volume, and master key with the new configuration. Update `TRANSSTACK_VERSION` to `0.6.2` in `.env`. [Upgrade and rollback](docs/MIGRATION.md#从双容器升级到单镜像)
 
 ## Run locally with Cloudflare Workers and D1
 

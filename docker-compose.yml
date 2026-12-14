@@ -1,6 +1,6 @@
 services:
   transstack:
-    image: ${TRANSSTACK_IMAGE:-ghcr.io/atomic994/transstack}:${TRANSSTACK_VERSION:-0.6.1}
+    image: ${TRANSSTACK_IMAGE:-ghcr.io/atomic994/transstack}:${TRANSSTACK_VERSION:-0.6.2}
     restart: unless-stopped
     environment:
       PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-http://localhost:${WEB_PORT:-8687}}
