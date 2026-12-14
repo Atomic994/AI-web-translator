@@ -53,7 +53,9 @@ jobs:
           target: ${{ steps.image.outputs.target }}
           platforms: linux/amd64,linux/arm64
           push: true
-          tags: ${{ steps.image.outputs.repository }}:${{ steps.image.outputs.version }}
+          tags: |
+            ${{ steps.image.outputs.repository }}:${{ steps.image.outputs.version }}
+            ${{ steps.image.outputs.repository }}:latest
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.version=${{ steps.image.outputs.version }}
@@ -61,8 +63,9 @@ jobs:
       - name: Record the published image
         env:
           IMAGE_TAG: ${{ steps.image.outputs.repository }}:${{ steps.image.outputs.version }}
+          LATEST_TAG: ${{ steps.image.outputs.repository }}:latest
           IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
-        run: printf '%s\n' "$IMAGE_TAG" "$IMAGE_DIGEST" >> "$GITHUB_STEP_SUMMARY"
+        run: printf '%s\n' "$IMAGE_TAG" "$LATEST_TAG" "$IMAGE_DIGEST" >> "$GITHUB_STEP_SUMMARY"
 
   verify:
     needs: publish
