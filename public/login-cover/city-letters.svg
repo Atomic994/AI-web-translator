@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="2400" viewBox="0 0 1920 2400">
+  <defs>
+    <radialGradient id="light" cx="20%" cy="16%" r="83%">
+      <stop stop-color="#aa95bb"/>
+      <stop offset="1" stop-color="#443759"/>
+    </radialGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="150%" height="160%" color-interpolation-filters="sRGB">
+      <feDropShadow dx="21" dy="37" stdDeviation="26" flood-color="#101b17" flood-opacity=".35"/>
+    </filter>
+  </defs>
+  <rect width="1920" height="2400" fill="url(#light)"/>
+  <g transform="translate(490 560) rotate(13 520 700)">
+    <rect width="1040" height="1400" fill="#e3b885" filter="url(#shadow)"/>
+  </g>
+  <g transform="translate(409 475) rotate(-5 527 695)">
+    <rect width="1054" height="1390" fill="#f0e8d5" filter="url(#shadow)"/>
+    <g transform="translate(76 121)"><rect x="0" y="0" width="900" height="830" rx="0" fill="#aa95bb"/><circle cx="634" cy="189" r="98" fill="#e3b885"/><rect x="47" y="314" width="143" height="454" rx="0" fill="#443759"/><rect x="66" y="352" width="105" height="8" rx="0" fill="#e3b885"/><rect x="66" y="416" width="105" height="8" rx="0" fill="#e3b885"/><rect x="66" y="480" width="105" height="8" rx="0" fill="#e3b885"/><rect x="66" y="544" width="105" height="8" rx="0" fill="#e3b885"/><rect x="66" y="608" width="105" height="8" rx="0" fill="#e3b885"/><rect x="66" y="672" width="105" height="8" rx="0" fill="#e3b885"/><rect x="217" y="451" width="112" height="317" rx="0" fill="#443759"/><rect x="236" y="489" width="74" height="8" rx="0" fill="#e3b885"/><rect x="236" y="553" width="74" height="8" rx="0" fill="#e3b885"/><rect x="236" y="617" width="74" height="8" rx="0" fill="#e3b885"/><rect x="236" y="681" width="74" height="8" rx="0" fill="#e3b885"/><rect x="354" y="207" width="180" height="561" rx="0" fill="#443759"/><rect x="373" y="245" width="142" height="8" rx="0" fill="#e3b885"/><rect x="373" y="309" width="142" height="8" rx="0" fill="#e3b885"/><rect x="373" y="373" width="142" height="8" rx="0" fill="#e3b885"/><rect x="373" y="437" width="142" height="8" rx="0" fill="#e3b885"/><rect x="373" y="501" width="142" height="8" rx="0" fill="#e3b885"/><rect x="373" y="565" width="142" height="8" rx="0" fill="#e3b885"/><rect x="373" y="629" width="142" height="8" rx="0" fill="#e3b885"/><rect x="373" y="693" width="142" height="8" rx="0" fill="#e3b885"/><rect x="563" y="402" width="103" height="366" rx="0" fill="#443759"/><rect x="582" y="440" width="65" height="8" rx="0" fill="#e3b885"/><rect x="582" y="504" width="65" height="8" rx="0" fill="#e3b885"/><rect x="582" y="568" width="65" height="8" rx="0" fill="#e3b885"/><rect x="582" y="632" width="65" height="8" rx="0" fill="#e3b885"/><rect x="582" y="696" width="65" height="8" rx="0" fill="#e3b885"/><rect x="692" y="304" width="169" height="464" rx="0" fill="#443759"/><rect x="711" y="342" width="131" height="8" rx="0" fill="#e3b885"/><rect x="711" y="406" width="131" height="8" rx="0" fill="#e3b885"/><rect x="711" y="470" width="131" height="8" rx="0" fill="#e3b885"/><rect x="711" y="534" width="131" height="8" rx="0" fill="#e3b885"/><rect x="711" y="598" width="131" height="8" rx="0" fill="#e3b885"/><rect x="711" y="662" width="131" height="8" rx="0" fill="#e3b885"/><rect x="711" y="726" width="131" height="8" rx="0" fill="#e3b885"/></g><path d="M76 1058H978" fill="none" stroke="#aa95bb" stroke-width="2"/><text x="77" y="1210" font-family="Georgia, serif" font-size="112" fill="#443759">City letters</text><text x="80" y="1310" font-family="system-ui, sans-serif" font-size="32" fill="#443759">There is a different sentence on every street.</text>
+  </g>
+
+</svg>

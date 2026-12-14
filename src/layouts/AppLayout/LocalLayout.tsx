@@ -1,8 +1,8 @@
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useState } from "react";
 import { Link, Outlet, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { ApiError, humanError } from "@/lib/api";
-import { saveAccountAppearance, wallpaperImage, type Palette } from "@/lib/appearance";
+import { saveAccountPalette, type Palette } from "@/lib/appearance";
 import { localPreferences, saveLocalPreferences } from "@/lib/localData";
 import { useThemeStore } from "@/stores/theme.store";
 import { defaultPreferences, type Preferences } from "../../../shared/contracts";
@@ -21,7 +21,6 @@ export default function LocalLayout() {
   const [prefs, setPrefs] = useState<Preferences>();
   const [failure, setFailure] = useState(false);
   const [revision, setRevision] = useState(0);
-  const wallpaper = useThemeStore(state => state.wallpaper);
   const title = siteTitle(undefined, i18n.language);
 
   useEffect(() => {
@@ -47,7 +46,7 @@ export default function LocalLayout() {
   async function save(update: Partial<Preferences>, palette?: Palette) {
     try {
       const value = await saveLocalPreferences(update.theme ? { ...update, themeExplicit: palette !== "classic" } : update);
-      if (palette) saveAccountAppearance(profile.id, { palette });
+      if (palette) saveAccountPalette(profile.id, palette);
       useThemeStore.getState().activate(profile.id, value.theme, undefined, value.themeExplicit ?? false);
       if (update.uiLanguage !== undefined) void i18n.changeLanguage(value.uiLanguage || navigator.language);
       setPrefs(value);
@@ -59,9 +58,6 @@ export default function LocalLayout() {
   return <>
     {!settings && <WorkspaceHeader name={title} path={path} />}
     <main data-workbench={workspace || undefined} className={settings ? "main-content settings-route" : "shell main-content workspace-main"}>
-      {workspace && wallpaper.kind !== "default" && <div className="workspace-wallpaper" aria-hidden="true" style={{
-        "--wallpaper": wallpaperImage(wallpaper), "--wallpaper-opacity": wallpaper.strength / 100,
-      } as CSSProperties} />}
       {!settings && <p className="muted personal-mode-note">{zh ? "个人版 · 资料仅保存在此浏览器" : "Personal edition · Data stays in this browser"}</p>}
       {failure && <p role="alert" className="notice error">{humanError(new ApiError(503, "local_storage_failed"), zh)}</p>}
       <WorkspaceSectionNav path={path} />

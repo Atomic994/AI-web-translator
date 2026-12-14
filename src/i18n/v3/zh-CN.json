@@ -26,8 +26,8 @@
     "saving": "保存中…", "saved": "已保存", "saveFailed": "保存失败。", "language": "界面语言", "browserDefault": "浏览器默认", "model": "默认模型", "modelsFailed": "模型列表加载失败。", "noModels": "暂无公共模型，请联系管理员。", "siteDefault": "站点默认", "pinned": "置顶模型", "autoTranslate": "自动翻译（计入额度）", "usageHelp": "如何计算用量？", "usage": "自动翻译和手动请求均计入账号额度。可用模型和额度由管理员设置。", "voice": "首选语音", "autoVoice": "按语言自动选择", "noVoices": "浏览器没有提供语音列表，请检查设备语音设置。", "speechRate": "发音速度", "speechPrivacy": "浏览器语音服务可能使用网络。", "history": "保存云端历史", "historyConfirm": "将完成的原文和译文保存到此账号的历史？", "historyHelp": "启用后，已完成翻译的原文和译文会保存到此账号。关闭后保留已有历史和收藏。", "changePassword": "修改密码", "currentPassword": "当前密码", "newPassword": "新密码", "confirmNewPassword": "确认新密码", "changeAndSignOut": "修改密码并退出"
   },
   "appearance": {
-    "theme": "界面主题", "palettes": {"classic": "经典浅色", "system": "跟随系统", "lavender": "浅色 · 雾紫", "dark": "深色", "sage": "鼠尾草绿", "sand": "暖砂", "midnight": "午夜蓝"},
-    "wallpaper": "工作区背景", "kinds": {"default": "默认", "solid": "纯色", "gradient": "渐变", "image": "图片"}, "strength": "强度", "color": "颜色", "chooseImage": "选择 JPG、PNG 或 WebP", "preview": "工作区预览", "localHelpTitle": "外观保存在哪里？", "localHelp": "跟随系统、浅色和深色三态随账号同步。具体色板和工作区图片只保存在本设备。图片会缩小后本地保存。单张上限为 8 MB、边长 6000 px、总像素 1200 万。", "restore": "恢复默认外观", "storageUnavailable": "浏览器存储不可用，外观仅在当前页面临时生效。", "wallpaperSize": "图片为空、文件太大或无法压缩到存储上限。", "wallpaperType": "请选择可读取的 JPG、PNG 或 WebP 图片。", "wallpaperDimensions": "图片尺寸超出限制。"
+    "theme": "界面主题", "palettes": {"classic": "经典浅色", "system": "跟随系统", "lavender": "浅色 · 雾紫", "dark": "深色", "sage": "鼠尾草绿", "sand": "暖砂", "midnight": "午夜蓝", "rose": "玫瑰粉", "ocean": "海洋青"},
+    "restore": "恢复默认外观"
   },
   "legacy": {
     "notice": "旧版密钥可能仍在浏览器中。预览仅从本机读取，按项确认后才会迁移。", "preview": "预览可迁移设置", "targetConfirm": "将旧目标语言应用到账号", "applyTarget": "应用目标语言", "download": "下载配置预览（无密钥）", "promptConfirm": "将提示词导入当前账号的私人 Action？", "imported": "已导入", "importPrompt": "导入为私人 Action", "providerConfirm": "导入为禁用的供应商？请在后台配置密钥和模型。", "importProvider": "导入供应商基础配置", "danger": "清除旧版数据", "clearScope": "清除本设备的旧版翻译器数据库和偏好。云端历史、收藏和当前账号设置会保留。", "clearConfirm": "确认永久清除本机旧版数据？", "clear": "删除旧版数据"

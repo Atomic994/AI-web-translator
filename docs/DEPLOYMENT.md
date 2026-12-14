@@ -1,6 +1,6 @@
 # 部署与本地开发
 
-部署时在个人版与服务器版中选择。个人版是固定的静态构建，打开网页直接进入工作台。服务器版需要持久数据库、准确的站点 origin 和独立的 256 bit 供应商主密钥，公网使用 HTTPS。V6 由源码构建验收，已发布的 `0.5.2` 镜像提供原服务器功能。
+部署时在个人版与服务器版中选择。个人版是固定的静态构建，打开网页直接进入工作台。服务器版需要持久数据库、准确的站点 origin 和独立的 256 bit 供应商主密钥，公网使用 HTTPS。`v0.6.0` 提供对应的预构建镜像。
 
 从源码运行和验收时使用 Node.js 24。Dockerfile 与 GitHub Actions 固定为 `24.15.0`。本地服务、管理员脚本和回归测试仍使用 Node 24 的 TypeScript 转换参数。
 
@@ -15,11 +15,12 @@
 
 ### 仅启用前端
 
-在有仓库构建上下文的目录执行。Portainer 等管理工具请选择这一份 Compose，构建路径指向仓库根目录。
+选用 `docker-compose.local.yml` 部署纯前端个人版。默认镜像为 `ghcr.io/atomic994/transstack-local:0.6.0`。
 
 ```sh
 docker compose -f docker-compose.local.yml config --quiet
-docker compose -f docker-compose.local.yml up -d --build --wait
+docker compose -f docker-compose.local.yml pull
+docker compose -f docker-compose.local.yml up -d --no-build --wait
 docker compose -f docker-compose.local.yml ps
 ```
 
@@ -27,6 +28,7 @@ docker compose -f docker-compose.local.yml ps
 
 ```sh
 docker build --target local -t transstack-local:dev .
+TRANSSTACK_LOCAL_IMAGE=transstack-local TRANSSTACK_LOCAL_VERSION=dev docker compose -f docker-compose.local.yml up -d --no-build --wait
 ```
 
 打开工作台后，从「设置 → 翻译偏好」添加允许当前浏览器来源跨域调用的 HTTPS OpenAI Chat Completions URL、上游模型 ID 和个人 Key。HTTP 回环地址可用于本机调试。模型地址和名称保存在本浏览器，Key 只保留在当前页面会话内存中。生成一条测试译文后可在「设置 → 资料管理」备份。历史默认关闭，可在「历史与隐私」开启；主动收藏也可保留译文。
@@ -41,7 +43,7 @@ docker compose pull
 docker compose up -d --no-build --wait
 ```
 
-当前 V6 特性用下面的源码构建路线。[预构建镜像部署与 Docker 命令行示例](../README.md#docker-快速启动)
+自建镜像可按下文操作。[预构建镜像部署与 Docker 命令行示例](../README.md#docker-快速启动)
 
 ### 从源码构建
 
@@ -76,7 +78,7 @@ Docker 默认仅允许标准端口 HTTPS 公网出站。私有 New API 可以通
 同机验收时分别使用项目名 `transstack-personal`、`transstack-server` 及两个端口。不同端口各自保存浏览器资料。
 
 ```sh
-LOCAL_WEB_PORT=8081 docker compose -p transstack-personal -f docker-compose.local.yml up -d --build --wait
+LOCAL_WEB_PORT=8081 docker compose -p transstack-personal -f docker-compose.local.yml up -d --no-build --wait
 ```
 
 要在同一地址切换，先备份服务器 SQLite、主密钥和浏览器 JSON，再用原 Compose 项目名停止当前实例。保留原 `sqlite` 卷，使用另一份 YAML 启动所需模式。回到 Server 时使用原项目名、卷、主密钥和站点地址。旧镜像回滚使用升级前备份和同一主密钥。[备份与回滚](MIGRATION.md)

@@ -9,8 +9,14 @@ export default function ThemeProvider({ children }: { children: ReactNode }) {
     const system = window.matchMedia("(prefers-color-scheme: dark)");
     const mode = palettes[palette].mode;
     const apply = () => {
+      const dark = mode === "dark" || (mode === "system" && system.matches);
       root.dataset.palette = palette;
-      root.classList.toggle("dark", mode === "dark" || (mode === "system" && system.matches));
+      root.classList.toggle("dark", dark);
+      const icon = palette === "system" && dark ? "dark" : palette;
+      for (const link of document.querySelectorAll<HTMLLinkElement>("link[data-palette-icon]")) {
+        const href = new URL(`favicon-${icon}.${link.dataset.paletteIcon}`, link.href).href;
+        if (link.href !== href) link.href = href;
+      }
     };
     apply();
     if (mode === "system") {

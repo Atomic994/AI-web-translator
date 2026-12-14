@@ -1,6 +1,6 @@
 services:
   transstack:
-    image: ${TRANSSTACK_IMAGE:-ghcr.io/atomic994/transstack}:${TRANSSTACK_VERSION:-0.5.2}
+    image: ${TRANSSTACK_IMAGE:-ghcr.io/atomic994/transstack}:${TRANSSTACK_VERSION:-0.6.0}
     build:
       context: .
     restart: unless-stopped

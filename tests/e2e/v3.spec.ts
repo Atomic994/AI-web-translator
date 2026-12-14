@@ -7,9 +7,9 @@ import { localLoginCovers } from "../../src/lib/loginBackground.ts";
 
 const origin = "http://localhost:5270";
 const headers = { Origin: origin };
-const localCover = "**/login-cover/*.webp";
+const localCover = "**/login-cover/*.svg";
 const remoteCover = "https://images.unsplash.com/**";
-const coverFixture = "public/login-cover/between-languages-960.webp";
+const coverFixture = "tests/unsplash-cover.webp";
 const adminState = { name: "translator", value: browserAdminSession, url: origin };
 const html = (page: Page) => page.locator("html");
 
@@ -76,13 +76,13 @@ test("auth splits at 768 pixels, fetches one desktop asset and tolerates missing
     photos.length = 0;
     await page.goto("/login");
     const cover = page.locator(".auth-backdrop img");
-    await expect(cover).toHaveAttribute("src", new RegExp(`/login-cover/${name}-`));
+    await expect(cover).toHaveAttribute("src", `/login-cover/${name}.svg`);
     await expect.poll(() => cover.evaluate(image => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
     expect(photos).toHaveLength(1);
     expect((await page.locator(".auth-backdrop").boundingBox())?.width).toBeCloseTo(Math.min(width * 0.6, width - 340), 0);
     expect((await page.getByRole("heading", { level: 1 }).boundingBox())?.width).toBeLessThanOrEqual(334);
   }
-  await page.route("**/login-cover/reading-desk-*.webp", route => route.abort());
+  await page.route("**/login-cover/reading-desk.svg", route => route.abort());
   await page.reload();
   await expect(page.locator(".auth-backdrop img")).toHaveAttribute("src", /coastal-lines/);
   await page.route(localCover, route => route.abort());
@@ -150,16 +150,24 @@ test("auth handles closed registration, bad credentials and a one-time password 
 test("classic is the default, explicit palettes survive refresh and account switching", async ({ page, playwright }) => {
   const admin = await adminRequest(playwright);
   try {
-    await page.addInitScript(() => {
-      if (!localStorage.getItem("translator.appearance.guest")) localStorage.setItem("translator.appearance.guest", "sand");
-    });
     await page.goto("/login");
-    await expect(html(page)).toHaveAttribute("data-palette", "sand");
+    const icon = page.locator('link[data-palette-icon="svg"]');
+    const fallbackIcon = page.locator('link[data-palette-icon="png"]');
+    await expect(html(page)).toHaveAttribute("data-palette", "classic");
+    await expect(page.getByRole("heading", { name: "Sign in" })).toHaveCSS("color", "rgb(8, 66, 160)");
+    await expect(icon).toHaveAttribute("href", /favicon-classic\.svg$/);
+    const guestTheme = page.getByRole("combobox", { name: "Theme", exact: true });
+    await expect(guestTheme.locator("option")).toHaveCount(9);
+    await guestTheme.selectOption("rose");
+    await page.reload();
+    await expect(html(page)).toHaveAttribute("data-palette", "rose");
+    await expect(page.getByRole("heading", { name: "Sign in" })).toHaveCSS("color", "rgb(161, 55, 96)");
+    await expect(fallbackIcon).toHaveAttribute("href", /favicon-rose\.png$/);
     const accountA = await createMember(page, admin);
     await page.goto("/settings?section=appearance");
     const theme = (name: string) => page.getByRole("button", { name, exact: true });
     const saved = page.getByRole("status").filter({ hasText: /^Saved$/ });
-    await expect(page.getByRole("group", { name: "Theme", exact: true }).getByRole("button")).toHaveCount(7);
+    await expect(page.getByRole("group", { name: "Theme", exact: true }).getByRole("button")).toHaveCount(9);
     await page.emulateMedia({ colorScheme: "dark" });
     await expect(html(page)).toHaveAttribute("data-palette", "classic");
     await expect(html(page)).not.toHaveClass("dark");
@@ -168,17 +176,22 @@ test("classic is the default, explicit palettes survive refresh and account swit
     await page.reload();
     await expect(html(page)).toHaveAttribute("data-palette", "system");
     await expect(html(page)).toHaveClass("dark");
+    await expect(icon).toHaveAttribute("href", /favicon-dark\.svg$/);
     await page.emulateMedia({ colorScheme: "light" });
     await expect(html(page)).not.toHaveClass("dark");
     for (const [name, palette, dark] of [
       ["Light · Lavender", "lavender", false], ["Dark", "dark", true], ["Sage", "sage", false],
       ["Warm sand", "sand", false], ["Midnight blue", "midnight", true],
+      ["Rose", "rose", false], ["Ocean teal", "ocean", false],
     ] as const) {
       await theme(name).click();
       await expect(saved).toBeVisible();
       await expect(html(page)).toHaveAttribute("data-palette", palette);
       await expect.poll(() => html(page).evaluate(node => node.classList.contains("dark"))).toBe(dark);
       await expect(theme(name)).toHaveAttribute("aria-pressed", "true");
+      await expect(icon).toHaveAttribute("href", new RegExp(`favicon-${palette}\\.svg$`));
+      const asset = await page.request.get((await icon.getAttribute("href"))!);
+      expect(asset.headers()["content-type"]).toMatch(/image\/svg\+xml/);
     }
     await page.emulateMedia({ colorScheme: "dark" });
     await theme("Sage").click();
@@ -196,19 +209,13 @@ test("classic is the default, explicit palettes survive refresh and account swit
     await theme("Midnight blue").click();
     await expect(saved).toBeVisible();
 
-    const modes = page.getByRole("group", { name: "Workspace background" });
-    for (const option of ["Solid", "Gradient"]) {
-      await modes.getByRole("button", { name: option, exact: true }).click();
-      await expect(page.locator(".wallpaper-preview .workspace-wallpaper")).toBeVisible();
-    }
-    await modes.getByRole("button", { name: "Image", exact: true }).click();
-    const file = page.locator("input[type=file]");
-    await file.setInputFiles({ name: "invalid.png", mimeType: "image/png", buffer: Buffer.from("invalid") });
-    await expect(page.getByRole("alert")).toContainText("Choose a readable");
-    await file.setInputFiles(coverFixture);
-    await expect(page.locator(".wallpaper-preview .workspace-wallpaper")).toHaveAttribute("style", /data:image\/webp/);
+    await expect(page.getByRole("heading", { name: "Workspace background" })).toHaveCount(0);
+    const userId = (await (await page.request.get("/api/auth/me")).json()).id;
+    await page.evaluate(id => localStorage.setItem(`translator.appearance.${id}`, JSON.stringify({
+      palette: "midnight", wallpaper: { kind: "solid", color: "#ff0000", strength: 35 },
+    })), userId);
     await page.getByRole("link", { name: "Close settings" }).click();
-    await expect(page.locator(".workspace-main .workspace-wallpaper")).toHaveCount(1);
+    await expect(page.locator(".workspace-main .workspace-wallpaper")).toHaveCount(0);
     await page.reload();
     await expect(html(page)).toHaveAttribute("data-palette", "midnight");
     const secondTab = await page.context().newPage();
@@ -217,9 +224,10 @@ test("classic is the default, explicit palettes survive refresh and account swit
     await page.getByRole("button", { name: `Account menu for ${accountA}` }).click();
     await page.getByRole("menuitem", { name: "Sign out" }).click();
     await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
-    await expect(html(page)).toHaveAttribute("data-palette", "sand");
+    await expect(html(page)).toHaveAttribute("data-palette", "midnight");
+    await expect(icon).toHaveAttribute("href", /favicon-midnight\.svg$/);
     await expect(secondTab.getByRole("heading", { name: "Sign in" })).toBeVisible();
-    await expect(html(secondTab)).toHaveAttribute("data-palette", "sand");
+    await expect(html(secondTab)).toHaveAttribute("data-palette", "midnight");
     await secondTab.close();
 
     const accountB = await createMember(page, admin);
@@ -382,8 +390,10 @@ test("startup works with storage disabled and at 320px in Chinese and RTL", asyn
   });
   await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
   await page.goto("/login");
-  await expect(html(page)).toHaveClass("dark");
+  await expect(html(page)).toHaveAttribute("data-palette", "classic");
   const colors = page.getByRole("combobox", { name: "Theme", exact: true });
+  await colors.selectOption("system");
+  await expect(html(page)).toHaveClass("dark");
   await colors.selectOption("lavender");
   await expect(html(page)).toHaveAttribute("data-palette", "lavender");
   await expect(html(page)).not.toHaveClass("dark");
@@ -604,11 +614,11 @@ test("Unsplash coexists with built-in previews and falls back on CDN errors and 
     expect(images[0]).toContain("ixid=fixture-tracking");
     mode = "broken";
     await login.reload();
-    await expect(login.locator(".auth-image")).toHaveAttribute("src", /\/login-cover\/between-languages-/);
+    await expect(login.locator(".auth-image")).toHaveAttribute("src", /\/login-cover\/between-languages\.svg/);
     expect(images).toHaveLength(2);
     mode = "slow";
     await login.reload({ waitUntil: "domcontentloaded" });
-    await expect(login.locator(".auth-image")).toHaveAttribute("src", /\/login-cover\/reading-desk-/);
+    await expect(login.locator(".auth-image")).toHaveAttribute("src", /\/login-cover\/reading-desk\.svg/);
     await expect(login.getByRole("link", { name: "Fixture Photographer" })).toHaveCount(0);
     release();
     await signIn(login, "e2e-admin");

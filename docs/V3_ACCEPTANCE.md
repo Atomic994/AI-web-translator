@@ -57,10 +57,10 @@
 
 本地图库继续扩充至 10 张，新增《海岸线》《夜行列车》《田野笔记》《纸上桥梁》《城市来信》《缓潮》《红线》《清晨索引》。八张新封面由同一脚本绘制原创图案与排版，母版均为 1920×2400，新封面的最高分辨率 WebP 为 60,814–82,432 B。全部十张额外生成 320×400 WebP 缩略图供后台图库读取。
 
-封面文件放在 `public/login-cover/`，避免 Nginx 把认证页面 `/login` 识别成静态目录。桌面使用 `object-fit: cover`、焦点 `center 49%`，按容器半屏宽度和竖图撑满可用高度所需的宽度中较大一项选择档位。实拍中 768、1440、1920 px 宽的 DPR 2 页面各请求一张图，分别选择 1920、1440、1920 px 档位。以 Pillow 重新生成时，指定同款系统字体可复现构图。
+封面文件放在 `public/login-cover/`，避免 Nginx 把认证页面 `/login` 识别成静态目录。桌面使用 `object-fit: cover`、焦点 `center 49%`，按容器半屏宽度和竖图撑满可用高度所需的宽度中较大一项选择档位。实拍中 768、1440、1920 px 宽的 DPR 2 页面各请求一张图，分别选择 1920、1440、1920 px 档位。这些尺寸和实拍记录属于原 WebP 版本。自 `v0.6.0` 起，同目录的十张本地封面改用原创 SVG，保持 4:5 比例和裁切焦点，可用 Python 标准库重新生成。
 
 ```powershell
-python scripts/generate-login-cover.py --serif C:/Windows/Fonts/georgia.ttf --sans C:/Windows/Fonts/segoeui.ttf
+python scripts/generate-login-cover.py
 ```
 
 ## 本地运行与逐页复核

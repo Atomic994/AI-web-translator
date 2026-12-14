@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="2400" viewBox="0 0 1920 2400">
+  <defs>
+    <radialGradient id="light" cx="20%" cy="16%" r="83%">
+      <stop stop-color="#41614f"/>
+      <stop offset="1" stop-color="#1b2f28"/>
+    </radialGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="150%" height="160%" color-interpolation-filters="sRGB">
+      <feDropShadow dx="21" dy="37" stdDeviation="26" flood-color="#101b17" flood-opacity=".35"/>
+    </filter>
+  </defs>
+  <rect width="1920" height="2400" fill="url(#light)"/>
+  <g transform="translate(620 655) rotate(-13 480 695)">
+    <rect width="960" height="1390" fill="#8ba797" filter="url(#shadow)"/>
+    <path d="M110 202H838 M110 246H838 M110 290H838 M110 334H838 M110 378H838 M110 422H838 M110 466H838 M110 510H838 M110 554H838 M110 598H838 M110 642H838 M110 686H838 M110 730H838 M110 774H838 M110 818H838 M110 862H838 M110 906H838 M110 950H838 M110 994H838 M110 1038H838 M110 1082H838 M110 1126H838 M110 1170H838 M110 1214H838 M110 1258H838" fill="none" stroke="#688578" stroke-width="2"/>
+  </g>
+  <g transform="translate(830 885) rotate(15 430 645)">
+    <rect width="860" height="1290" fill="#d4aa98" filter="url(#shadow)"/>
+    <path d="M70 80H800 M70 123H800 M70 166H800 M70 209H800 M70 252H800 M70 295H800 M70 338H800 M70 381H800 M70 424H800 M70 467H800 M70 510H800 M70 553H800 M70 596H800 M70 639H800 M70 682H800 M70 725H800 M70 768H800 M70 811H800 M70 854H800 M70 897H800 M70 940H800 M70 983H800 M70 1026H800 M70 1069H800 M70 1112H800 M70 1155H800 M70 1198H800" fill="none" stroke="#c49784" stroke-width="2"/><path d="M70 80V1205 M113 80V1205 M156 80V1205 M199 80V1205 M242 80V1205 M285 80V1205 M328 80V1205 M371 80V1205 M414 80V1205 M457 80V1205 M500 80V1205 M543 80V1205 M586 80V1205 M629 80V1205 M672 80V1205 M715 80V1205 M758 80V1205" fill="none" stroke="#c49784" stroke-width="2"/>
+  </g>
+  <g transform="translate(430 560) rotate(6 510 670)">
+    <rect width="1020" height="1340" fill="#efe6ce" filter="url(#shadow)"/>
+    <path d="M115 187H910 M116 672H910" fill="none" stroke="#b1a98f" stroke-width="2"/><text x="118" y="245" font-family="system-ui, sans-serif" font-size="28" fill="#5f6c5c">N O T E S   O N   T R A N S L A T I O N</text><text x="114" y="440" font-family="Georgia, serif" font-size="118" fill="#273e34">Across</text><text x="114" y="568" font-family="Georgia, serif" font-size="118" fill="#273e34">languages</text><text x="118" y="755" font-family="Georgia, serif" font-size="34" fill="#4c5849">Words travel from one voice to another.</text><text x="118" y="813" font-family="Georgia, serif" font-size="34" fill="#4c5849">Their meaning lives in the details.</text><text x="118" y="871" font-family="Georgia, serif" font-size="34" fill="#4c5849">Lire, comprendre, traduire.</text><text x="168" y="1190" font-family="system-ui, sans-serif" font-size="28" fill="#5f6c5c">R E A D   /   T R A N S L A T E</text>
+  </g>
+
+</svg>

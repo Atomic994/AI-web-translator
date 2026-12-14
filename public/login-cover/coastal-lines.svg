@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="2400" viewBox="0 0 1920 2400">
+  <defs>
+    <radialGradient id="light" cx="20%" cy="16%" r="83%">
+      <stop stop-color="#85a7ab"/>
+      <stop offset="1" stop-color="#253a51"/>
+    </radialGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="150%" height="160%" color-interpolation-filters="sRGB">
+      <feDropShadow dx="21" dy="37" stdDeviation="26" flood-color="#101b17" flood-opacity=".35"/>
+    </filter>
+  </defs>
+  <rect width="1920" height="2400" fill="url(#light)"/>
+  <g transform="translate(490 560) rotate(13 520 700)">
+    <rect width="1040" height="1400" fill="#deb17a" filter="url(#shadow)"/>
+  </g>
+  <g transform="translate(409 475) rotate(-5 527 695)">
+    <rect width="1054" height="1390" fill="#f0e8d5" filter="url(#shadow)"/>
+    <g transform="translate(76 121)"><rect x="0" y="0" width="900" height="830" rx="0" fill="#85a7ab"/><circle cx="695" cy="192" r="70" fill="#deb17a"/><path d="M0 760L280 342 528 745 689 460 900 714V830H0Z" fill="#253a51" stroke="none" stroke-width="0"/><path d="M0 830L421 597 900 775V830Z" fill="#deb17a" stroke="none" stroke-width="0"/></g><path d="M76 1058H978" fill="none" stroke="#85a7ab" stroke-width="2"/><text x="77" y="1210" font-family="Georgia, serif" font-size="112" fill="#253a51">Coastal lines</text><text x="80" y="1310" font-family="system-ui, sans-serif" font-size="32" fill="#253a51">Words mark the edge of familiar shores.</text>
+  </g>
+
+</svg>

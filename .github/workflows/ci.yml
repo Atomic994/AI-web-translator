@@ -46,6 +46,8 @@ jobs:
           EDITION: ${{ matrix.edition }}
           TRANSSTACK_IMAGE: transstack-ci
           TRANSSTACK_VERSION: dev
+          TRANSSTACK_LOCAL_IMAGE: transstack-local-ci
+          TRANSSTACK_LOCAL_VERSION: dev
         run: |
           if [[ "$EDITION" == server ]]; then
             mkdir -p secrets

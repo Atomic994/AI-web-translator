@@ -6,12 +6,8 @@ export const localLoginCovers = [
 ] as const;
 export type LocalLoginCover = typeof localLoginCovers[number];
 
-export function localLoginSrc(cover: LocalLoginCover, width = 960) {
-  return `/login-cover/${cover}-${width}.webp`;
-}
-
-export function localLoginSrcSet(cover: LocalLoginCover) {
-  return [960, 1440, 1920].map(width => `${localLoginSrc(cover, width)} ${width}w`).join(", ");
+export function localLoginSrc(cover: LocalLoginCover) {
+  return `/login-cover/${cover}.svg`;
 }
 
 export function sizedLoginPhoto(photo: LoginPhoto, width: number) {

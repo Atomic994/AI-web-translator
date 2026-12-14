@@ -180,6 +180,16 @@ test("language menus search both sides and stay usable on a narrow screen", asyn
   await search.press("Enter");
   await expect(target).toHaveAccessibleName("Target language: Canadian French");
   await expect(expand).toBeFocused();
+
+  const targetSide = page.locator('[data-language-side="target"]');
+  const underline = targetSide.locator(".language-indicator");
+  await expect(underline).toHaveCSS("transition-property", "transform, width");
+  await expect.poll(async () => Math.abs((await underline.boundingBox())!.x - (await target.boundingBox())!.x)).toBeLessThan(1);
+  const previousX = (await underline.boundingBox())!.x;
+  await targetSide.getByRole("button", { name: "English", exact: true }).click();
+  await expect(target).toHaveAccessibleName("Target language: English");
+  await expect.poll(async () => Math.abs((await underline.boundingBox())!.x - (await target.boundingBox())!.x)).toBeLessThan(1);
+  expect((await underline.boundingBox())!.x).toBeLessThan(previousX);
 });
 
 test("domain labels follow the interface language while custom names and request ids are preserved", async ({ page, baseURL }) => {

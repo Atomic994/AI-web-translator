@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, Navigate, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { api, ApiError, humanError } from "@/lib/api";
-import { saveAccountAppearance, wallpaperImage, type Palette } from "@/lib/appearance";
+import { saveAccountPalette, type Palette } from "@/lib/appearance";
 import { useThemeStore } from "@/stores/theme.store";
 import AdminSetupForm from "@/features/auth/AdminSetupForm";
 import AuthForm from "@/features/auth/AuthForm";
@@ -32,7 +32,6 @@ export default function AppLayout() {
   const [refresh, setRefresh] = useState(0);
   const [ending, setEnding] = useState(false);
   const [adminSetupDone, setAdminSetupDone] = useState(false);
-  const wallpaper = useThemeStore(state => state.wallpaper);
   const title = siteTitle(site?.name, i18n.language);
 
   const end = useCallback(() => {
@@ -124,7 +123,7 @@ export default function AppLayout() {
         owner.confirmedMode = prefs.theme;
         owner.themeExplicit = prefs.themeExplicit;
         if (mode) {
-          if (palette) saveAccountAppearance(owner.id, { palette });
+          if (palette) saveAccountPalette(owner.id, palette);
           if (version === owner.themeVersion) theme.activate(owner.id, prefs.theme, undefined, prefs.themeExplicit);
         }
         if (update.uiLanguage !== undefined) void i18n.changeLanguage(update.uiLanguage || navigator.language);
@@ -191,9 +190,6 @@ export default function AppLayout() {
   return <>
     {!settingsRoute && <WorkspaceHeader name={title} user={session.user} path={path} onLogout={() => void logout()} />}
     <main data-workbench={workspace || undefined} className={settingsRoute ? "main-content settings-route" : "shell main-content workspace-main"}>
-      {workspace && wallpaper.kind !== "default" && <div className="workspace-wallpaper" aria-hidden="true" style={{
-        "--wallpaper": wallpaperImage(wallpaper), "--wallpaper-opacity": wallpaper.strength / 100,
-      } as CSSProperties} />}
       {displayError}
       <WorkspaceSectionNav path={path} />
       {adminDenied

@@ -138,7 +138,7 @@ export default function SettingsPage() {
     onSelect={id => setQuery({ section: id })} onBack={() => setQuery({})}>
     {message && <p className={message.failed ? "notice error" : "settings-status"} role={message.failed ? "alert" : "status"}>{message.text}</p>}
     {section === "appearance" && <>
-      <AppearanceSettings choose={palette => void update({ theme: palettes[palette].mode }, palette)} reset={() => update({ theme: "light" }, "classic")} />
+      <AppearanceSettings choose={palette => void update({ theme: palettes[palette].mode }, palette)} reset={() => void update({ theme: "light" }, "classic")} />
       <div className="surface settings-card form-stack"><label>{a("language")}<select value={values.uiLanguage}
         onChange={event => void update({ uiLanguage: event.target.value })}>
         {uiLocales.map(code => <option key={code} value={code}>{code ? new Intl.DisplayNames([code], { type: "language" }).of(code) : a("browserDefault")}</option>)}

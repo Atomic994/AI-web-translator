@@ -1,11 +1,10 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
-import { localLoginCovers, localLoginSrc, localLoginSrcSet, sizedLoginPhoto } from "@/lib/loginBackground";
+import { localLoginCovers, localLoginSrc, sizedLoginPhoto } from "@/lib/loginBackground";
 import type { LoginPhoto } from "../../../shared/loginBackground";
 
 const desktop = "(min-width: 768px)";
 const panelWidth = "min(60vw, calc(100vw - 340px))";
-const localSizes = `max(${panelWidth}, 80vh)`;
 const rotationKey = "translator.login-cover.next";
 const isDesktop = () => window.matchMedia(desktop).matches;
 function subscribe(callback: () => void) {
@@ -40,7 +39,7 @@ function LocalLoginImage() {
   if (start === undefined || attempt >= localLoginCovers.length) return null;
   const cover = localLoginCovers[(start + attempt) % localLoginCovers.length];
   return <img key={cover} className="auth-image" alt="" decoding="async"
-    sizes={localSizes} srcSet={localLoginSrcSet(cover)} src={localLoginSrc(cover)}
+    src={localLoginSrc(cover)}
     onError={() => setAttempt(index => index + 1)} />;
 }
 

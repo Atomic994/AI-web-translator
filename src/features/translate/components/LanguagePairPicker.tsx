@@ -1,4 +1,4 @@
-import { useId, useMemo, useRef, useState } from "react";
+import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ArrowLeftRight, Check, ChevronDown, Search } from "lucide-react";
 import { Popover } from "radix-ui";
 import { useTranslation } from "react-i18next";
@@ -19,6 +19,8 @@ interface Props {
 
 const normalize = (value: string) => value.normalize("NFKD").replace(/\p{Mark}/gu, "")
   .replace(/[\s_-]+/gu, " ").trim().toLowerCase();
+const noRecent: string[] = [];
+const shortcuts = { source: ["auto", "en", "zh-CN"], target: ["en", "zh-CN", "es"] };
 
 function searchRank(terms: string[], query: string) {
   if (terms.includes(query)) return 0;
@@ -26,11 +28,12 @@ function searchRank(terms: string[], query: string) {
   return terms.some(value => value.includes(query)) ? 2 : -1;
 }
 
-export default function LanguagePairPicker({ source, target, onSourceChange, onTargetChange, recentSource = [], recentTarget = [], disabled, quick, swap }: Props) {
+export default function LanguagePairPicker({ source, target, onSourceChange, onTargetChange, recentSource = noRecent, recentTarget = noRecent, disabled, quick, swap }: Props) {
   const { t, i18n } = useTranslation();
   const id = useId();
   const bar = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
+  const triggerSide = useRef<Side>(null);
   const input = useRef<HTMLInputElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const results = useRef<HTMLDivElement>(null);
@@ -56,6 +59,25 @@ export default function LanguagePairPicker({ source, target, onSourceChange, onT
     .filter(result => result.rank >= 0).sort((a, b) => a.rank - b.rank).map(result => result.language)
     : available.filter(language => !recent.includes(language));
 
+  useLayoutEffect(() => {
+    const sides = Array.from(bar.current?.querySelectorAll<HTMLDivElement>(".language-side") ?? []);
+    const measure = () => {
+      for (const group of sides) {
+        const button = group.querySelector<HTMLButtonElement>(".language-trigger");
+        if (!button) continue;
+        group.style.setProperty("--language-indicator-x", `${button.offsetLeft}px`);
+        group.style.setProperty("--language-indicator-width", `${button.offsetWidth}px`);
+      }
+    };
+    measure();
+    const resize = new ResizeObserver(measure);
+    for (const group of sides) {
+      resize.observe(group);
+      for (const button of group.querySelectorAll("button")) resize.observe(button);
+    }
+    return () => resize.disconnect();
+  }, [source, target, recentSource, recentTarget, quick, i18n.language]);
+
   function focusPanel() {
     if (window.matchMedia("(pointer: coarse)").matches) heading.current?.focus({ preventScroll: true });
     else input.current?.focus({ preventScroll: true });
@@ -75,6 +97,7 @@ export default function LanguagePairPicker({ source, target, onSourceChange, onT
       disabled,
       onClick: (event: React.MouseEvent<HTMLButtonElement>) => {
         trigger.current = event.currentTarget;
+        triggerSide.current = next;
         restoreFocus.current = true;
         setKeyword("");
         setSide(side === next ? null : next);
@@ -86,24 +109,25 @@ export default function LanguagePairPicker({ source, target, onSourceChange, onT
     };
   }
   function languageSide(next: Side, code: string, recent: string[]) {
-    const label = labelFor(code);
-    const hasDetect = next === "source" && code !== "auto";
-    const shortcuts = [...new Set([...recent, "en", "zh-CN", "es"])]
-      .filter(item => item !== code && item !== "auto").slice(0, 2);
-    const shortcut = (item: string) => <button key={item} type="button" disabled={disabled} className="language-shortcut"
-      title={labelFor(item)} onClick={() => { setSide(null); (next === "source" ? onSourceChange : onTargetChange)(item); }}>
-      {labelFor(item)}
-    </button>;
-    return <div className="language-side">
-      {quick && hasDetect && shortcut("auto")}
-      <button type="button" className="language-trigger" aria-label={`${text(next)}: ${label}`} title={label}
-        {...pickerAttributes(next)}>
-        <span>{label}</span>
-        <ChevronDown size={16} aria-hidden="true" />
-      </button>
-      {quick && shortcuts.map(shortcut)}
+    const pinned = shortcuts[next];
+    const extra = pinned.includes(code) ? recent.find(item => !pinned.includes(item) && item !== "auto") : code;
+    const items = quick ? [...pinned, ...(extra ? [extra] : [])] : [code];
+    return <div className="language-side" data-language-side={next}>
+      {items.map(item => {
+        const label = labelFor(item);
+        if (item === code) return <button key={item} type="button" className="language-trigger"
+          aria-label={`${text(next)}: ${label}`} title={label} {...pickerAttributes(next)}>
+          <span>{label}</span>
+          <ChevronDown size={16} aria-hidden="true" />
+        </button>;
+        return <button key={item} type="button" disabled={disabled} className="language-shortcut"
+          title={label} onClick={() => { setSide(null); (next === "source" ? onSourceChange : onTargetChange)(item); }}>
+          {label}
+        </button>;
+      })}
       {quick && <button type="button" className="language-more" aria-label={text(next === "source" ? "chooseSource" : "chooseTarget")}
         {...pickerAttributes(next)}><ChevronDown size={17} aria-hidden="true" /></button>}
+      <span className="language-indicator" aria-hidden="true" />
     </div>;
   }
   const languageOptions = (options: typeof languageNames) => options.map(item => <button type="button" key={item.code}
@@ -124,7 +148,13 @@ export default function LanguagePairPicker({ source, target, onSourceChange, onT
     <Popover.Portal>
       <Popover.Content id={id} className="language-picker" aria-labelledby={`${id}-title`} align="start" sideOffset={0} collisionPadding={8}
         onOpenAutoFocus={event => { event.preventDefault(); focusPanel(); }}
-        onCloseAutoFocus={event => { event.preventDefault(); if (restoreFocus.current) trigger.current?.focus(); }}
+        onCloseAutoFocus={event => {
+          event.preventDefault();
+          if (!restoreFocus.current) return;
+          const opener = trigger.current;
+          if (opener?.isConnected && opener.hasAttribute("data-picker-side")) opener.focus();
+          else bar.current?.querySelector<HTMLButtonElement>(`.language-trigger[data-picker-side="${triggerSide.current}"]`)?.focus();
+        }}
         onInteractOutside={event => {
           const target = event.detail.originalEvent.target;
           if (target instanceof Element && bar.current?.contains(target) && target.closest("[data-picker-side]")) event.preventDefault();

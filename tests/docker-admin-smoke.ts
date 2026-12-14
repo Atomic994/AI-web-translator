@@ -21,12 +21,15 @@ export async function verifyDockerSite(origin: string) {
       assert.match(asset.headers.get("Cache-Control") ?? "", /immutable/);
     }
   }
-  for (const [path, mime] of [["/theme-init.js", /javascript/], ["/login-cover/between-languages-960.webp", /image\/webp/]] as const) {
+  for (const [path, mime] of [
+    ["/theme-init.js", /javascript/], ["/login-cover/between-languages.svg", /image\/svg\+xml/],
+    ["/favicon-ocean.svg", /image\/svg\+xml/], ["/favicon-rose.png", /image\/png/],
+  ] as const) {
     const asset = await fetch(origin + path, { method: "HEAD" });
     assert.equal(asset.status, 200);
     assert.match(asset.headers.get("Content-Type") ?? "", mime);
   }
-  for (const path of ["/assets/missing.mjs", "/login-cover/missing.webp", "/_headers"]) {
+  for (const path of ["/assets/missing.mjs", "/login-cover/missing.svg", "/_headers"]) {
     assert.equal((await fetch(origin + path)).status, 404);
   }
   console.info("Docker web entry, browser routes, asset types, caching, and CSP passed.");

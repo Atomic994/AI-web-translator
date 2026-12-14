@@ -60,6 +60,14 @@
   --background: #f7f1e8; --card: #fffbf5; --muted: #f2e8da;
   --foreground: #3e2c20; --muted-foreground: #665146; --border: #e3d5c5; --primary: #895435;
 }
+:root[data-palette="rose"] {
+  --background: #fff5f7; --card: #fffbfc; --muted: #f7e7ed;
+  --foreground: #3e2330; --muted-foreground: #70505f; --border: #e7cdd8; --primary: #a13760;
+}
+:root[data-palette="ocean"] {
+  --background: #edf8f9; --card: #f8feff; --muted: #e0f0f3;
+  --foreground: #193339; --muted-foreground: #406069; --border: #c9e1e6; --primary: #126776;
+}
 :root.dark {
   color-scheme: dark;
   --background: #171513; --card: #211e1b; --muted: #2c2722;
