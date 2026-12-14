@@ -171,7 +171,7 @@ test("classic is the default, explicit palettes survive refresh and account swit
     await page.emulateMedia({ colorScheme: "dark" });
     await expect(html(page)).toHaveAttribute("data-palette", "classic");
     await expect(html(page)).not.toHaveClass("dark");
-    await theme("Follow system").click();
+    await theme("Warm orange").click();
     await expect(saved).toBeVisible();
     await page.reload();
     await expect(html(page)).toHaveAttribute("data-palette", "system");
@@ -281,6 +281,29 @@ test("classic is the default, explicit palettes survive refresh and account swit
   } finally { await admin.dispose(); }
 });
 
+test("a theme chosen before sign-in is applied and saved to the signing-in account", async ({ page, playwright }) => {
+  const admin = await adminRequest(playwright);
+  try {
+    const username = await createMember(page, admin);
+    expect((await page.request.post("/api/auth/logout", { headers })).ok()).toBeTruthy();
+    await page.goto("/login");
+    await page.getByRole("combobox", { name: "Theme", exact: true }).selectOption("ocean");
+    await page.reload();
+    await expect(html(page)).toHaveAttribute("data-palette", "ocean");
+    await signIn(page, username);
+    await expect(page.getByRole("heading", { name: "Text translation" })).toBeVisible();
+    await expect(html(page)).toHaveAttribute("data-palette", "ocean");
+    await expect(page.locator('link[data-palette-icon="svg"]')).toHaveAttribute("href", /favicon-ocean\.svg$/);
+    await page.reload();
+    await expect(html(page)).toHaveAttribute("data-palette", "ocean");
+    await page.getByRole("button", { name: `Account menu for ${username}` }).click();
+    await page.getByRole("menuitem", { name: "Sign out" }).click();
+    await signIn(page, username);
+    await expect(page.getByRole("heading", { name: "Text translation" })).toBeVisible();
+    await expect(html(page)).toHaveAttribute("data-palette", "ocean");
+  } finally { await admin.dispose(); }
+});
+
 test("mobile settings save Classic light against the older preferences API", async ({ page, playwright }) => {
   const admin = await adminRequest(playwright);
   try {
@@ -297,7 +320,7 @@ test("mobile settings save Classic light against the older preferences API", asy
       await route.fulfill({ response, json });
     });
     await page.goto("/settings?section=appearance");
-    await expect(page.getByRole("button", { name: "Follow system", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("button", { name: "Warm orange", exact: true })).toHaveAttribute("aria-pressed", "true");
     const classic = page.getByRole("button", { name: "Classic light", exact: true });
     await classic.click();
     await expect(page.getByRole("status").filter({ hasText: /^Saved$/ })).toBeVisible();

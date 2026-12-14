@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { localEdition } from "@/deployment";
-import { isPalette, matchingPalette, readAccountPalette, readGuestPalette,
+import { isPalette, matchingPalette, readAccountPalette, readGuestPalette, rememberSignInPalette,
   saveGuestPalette, saveSessionPalette, type Palette, type ThemeMode } from "@/lib/appearance";
 
 interface ThemeState {
@@ -20,6 +20,7 @@ export const useThemeStore = create<ThemeState>((set, get) => ({
   selectGuest(palette) {
     if (get().account !== null) return;
     saveGuestPalette(palette);
+    rememberSignInPalette(palette);
     set({ palette });
   },
   activate(id, mode, preview, explicit = true) {

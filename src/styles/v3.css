@@ -47,6 +47,7 @@
 .settings-sidebar { padding: 12px; overflow: auto; overscroll-behavior: contain; background: var(--background); border-inline-end: 1px solid var(--border); }
 .main-content .settings-category { display: flex; width: 100%; min-height: 44px; margin-block-end: 4px; justify-content: flex-start; text-align: start; padding: 10px 12px; gap: 9px; border: 1px solid transparent; border-radius: 12px; background: transparent; font-size: .91rem; font-weight: 580; }
 .settings-category svg { flex: none; }
+.main-content .settings-category, .main-content .theme-card { transition: color 150ms ease, background-color 150ms ease, outline-color 150ms ease; }
 .main-content .settings-category[aria-current="page"], .site-settings-nav button[aria-current="page"] { background: var(--accent); color: var(--primary); font-weight: 680; }
 .category-arrow, .main-content .settings-back { display: none; }
 [dir=rtl] .directional { transform: scaleX(-1); }

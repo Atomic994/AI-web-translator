@@ -15,8 +15,10 @@ export type Palette = keyof typeof palettes;
 export const paletteIds = Object.keys(palettes) as Palette[];
 
 const guestKey = "translator.appearance.guest";
+const signInChoiceKey = "translator.appearance.sign-in";
 const accountKey = (id: string) => `translator.appearance.${id}`;
 const memory = new Map<string, string>();
+let signInChoice: Palette | undefined;
 
 function readStorage(key: string) {
   if (memory.has(key)) return memory.get(key);
@@ -46,6 +48,22 @@ export function readGuestPalette(): Palette {
   }
 }
 export const saveGuestPalette = (palette: Palette) => writeStorage(guestKey, palette);
+
+export function rememberSignInPalette(palette: Palette) {
+  signInChoice = palette;
+  try { sessionStorage.setItem(signInChoiceKey, palette); } catch { /* Keep the choice in this page. */ }
+}
+
+export function takeSignInPalette(): Palette | undefined {
+  let choice = signInChoice;
+  signInChoice = undefined;
+  try {
+    const saved = sessionStorage.getItem(signInChoiceKey);
+    if (!choice && isPalette(saved)) choice = saved;
+    sessionStorage.removeItem(signInChoiceKey);
+  } catch { /* Return the in-memory choice. */ }
+  return choice;
+}
 
 export function saveSessionPalette(palette?: Palette) {
   try {

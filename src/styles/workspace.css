@@ -37,6 +37,7 @@
   font-size: .91rem;
   font-weight: 600;
   text-align: center;
+  transition: color 150ms ease, background-color 150ms ease;
 }
 .workspace-primary-nav a:hover,
 .main-content .workspace-section-nav a:hover,
@@ -59,6 +60,7 @@
   color: var(--foreground);
   background: var(--card);
   cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease;
 }
 .account-trigger:hover, .account-trigger[data-state=open] { background: var(--muted); }
 .account-trigger > svg, .account-avatar { flex: none; }
@@ -78,6 +80,13 @@
   border: 1px solid var(--border);
   box-shadow: 0 12px 30px rgb(0 0 0 / 14%);
   z-index: 50;
+}
+:is(.account-menu, .language-picker, .translation-options-menu)[data-state=open] {
+  animation: popup-enter 230ms cubic-bezier(.2, .7, .25, 1);
+}
+:is(.account-menu, .language-picker, .translation-options-menu)[data-state=closed] {
+  animation: popup-leave 110ms ease-in both;
+  pointer-events: none;
 }
 .account-menu { width: min(225px, calc(100vw - 20px)); border-radius: 12px; padding: 5px; overflow-wrap: anywhere; }
 .account-menu-label { display: grid; gap: 3px; padding: 9px 11px; }
@@ -121,7 +130,14 @@
   background: var(--card);
   border-inline-end: 1px solid var(--border);
   z-index: 52;
+  --drawer-closed-mask: inset(0 100% 0 0);
 }
+.tools-sidebar:dir(rtl) { --drawer-closed-mask: inset(0 0 0 100%); }
+.tools-overlay[data-state=open] { animation: overlay-enter 190ms ease-out; }
+.tools-overlay[data-state=closed] { animation: overlay-leave 150ms ease-in both; }
+.tools-sidebar[data-state=open] { animation: drawer-enter 220ms cubic-bezier(.2, .7, .25, 1); }
+.tools-sidebar[data-state=closed] { animation: drawer-leave 160ms ease-in both; }
+:is(.tools-overlay, .tools-sidebar)[data-state=closed] { pointer-events: none; }
 .tools-sidebar h2 { font-weight: 700; }
 .tools-sidebar-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-block-end: 8px; }
 .tools-sidebar a { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 10px; border-radius: 9px; }
@@ -160,6 +176,7 @@
   border-radius: 8px;
   background: transparent;
   font-size: .91rem;
+  transition: color 150ms ease, background-color 150ms ease;
 }
 .main-content .language-trigger {
   justify-content: space-between;
@@ -172,7 +189,7 @@
   position: absolute;
   inset-block-end: 0;
   inset-inline: 0;
-  height: 2px;
+  height: 3px;
   overflow: hidden;
   pointer-events: none;
 }
@@ -185,8 +202,22 @@
   border-radius: 2px;
   background: var(--primary);
   transform: translateX(var(--language-indicator-x, 0px));
-  transition: transform 220ms cubic-bezier(.2, .7, .25, 1), width 220ms cubic-bezier(.2, .7, .25, 1);
+  transform-origin: left center;
 }
+.dictionary-panel { animation: panel-enter 180ms ease-out; }
+@keyframes popup-enter { from { opacity: 0; transform: translateY(-8px); } }
+@keyframes popup-leave { to { opacity: 0; transform: translateY(-3px); } }
+@keyframes overlay-enter { from { opacity: 0; } }
+@keyframes overlay-leave { to { opacity: 0; } }
+@keyframes drawer-enter {
+  from { clip-path: var(--drawer-closed-mask); }
+  to { clip-path: inset(0); }
+}
+@keyframes drawer-leave {
+  from { clip-path: inset(0); }
+  to { clip-path: var(--drawer-closed-mask); }
+}
+@keyframes panel-enter { from { opacity: 0; transform: translateY(5px); } }
 .main-content .language-trigger[aria-expanded=true], .main-content .language-more[aria-expanded=true] { background: var(--accent); }
 .language-trigger span, .main-content .language-shortcut {
   display: block;
@@ -195,6 +226,7 @@
   white-space: nowrap;
 }
 .language-trigger svg, .language-more { flex: none; }
+.language-side button svg { transition: transform 200ms ease; }
 .language-side [aria-expanded=true] svg { transform: rotate(180deg); }
 .main-content .language-shortcut { color: var(--muted-foreground); }
 .main-content :is(.language-shortcut, .language-more) { display: none; }
@@ -262,9 +294,15 @@
   background: var(--card);
   border: 1px solid var(--border);
   border-radius: 14px;
+  transition: border-color 180ms ease, box-shadow 180ms ease;
+}
+.translation-card .translation-panel:has(> textarea:focus-visible) {
+  border-color: var(--primary);
+  box-shadow: inset 0 0 0 1px var(--primary);
 }
 .translation-card .translation-panel.translated { background: var(--muted); }
 .translation-card .translation-panel textarea { flex: 1; }
+.translation-card .translation-panel textarea:focus-visible { outline: none; }
 .main-content .translation-options-trigger { min-height: 43px; font-weight: 600; }
 .translation-options-menu {
   display: grid;

@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Eye, EyeOff } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { api, ApiError } from "@/lib/api";
+import type { Identity } from "../../../shared/contracts";
 
 type ErrorField = "form" | "username" | "confirmPassword" | "inviteCode" | "token";
 const fieldsForError: Record<string, ErrorField> = {
@@ -10,7 +11,7 @@ const fieldsForError: Record<string, ErrorField> = {
 };
 
 export default function AuthForm({ mode, registration, siteFailed, adminSetupDone, retrySite, onAuth }: {
-  mode: string; registration?: boolean; siteFailed: boolean; adminSetupDone: boolean; retrySite: () => void; onAuth: () => void;
+  mode: string; registration?: boolean; siteFailed: boolean; adminSetupDone: boolean; retrySite: () => void; onAuth: (user: Identity) => void;
 }) {
   const { t } = useTranslation();
   const register = mode === "/register";
@@ -45,9 +46,9 @@ export default function AuthForm({ mode, registration, siteFailed, adminSetupDon
     sending.current = true;
     setBusy(true);
     try {
-      await api(`/auth/${register ? "register" : reset ? "reset-password" : "login"}`, { method: "POST", body: data });
+      const user = await api<Identity>(`/auth/${register ? "register" : reset ? "reset-password" : "login"}`, { method: "POST", body: data });
       if (reset) nav("/login", { replace: true, state: { reset: true } });
-      else onAuth();
+      else onAuth(user);
     } catch (cause) {
       const code = cause instanceof ApiError ? cause.code : "network_error";
       const target = fieldsForError[code] ?? "form";
