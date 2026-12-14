@@ -139,7 +139,10 @@ test("requires a new dictionary lookup after a language change before saving", a
     const save = page.getByRole("button", { name: "Save to vocabulary", exact: true });
     await expect(language.locator('option[value="sl"]')).toHaveText("Slovene");
     await expect(language.locator('option[value="x-base64"]')).toHaveCount(0);
-    await language.selectOption("en");
+    await expect(language.locator('option[value="lzh"]')).toHaveText("Classical Chinese");
+    await expect(language.locator('option[value="zh-x-early-modern"]')).toHaveText("Early Modern Vernacular Chinese");
+    await expect(language.locator('option[value="zh-x-modern-vernacular"]')).toHaveText("Modern Vernacular Chinese");
+    await language.selectOption("zh-x-early-modern");
     await lookup.click();
     await expect(save).toBeVisible();
     await language.selectOption("ja");
@@ -156,5 +159,8 @@ test("requires a new dictionary lookup after a language change before saving", a
     await page.reload();
     await page.getByRole("button", { name: "查词", exact: true }).click();
     await expect(page.getByLabel("词条语言").locator('option[value="sl"]')).toHaveText("斯洛文尼亚语");
+    await expect(page.getByLabel("词条语言").locator('option[value="lzh"]')).toHaveText("古文");
+    await expect(page.getByLabel("词条语言").locator('option[value="zh-x-early-modern"]')).toHaveText("近代白话文");
+    await expect(page.getByLabel("词条语言").locator('option[value="zh-x-modern-vernacular"]')).toHaveText("现代白话文");
   } finally { await admin.dispose(); }
 });

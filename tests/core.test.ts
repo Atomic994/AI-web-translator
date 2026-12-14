@@ -4,6 +4,7 @@ import { readSSE } from "../shared/sse.ts";
 import { detectLanguage } from "../shared/language.ts";
 import { decryptSecret, encryptSecret, hashPassword, verifyPassword } from "../server/src/security.ts";
 import { baseURL, endpoint, workerEgress } from "../server/src/providers.ts";
+import { LANGUAGES, translationLanguages } from "../src/constants/languages.ts";
 import { masterKey, password } from "./fixtures.ts";
 
 test("SSE decodes UTF-8, split CRLF and multiple data lines without dispatching partial frames", async () => {
@@ -72,4 +73,20 @@ test("local language detection distinguishes simplified, traditional and unknown
   assert.equal(detectLanguage("これは日本語で書かれた文です。"), "ja");
   assert.equal(detectLanguage("Hi"), null);
   assert.equal(detectLanguage("This is an English sentence with natural words."), "en");
+});
+test("translation and dictionary share the Chinese writing variants without duplicate codes", () => {
+  const expected = new Map([
+    ["zh-TW", "繁體中文"],
+    ["yue", "廣東話"],
+    ["lzh", "古文"],
+    ["zh-x-early-modern", "近代白话文"],
+    ["zh-x-modern-vernacular", "现代白话文"],
+  ]);
+  for (const [code, nativeName] of expected) {
+    assert.equal(translationLanguages.find(language => language.code === code)?.nativeName, nativeName);
+  }
+  assert.ok(translationLanguages.find(language => language.code === "lzh")?.searchTerms.includes("文言文"));
+  assert.ok(translationLanguages.find(language => language.code === "zh-x-early-modern")?.searchTerms.includes("民国白话文"));
+  assert.ok(translationLanguages.find(language => language.code === "zh-x-modern-vernacular")?.searchTerms.includes("现代白话"));
+  assert.equal(new Set(LANGUAGES.map(language => language.code)).size, LANGUAGES.length);
 });

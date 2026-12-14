@@ -115,9 +115,25 @@ export const LANGUAGES: Language[] = [
   {
     code: "lzh",
     i18nKey: "languages.lzh",
-    nativeName: "文言",
-    promptName: "Literary Chinese",
-    searchTerms: ["文言文", "literary chinese", "classical chinese", "wenyan"],
+    nativeName: "古文",
+    promptName: "Classical Chinese",
+    searchTerms: ["古文", "文言", "文言文", "classical chinese", "literary chinese", "wenyan"],
+  },
+  {
+    code: "zh-x-early-modern",
+    i18nKey: "languages.zh-x-early-modern",
+    nativeName: "近代白话文",
+    promptName: "Early Modern Vernacular Chinese",
+    searchTerms: ["近代白话文", "近代白话", "民国白话文", "early modern chinese",
+      "early modern vernacular chinese", "baihua", "written vernacular chinese"],
+  },
+  {
+    code: "zh-x-modern-vernacular",
+    i18nKey: "languages.zh-x-modern-vernacular",
+    nativeName: "现代白话文",
+    promptName: "Modern Vernacular Chinese",
+    searchTerms: ["现代白话文", "现代白话", "当代白话文", "modern chinese",
+      "modern vernacular chinese", "written mandarin", "baihua"],
   },
   {
     code: "ja",

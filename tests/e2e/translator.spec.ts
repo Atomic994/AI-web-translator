@@ -95,6 +95,10 @@ test("language menus search both sides and stay usable on a narrow screen", asyn
   await expect(sourceMenu.getByRole("button", { name: "Detect language", exact: true })).toBeVisible();
   expect(await sourceMenu.getByRole("button").count()).toBeGreaterThan(100);
   await expect(search).toBeFocused();
+  await search.fill("modern vernacular");
+  await expect(sourceMenu.getByRole("button", { name: "Modern Vernacular Chinese", exact: true })).toBeVisible();
+  await search.fill("古文");
+  await expect(sourceMenu.getByRole("button", { name: "Classical Chinese", exact: true })).toBeVisible();
   await search.fill("nihongo");
   await search.press("ArrowDown");
   const japanese = sourceMenu.getByRole("button", { name: "Japanese", exact: true });

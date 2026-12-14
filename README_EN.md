@@ -6,6 +6,25 @@
 
 For the browser-only personal edition, download `docker-compose.local.yml` from the release and run `docker compose -f docker-compose.local.yml pull` followed by `docker compose -f docker-compose.local.yml up -d --wait`. The default `docker-compose.yml` runs the server with SQLite and accounts. Both editions exchange versioned JSON from **Settings → Personal data**. The personal edition can also run on Cloudflare Static Assets, Vercel or GitHub Pages. [Docker quick start](README.md#docker-快速启动) · [Deployment guide](docs/DEPLOYMENT.md) · [V6 verification](docs/V6_ACCEPTANCE.md)
 
+### Personal and server feature comparison
+
+| Feature | Personal Local | Server |
+| --- | --- | --- |
+| Sign-in, invitation registration and password reset | **Not available**. The workbench opens without an account. | Account sign-in, invitation registration and password reset |
+| Admin console, users and roles | **Not available** | Users, roles, invitations and site management |
+| AI model source | Each user enters a browser-accessible endpoint, model ID and session key | Administrators configure encrypted provider keys and publish shared models |
+| User-supplied API key | Required for the user's own model connection | Not required for administrator-managed models |
+| Default model, public model access and quotas | **No site-wide controls**; each user chooses a model | Default model, public model access, account quotas and usage reporting |
+| History, favorites, vocabulary and glossary | Stored in IndexedDB in the current browser | Stored in SQLite or D1 and available across signed-in devices |
+| Cloud-history switch and explicit favorites | No cloud history; favorites stay in the browser | Cloud history can be disabled while explicit favorites remain saved |
+| Usage statistics and quotas | **No server-side reporting** | Request, character and model usage reporting |
+| Browser translation extension | **Not available**; pairing needs the server backend | Extension pairing, selection lookup and full-page translation |
+| Unsplash login background and site settings | **Not available** | Local covers, Unsplash, themes and other site settings |
+| Text translation, image OCR, documents, model comparison and AI dictionary | Supported with a browser-connected model | Supported with administrator-published models |
+| Personal-data import, export and merge | Versioned JSON supported | Versioned JSON supported |
+| Cross-device sharing and centralized backup | **Not available**; export and import manually | SQLite/D1 data with backup and restore |
+| Deployment | Docker static site, Cloudflare Static Assets, Vercel or GitHub Pages | Docker with SQLite or Cloudflare Workers with D1 |
+
 Multi-model AI Translation Workspace. TransStack builds on the MIT-licensed Poixe Translate. Administrators configure the shared AI providers and issue invitation codes. Members can sign in and translate with any enabled public model. The gateway supports OpenAI Chat Completions, OpenAI Responses, Anthropic Messages, and Google Gemini Generate Content, including compatible custom gateways.
 
 Open **Image** from the top-left **More tools** sidebar, then select **Take photo** or **Choose photo** to review, rotate and crop an image. OCR runs in the browser. Proofread the extracted text before sending it to a model with **Translate**. Supported images are still JPG, PNG and WebP, up to 8 MiB, 12 megapixels and 6000 pixels per edge. If HEIC/HEIF fails, try a compatible image or screenshot. Local OCR packs cover English plus optional Simplified Chinese, Traditional Chinese, Japanese, German or French. Translation uses the network.
