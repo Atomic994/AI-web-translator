@@ -444,10 +444,12 @@ test("account settings reconcile the model list, persist speech and migrate only
     failModels = false;
     await page.getByRole("button", { name: "Retry" }).click();
     await expect(page.getByText("No public models are available.", { exact: false })).toBeVisible();
-    await expect(page.getByLabel("Preferred model")).toBeDisabled();
+    await expect(page.getByLabel("Preferred model")).toHaveCount(0);
     await page.unroute("**/api/models");
     await page.reload();
     const model = page.getByLabel("Preferred model");
+    await expect(model.locator('option[value=""]')).toHaveText("Auto-select (Fixture Translator)");
+    await expect(model).toHaveValue("");
     await model.selectOption({ label: "Fixture Translator B" });
     await expect(page.getByRole("status")).toHaveText("Saved");
     const modelId = await model.inputValue();

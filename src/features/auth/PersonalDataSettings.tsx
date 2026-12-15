@@ -97,8 +97,8 @@ export default function PersonalDataSettings() {
   return <section className="surface settings-card form-stack">
     <p>{l("备份和搬迁历史、收藏、生词、私人术语与可移植偏好。导出的 JSON 是明文，可能含原文和译文，请妥善保管。",
       "Back up or move history, favorites, vocabulary, glossary and portable preferences. The JSON is unencrypted and may contain your source texts and translations.")}</p>
-    <p className="muted">{l("账号、凭据、模型配置和私人 Action 不在资料包内。私人 Action 可引用原实例模型或自定义提示，跨实例后需要手动重建。",
-      "Accounts, credentials, provider settings and private actions are excluded. Recreate private actions manually because they can refer to models and instructions from their original instance.")}</p>
+    <p className="muted">{l("账号、凭据、模型配置和私人提示词模板不在资料包内。私人提示词模板可引用原实例模型或自定义指令，跨实例后需要手动重建。",
+      "Accounts, credentials, provider settings and private prompt templates are excluded. Recreate private prompt templates manually because they can refer to models and instructions from their original instance.")}</p>
     {localEdition && <p className="muted">{l("清理站点数据、使用无痕窗口或换站点地址可能使本地资料不可用。建议定期备份。",
       "Clearing site data, using private browsing or changing the site address can make local data unavailable. Keep a backup.")}</p>}
     <details><summary>{l("选择导出范围", "Choose what to export")}</summary>

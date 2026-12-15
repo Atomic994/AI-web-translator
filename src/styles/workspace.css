@@ -88,7 +88,13 @@
   animation: popup-leave 110ms ease-in both;
   pointer-events: none;
 }
-.account-menu { width: min(225px, calc(100vw - 20px)); border-radius: 12px; padding: 5px; overflow-wrap: anywhere; }
+.account-menu {
+  width: var(--radix-dropdown-menu-trigger-width);
+  max-width: calc(100vw - 20px);
+  border-radius: 12px;
+  padding: 5px;
+  overflow-wrap: anywhere;
+}
 .account-menu-label { display: grid; gap: 3px; padding: 9px 11px; }
 .account-menu-label span { color: var(--muted-foreground); font-size: .8rem; }
 .account-menu-divider { height: 1px; background: var(--border); margin-block: 3px; }
@@ -268,6 +274,7 @@
 .language-picker-recent { margin-block-end: 8px; padding-block-end: 8px; border-block-end: 1px solid var(--border); }
 .language-picker-recent h3 { padding-inline: 6px; font-size: .8rem; font-weight: 650; color: var(--muted-foreground); }
 .language-options { columns: 155px 6; column-gap: 10px; }
+.language-options-group { break-inside: avoid; }
 .language-options[data-filtered=true] { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 155px), 1fr)); gap: 3px 10px; }
 .language-options button {
   display: inline-flex;
@@ -348,7 +355,6 @@
   .account-trigger { max-inline-size: min(145px, 34vw); min-height: 44px; gap: 5px; padding-inline: 5px; }
   .account-avatar { inline-size: 26px; block-size: 26px; }
   .account-trigger > svg { inline-size: 13px; }
-  .account-menu { width: var(--radix-dropdown-menu-trigger-width); }
   .workspace-main { padding-block-start: 15px; }
   .workspace-section-nav { display: grid; width: 100%; margin-block-end: 15px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .workspace-section-nav a { padding: 6px 3px; gap: 4px; font-size: .82rem; }

@@ -5,6 +5,7 @@ import { detectLanguage } from "../shared/language.ts";
 import { decryptSecret, encryptSecret, hashPassword, verifyPassword } from "../server/src/security.ts";
 import { baseURL, endpoint, workerEgress } from "../server/src/providers.ts";
 import { LANGUAGES, translationLanguages } from "../src/constants/languages.ts";
+import { builtinPrompt, builtinPromptRoles } from "../shared/learning.ts";
 import { masterKey, password } from "./fixtures.ts";
 
 test("SSE decodes UTF-8, split CRLF and multiple data lines without dispatching partial frames", async () => {
@@ -76,11 +77,11 @@ test("local language detection distinguishes simplified, traditional and unknown
 });
 test("translation and dictionary share the Chinese writing variants without duplicate codes", () => {
   const expected = new Map([
-    ["zh-TW", "繁體中文"],
+    ["zh-TW", "中文（繁體）"],
     ["yue", "廣東話"],
-    ["lzh", "古文"],
-    ["zh-x-early-modern", "近代白话文"],
-    ["zh-x-modern-vernacular", "现代白话文"],
+    ["lzh", "中文（古文）"],
+    ["zh-x-early-modern", "中文（近代白话文）"],
+    ["zh-x-modern-vernacular", "中文（现代白话文）"],
   ]);
   for (const [code, nativeName] of expected) {
     assert.equal(translationLanguages.find(language => language.code === code)?.nativeName, nativeName);
@@ -88,5 +89,16 @@ test("translation and dictionary share the Chinese writing variants without dupl
   assert.ok(translationLanguages.find(language => language.code === "lzh")?.searchTerms.includes("文言文"));
   assert.ok(translationLanguages.find(language => language.code === "zh-x-early-modern")?.searchTerms.includes("民国白话文"));
   assert.ok(translationLanguages.find(language => language.code === "zh-x-modern-vernacular")?.searchTerms.includes("现代白话"));
+  assert.ok(LANGUAGES.some(language => language.code === "x-binary"));
+  assert.ok(!translationLanguages.some(language => language.code === "x-binary"));
   assert.equal(new Set(LANGUAGES.map(language => language.code)).size, LANGUAGES.length);
+});
+test("the five workbench prompt templates pair distinct roles with their task instructions", () => {
+  const ids = ["builtin-translate", "builtin-polish", "builtin-summarize", "builtin-explain", "builtin-code"] as const;
+  const roles = ids.map(id => builtinPromptRoles[id]);
+  for (const role of roles) assert.ok(role);
+  assert.equal(new Set(roles).size, ids.length);
+  for (const id of ids) assert.ok(builtinPrompt(id).startsWith(builtinPromptRoles[id] + "\n"));
+  assert.equal(builtinPromptRoles["builtin-dictionary"], undefined);
+  assert.equal(builtinPromptRoles["builtin-memory-story"], undefined);
 });

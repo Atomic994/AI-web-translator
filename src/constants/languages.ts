@@ -94,16 +94,39 @@ export const LANGUAGES: Language[] = [
   {
     code: "zh-CN",
     i18nKey: "languages.zh-CN",
-    nativeName: "简体中文",
+    nativeName: "中文（简体）",
     promptName: "Simplified Chinese",
-    searchTerms: ["简体中文", "simplified chinese", "mandarin", "putonghua", "zhongwen"],
+    searchTerms: ["中文", "简体中文", "簡體中文", "simplified chinese", "mandarin", "putonghua", "zhongwen"],
   },
   {
     code: "zh-TW",
     i18nKey: "languages.zh-TW",
-    nativeName: "繁體中文",
+    nativeName: "中文（繁體）",
     promptName: "Traditional Chinese",
-    searchTerms: ["繁體中文", "traditional chinese", "mandarin", "guoyu", "zhongwen"],
+    searchTerms: ["中文", "繁体中文", "繁體中文", "traditional chinese", "mandarin", "guoyu", "zhongwen"],
+  },
+  {
+    code: "zh-x-early-modern",
+    i18nKey: "languages.zh-x-early-modern",
+    nativeName: "中文（近代白话文）",
+    promptName: "Early Modern Vernacular Chinese",
+    searchTerms: ["中文", "近代白话文", "近代白话", "民国白话文", "early modern chinese",
+      "early modern vernacular chinese", "baihua", "written vernacular chinese"],
+  },
+  {
+    code: "zh-x-modern-vernacular",
+    i18nKey: "languages.zh-x-modern-vernacular",
+    nativeName: "中文（现代白话文）",
+    promptName: "Modern Vernacular Chinese",
+    searchTerms: ["中文", "现代白话文", "现代白话", "当代白话文", "modern chinese",
+      "modern vernacular chinese", "written mandarin", "baihua"],
+  },
+  {
+    code: "lzh",
+    i18nKey: "languages.lzh",
+    nativeName: "中文（古文）",
+    promptName: "Classical Chinese",
+    searchTerms: ["中文", "古文", "文言", "文言文", "classical chinese", "literary chinese", "wenyan"],
   },
   {
     code: "yue",
@@ -111,29 +134,6 @@ export const LANGUAGES: Language[] = [
     nativeName: "廣東話",
     promptName: "Cantonese",
     searchTerms: ["粤语", "cantonese", "guangdonghua", "gwongdungwa", "廣東話"],
-  },
-  {
-    code: "lzh",
-    i18nKey: "languages.lzh",
-    nativeName: "古文",
-    promptName: "Classical Chinese",
-    searchTerms: ["古文", "文言", "文言文", "classical chinese", "literary chinese", "wenyan"],
-  },
-  {
-    code: "zh-x-early-modern",
-    i18nKey: "languages.zh-x-early-modern",
-    nativeName: "近代白话文",
-    promptName: "Early Modern Vernacular Chinese",
-    searchTerms: ["近代白话文", "近代白话", "民国白话文", "early modern chinese",
-      "early modern vernacular chinese", "baihua", "written vernacular chinese"],
-  },
-  {
-    code: "zh-x-modern-vernacular",
-    i18nKey: "languages.zh-x-modern-vernacular",
-    nativeName: "现代白话文",
-    promptName: "Modern Vernacular Chinese",
-    searchTerms: ["现代白话文", "现代白话", "当代白话文", "modern chinese",
-      "modern vernacular chinese", "written mandarin", "baihua"],
   },
   {
     code: "ja",
@@ -1327,4 +1327,17 @@ export const LANGUAGES: Language[] = [
   },
 ];
 
-export const translationLanguages = LANGUAGES.filter(language => language.code !== "x-base64");
+export const translationLanguages = LANGUAGES.filter(language => !["x-base64", "x-binary"].includes(language.code));
+
+export const chineseWritingCodes: readonly string[] = ["zh-CN", "zh-TW", "zh-x-early-modern", "zh-x-modern-vernacular", "lzh"];
+
+export function sortLanguageOptions<T extends { code: string; label: string }>(options: T[], locale: string) {
+  const chineseLabel = options.find(option => option.code === "zh-CN")?.label;
+  return options.sort((a, b) => {
+    const aOrder = chineseWritingCodes.indexOf(a.code);
+    const bOrder = chineseWritingCodes.indexOf(b.code);
+    const aLabel = aOrder >= 0 ? chineseLabel ?? a.label : a.label;
+    const bLabel = bOrder >= 0 ? chineseLabel ?? b.label : b.label;
+    return aLabel.localeCompare(bLabel, locale) || aOrder - bOrder;
+  });
+}

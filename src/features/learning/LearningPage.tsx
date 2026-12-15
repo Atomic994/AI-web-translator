@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState, type FormEvent } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { LANGUAGES } from "@/constants/languages";
 import { humanError } from "@/lib/api";
@@ -36,13 +36,15 @@ function Editor({ section, row, models, l, onSave, onCancel }: {
   }
   return <form className="surface settings-card admin-form" onSubmit={submit}>
     {section === "actions" ? <>
+      <h2>{row.id ? l("编辑提示词模板", "Edit prompt template") : l("新建提示词模板", "New prompt template")}</h2>
       <label>{l("名称", "Name")}<input name="name" maxLength={100} required defaultValue={String(row.name ?? "")} /></label>
       <label>{l("输出格式", "Output format")}<select name="format" defaultValue={String(row.format ?? "text")}><option value="text">{l("文本", "Text")}</option><option value="markdown">Markdown</option></select></label>
-      <label>{l("专用模型", "Action model")}<select name="modelId" value={modelId} onChange={event => setModelId(event.target.value)}>
+      <label>{l("专用模型", "Template model")}<select name="modelId" value={modelId} onChange={event => setModelId(event.target.value)}>
         <option value="">{l("使用翻译页模型", "Use translator model")}</option>{models.map(model => <option key={model.id} value={model.id}>{model.displayName}</option>)}</select></label>
       <label>{l("排序", "Order")}<input name="order" type="number" min={-10_000} max={10_000} defaultValue={Number(row.sort_order ?? 0)} /></label>
-      <label className="check"><input name="pinned" type="checkbox" defaultChecked={!!row.pinned} />{l("置顶", "Pin action")}</label>
-      <label>{l("角色与任务", "Role and task")}<textarea rows={4} required name="instruction" maxLength={4000} defaultValue={String(row.instruction ?? "")} /></label>
+      <label className="check"><input name="pinned" type="checkbox" defaultChecked={!!row.pinned} />{l("置顶", "Pin template")}</label>
+      <label>{l("模板内容", "Template content")}<textarea rows={5} required name="instruction" maxLength={4000} defaultValue={String(row.instruction ?? "")}
+        placeholder={l("编写角色设定和任务指令，例如：你是一名专业编辑，请在保留原意的前提下修改 {{text}}。", "Write the role and instructions, for example: You are a professional editor. Revise {{text}} while preserving its meaning.")} /></label>
       <p className="muted">{l("可用变量", "Available variables")} <code>{"{{text}}, {{sourceLanguage}}, {{targetLanguage}}"}</code></p>
     </> : <>
       <LanguageField name="sourceLanguage" label={l("源语言", "Source language")} value={source} />
@@ -78,8 +80,16 @@ export default function LearningPage({ section }: { section: Section }) {
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [storySelection, setStorySelection] = useState<Record<string, { word: string; language: string }>>({});
+  const [searchParams, setSearchParams] = useSearchParams();
   const path = "/" + section;
-  const title = { actions: l("自定义 Action", "Custom actions"), vocabulary: l("生词本", "Vocabulary"), glossary: l("术语表", "Glossary") }[section];
+  const title = { actions: l("自定义提示词模板", "Custom prompt templates"), vocabulary: l("生词本", "Vocabulary"), glossary: l("术语表", "Glossary") }[section];
+  useEffect(() => {
+    if (section !== "actions" || searchParams.get("new") !== "1") return;
+    setEditing({});
+    const next = new URLSearchParams(searchParams);
+    next.delete("new");
+    setSearchParams(next, { replace: true });
+  }, [searchParams, section, setSearchParams]);
   useEffect(() => {
     const request = new AbortController();
     const params = new URLSearchParams({ q, offset: String(offset) });
@@ -100,11 +110,11 @@ export default function LearningPage({ section }: { section: Section }) {
     finally { setBusy(false); }
   }
   return <section className="page-stack">
-    <div className="control-row"><Link to="/actions">{l("Action", "Actions")}</Link><Link to="/vocabulary">{l("生词本", "Vocabulary")}</Link><Link to="/glossary">{l("术语表", "Glossary")}</Link></div>
+    <div className="control-row"><Link to="/actions">{l("提示词模板", "Prompt templates")}</Link><Link to="/vocabulary">{l("生词本", "Vocabulary")}</Link><Link to="/glossary">{l("术语表", "Glossary")}</Link></div>
     <h1>{title}</h1>
-    {section === "actions" && <p className="muted">{l("内置操作", "Built-in actions")} · {builtinActions.map(item => l(item.zh, item.name)).join(" · ")}</p>}
+    {section === "actions" && <p className="muted">{l("内置提示词模板", "Built-in prompt templates")} · {builtinActions.map(item => l(item.zh, item.name)).join(" · ")}</p>}
     <div className="control-row">
-      <button className="primary" disabled={busy} onClick={() => setEditing({})}>{l("新建", "New")}</button>
+      <button className="primary" disabled={busy} onClick={() => setEditing({})}>{section === "actions" ? l("新建提示词模板", "New prompt template") : l("新建", "New")}</button>
       {section === "vocabulary" && <>
         <input type="search" aria-label={l("搜索生词", "Search vocabulary")} placeholder={l("搜索生词", "Search vocabulary")} value={q}
           onChange={event => { setQuery(event.target.value); setOffset(0); }} />

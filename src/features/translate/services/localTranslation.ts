@@ -2,7 +2,7 @@ import { LANGUAGES } from "@/constants/languages";
 import { ApiError } from "@/lib/api";
 import { localDomains, localEndpoint, localPreferences, modelKeys, personalDb } from "@/lib/localData";
 import { detectLanguage } from "../../../../shared/language";
-import { builtinActions, builtinTasks } from "../../../../shared/learning";
+import { builtinActions, builtinPrompt } from "../../../../shared/learning";
 import { readSSE } from "../../../../shared/sse";
 import { normalizedTerm, portableHistory, type StoredHistory } from "../../../../shared/personalData";
 import type { Result } from "./requestTranslation";
@@ -63,7 +63,7 @@ export async function translateLocal(state: Result, signal: AbortSignal, publish
     .sort((a, b) => b.source_term.length - a.source_term.length).slice(0, 20)
     .map(term => [term.source_term, term.target_term]);
   const variables: Record<string, string> = { text: input.text, sourceLanguage: source, targetLanguage: target };
-  const task = (privateAction?.instruction ?? builtinTasks[builtin.id]).replace(/{{(text|sourceLanguage|targetLanguage)}}/g, (_, name: string) => variables[name]);
+  const task = (privateAction?.instruction ?? builtinPrompt(builtin.id)).replace(/{{(text|sourceLanguage|targetLanguage)}}/g, (_, name: string) => variables[name]);
   const domain = localDomains.find(candidate => candidate.id === input.domainId)?.name ?? "General";
   let endpoint: string;
   try { endpoint = localEndpoint(model.endpoint); } catch { throw new ApiError(400, "local_endpoint"); }

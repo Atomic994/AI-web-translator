@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Clipboard, Copy, Play, RotateCw, SlidersHorizontal, Square, Star, Volume2, X } from "lucide-react";
 import { Popover } from "radix-ui";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { LANGUAGES } from "@/constants/languages";
 import { useSession } from "@/features/auth/session";
@@ -29,7 +29,9 @@ export default function Translator({ restored }: { restored?: HistoryItem }) {
   const zh = i18n.language?.startsWith("zh") ?? false;
   const l = (cn: string, en: string) => zh ? cn : en;
   const { prefs, save } = useSession();
+  const navigate = useNavigate();
   const optionsPanel = useRef<HTMLDivElement>(null);
+  const newPromptTemplate = "__new_prompt_template__";
   const [text, setText] = useState(restored?.source_text ?? "");
   const [sourceLanguage, setSource] = useState(restored?.source_language ?? prefs.sourceLanguage);
   const [targetLanguage, setTarget] = useState(restored?.target_language ?? prefs.targetLanguage);
@@ -222,13 +224,17 @@ export default function Translator({ restored }: { restored?: HistoryItem }) {
               optionsPanel.current?.focus({ preventScroll: true });
             }}
             aria-label={t("v3.workbench.tools")}>
-            <label>{l("操作", "Action")}<select aria-label={l("操作", "Action")} value={actionId}
-              onChange={event => { stop(); setViewingHistory(false); setAction(event.target.value); }}>
+            <label>{l("提示词模板", "Prompt template")}<select aria-label={l("提示词模板", "Prompt template")} value={actionId}
+              onChange={event => {
+                if (event.target.value === newPromptTemplate) { navigate("/actions?new=1"); return; }
+                stop(); setViewingHistory(false); setAction(event.target.value);
+              }}>
               {!builtinActions.some(item => item.id === actionId) && !actions.some(item => item.id === actionId) &&
-                <option value={actionId}>{l("已删除的 Action", "Deleted action")}</option>}
+                <option value={actionId}>{l("已删除的提示词模板", "Deleted prompt template")}</option>}
               {builtinActions.filter(item => !["builtin-dictionary", "builtin-memory-story"].includes(item.id)).map(item =>
                 <option key={item.id} value={item.id}>{l(item.zh, item.name)}</option>)}
               {actions.map(item => <option key={item.id} value={item.id}>{item.pinned ? "★ " : ""}{item.name}</option>)}
+              <option value={newPromptTemplate}>{l("新建提示词模板", "New prompt template")}</option>
             </select></label>
             <label>{l("模型", "Model")}<select aria-label={l("模型", "Model")} value={modelId} disabled={!catalog?.models.length || !!actionModel}
               onChange={event => { stop(); setViewingHistory(false); setPreferredModel(event.target.value); persist({ modelId: event.target.value }); }}>

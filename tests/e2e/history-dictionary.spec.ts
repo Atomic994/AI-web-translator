@@ -52,9 +52,9 @@ test("restores a retired model without translating and waits for Chinese composi
     await expect(page.getByRole("option", { name: "Summarize" })).toHaveCount(1);
     expect((await page.request.delete(`/api/actions/${actionId}`, { headers })).status()).toBe(204);
     await page.reload();
-    await expect(page.getByRole("option", { name: /^Deleted action/ })).toHaveCount(1);
+    await expect(page.getByRole("option", { name: /^Deleted prompt template/ })).toHaveCount(1);
     const quota = (await (await page.request.get("/api/models")).json()).quota;
-    await page.getByLabel("Filter by action").selectOption(actionId);
+    await page.getByLabel("Filter by prompt template").selectOption(actionId);
     await page.getByLabel("Filter by model").selectOption(modelId);
     await expect(page.getByText("Unrelated summarized input")).toHaveCount(0);
     await page.getByRole("button", { name: "Restore", exact: true }).click();
@@ -158,9 +158,13 @@ test("requires a new dictionary lookup after a language change before saving", a
     await page.addInitScript(() => localStorage.setItem("i18nextLng", "zh-CN"));
     await page.reload();
     await page.getByRole("button", { name: "查词", exact: true }).click();
-    await expect(page.getByLabel("词条语言").locator('option[value="sl"]')).toHaveText("斯洛文尼亚语");
-    await expect(page.getByLabel("词条语言").locator('option[value="lzh"]')).toHaveText("古文");
-    await expect(page.getByLabel("词条语言").locator('option[value="zh-x-early-modern"]')).toHaveText("近代白话文");
-    await expect(page.getByLabel("词条语言").locator('option[value="zh-x-modern-vernacular"]')).toHaveText("现代白话文");
+    const wordLanguage = page.getByLabel("词条语言");
+    await expect(wordLanguage.locator('option[value="sl"]')).toHaveText("斯洛文尼亚语");
+    await expect(wordLanguage.locator('option[value="x-binary"]')).toHaveCount(0);
+    const labels = await wordLanguage.locator("option").allTextContents();
+    const chineseStart = labels.indexOf("中文（简体）");
+    expect(labels.slice(chineseStart, chineseStart + 5)).toEqual([
+      "中文（简体）", "中文（繁体）", "中文（近代白话文）", "中文（现代白话文）", "中文（古文）",
+    ]);
   } finally { await admin.dispose(); }
 });

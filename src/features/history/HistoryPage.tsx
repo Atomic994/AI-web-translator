@@ -68,13 +68,13 @@ export default function HistoryPage({ favorites = false }: { favorites?: boolean
         {model && !options.models.some(item => item.id === model) && <option value={model}>{l("所选模型已无记录", "No records for selected model")}</option>}
         {options.models.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
       </select>
-      <select aria-label={l("筛选操作", "Filter by action")} value={action} onChange={event => { setAction(event.target.value); setOffset(0); }}>
-        <option value="">{l("所有操作", "All actions")}</option>
-        {action && !options.actions.some(item => item.id === action) && <option value={action}>{l("所选操作已无记录", "No records for selected action")}</option>}
+      <select aria-label={l("筛选提示词模板", "Filter by prompt template")} value={action} onChange={event => { setAction(event.target.value); setOffset(0); }}>
+        <option value="">{l("所有提示词模板", "All prompt templates")}</option>
+        {action && !options.actions.some(item => item.id === action) && <option value={action}>{l("所选提示词模板已无记录", "No records for selected prompt template")}</option>}
         {options.actions.map(item => {
           const builtin = builtinActions.find(candidate => candidate.id === item.id);
           return <option key={item.id} value={item.id}>{builtin ? l(builtin.zh, builtin.name)
-            : item.name ?? l("已删除的操作", "Deleted action") + " · " + item.id.slice(0, 8)}</option>;
+            : item.name ?? l("已删除的提示词模板", "Deleted prompt template") + " · " + item.id.slice(0, 8)}</option>;
         })}
       </select>
       {localEdition ? <Link className="button-link" to="/settings?section=data">{l("导出个人资料", "Export personal data")}</Link>

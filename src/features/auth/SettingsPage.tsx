@@ -34,7 +34,7 @@ export default function SettingsPage() {
   const [pending, setPending] = useState<Partial<Preferences>>({});
   const revisions = useRef(new Map<PreferenceKey, number>());
   const saveVersion = useRef(0);
-  const [models, setModels] = useState<PublicModel[]>();
+  const [catalog, setCatalog] = useState<{ models: PublicModel[]; defaultId: string | null }>();
   const [modelsFailed, setModelsFailed] = useState(false);
   const [modelAttempt, retryModels] = useState(0);
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
@@ -45,6 +45,9 @@ export default function SettingsPage() {
   const [passwordPending, setPasswordPending] = useState(false);
   const [passwordError, setPasswordError] = useState("");
   const values = { ...prefs, ...pending };
+  const models = catalog?.models;
+  const automaticModel = models?.find(model => model.id === catalog?.defaultId) ?? models?.[0];
+  const preferredModel = models?.find(model => model.id === values.modelId);
   const requested = query.get("section");
   const detail = !!requested && Object.hasOwn(groups, requested) && (requested !== "legacy" || legacy)
     && (!localEdition || requested !== "account");
@@ -54,8 +57,8 @@ export default function SettingsPage() {
 
   useEffect(() => {
     const request = new AbortController();
-    personalRequest<{ models: PublicModel[] }>("/models", { signal: request.signal }).then(data => {
-      if (!request.signal.aborted) setModels(data.models);
+    personalRequest<{ models: PublicModel[]; defaultId: string | null }>("/models", { signal: request.signal }).then(data => {
+      if (!request.signal.aborted) setCatalog(data);
     }).catch(() => { if (!request.signal.aborted) setModelsFailed(true); });
     return () => request.abort();
   }, [modelAttempt]);
@@ -150,9 +153,10 @@ export default function SettingsPage() {
       {modelsFailed && <p className="notice error" role="alert">{a("modelsFailed")} <button onClick={() => { setModelsFailed(false); retryModels(value => value + 1); }}>{t("v3.navigation.retry")}</button></p>}
       {!models && !modelsFailed && <p role="status" className="muted">{t("v3.navigation.loading")}</p>}
       {models && !models.length && !localEdition && <p className="notice">{a("noModels")}</p>}
-      <label>{a("model")}<select value={values.modelId} disabled={!models?.length} onChange={event => void update({ modelId: event.target.value })}>
-        <option value="">{a("siteDefault")}</option>{models?.map(model => <option key={model.id} value={model.id}>{model.displayName}</option>)}
-      </select></label>
+      {automaticModel && <label>{a("model")}<select value={preferredModel?.id ?? ""} onChange={event => void update({ modelId: event.target.value })}>
+        <option value="">{t("v3.settings.automaticModel", { model: automaticModel.displayName })}</option>
+        {models?.map(model => <option key={model.id} value={model.id}>{model.displayName}</option>)}
+      </select></label>}
       {!!models?.length && <fieldset><legend>{a("pinned")}</legend>
         {models.map(model => <label className="check" key={model.id}><input type="checkbox" checked={values.pinned.includes(model.id)}
           onChange={event => void update({ pinned: event.target.checked ? [...values.pinned, model.id] : values.pinned.filter(id => id !== model.id) })} />{model.displayName}</label>)}

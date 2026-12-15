@@ -2,7 +2,7 @@ import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ArrowLeftRight, Check, ChevronDown, Search } from "lucide-react";
 import { Popover } from "radix-ui";
 import { useTranslation } from "react-i18next";
-import { LANGUAGES, translationLanguages } from "@/constants/languages";
+import { chineseWritingCodes, LANGUAGES, sortLanguageOptions, translationLanguages } from "@/constants/languages";
 
 type Side = "source" | "target";
 interface Props {
@@ -45,11 +45,11 @@ export default function LanguagePairPicker({ source, target, onSourceChange, onT
   const open = side !== null && !disabled;
   const query = normalize(keyword);
   const text = (key: string) => t(`v3.languagePicker.${key}`);
-  const languageNames = useMemo(() => LANGUAGES.map(language => {
+  const languageNames = useMemo(() => sortLanguageOptions(LANGUAGES.map(language => {
     const label = t(language.i18nKey, { defaultValue: language.nativeName });
     return { code: language.code, label,
       terms: [label, language.nativeName, language.code, language.promptName, ...language.searchTerms].map(normalize) };
-  }).sort((a, b) => a.label.localeCompare(b.label, i18n.language)), [t, i18n.language]);
+  }), i18n.language), [t, i18n.language]);
   const automatic = { code: "auto", label: text("detect"), terms: [text("detect"), "auto", "自动检测", "detect language"].map(normalize) };
   const labelFor = (code: string) => code === "auto" ? automatic.label : languageNames.find(language => language.code === code)?.label ?? code;
   const selected = side === "source" ? source : target;
@@ -57,10 +57,13 @@ export default function LanguagePairPicker({ source, target, onSourceChange, onT
   const available = side === "source" ? [automatic, ...selectable] : selectable;
   const recentCodes = side === "source" ? recentSource : recentTarget;
   const recent = query ? [] : [...new Set(recentCodes)]
+    .filter(code => !chineseWritingCodes.includes(code))
     .map(code => selectable.find(language => language.code === code)).filter(language => language !== undefined);
   const filtered = query ? available.map(language => ({ language, rank: searchRank(language.terms, query) }))
     .filter(result => result.rank >= 0).sort((a, b) => a.rank - b.rank).map(result => result.language)
     : available.filter(language => !recent.includes(language));
+  const chineseStart = query ? -1 : filtered.findIndex(language => language.code === chineseWritingCodes[0]);
+  const chineseEnd = chineseStart + chineseWritingCodes.length;
 
   useLayoutEffect(() => {
     const sides = Array.from(bar.current?.querySelectorAll<HTMLDivElement>(".language-side") ?? []);
@@ -226,7 +229,13 @@ export default function LanguagePairPicker({ source, target, onSourceChange, onT
             <div className="language-options" data-filtered="true">{languageOptions(recent)}</div>
           </section>}
           {!query && <h3 className="sr-only">{text("all")}</h3>}
-          {filtered.length ? <div className="language-options" data-filtered={!!query}>{languageOptions(filtered)}</div> : <p role="status">{text("empty")}</p>}
+          {filtered.length ? <div className="language-options" data-filtered={!!query}>
+            {chineseStart < 0 ? languageOptions(filtered) : <>
+              {languageOptions(filtered.slice(0, chineseStart))}
+              <div className="language-options-group">{languageOptions(filtered.slice(chineseStart, chineseEnd))}</div>
+              {languageOptions(filtered.slice(chineseEnd))}
+            </>}
+          </div> : <p role="status">{text("empty")}</p>}
         </div>
       </Popover.Content>
     </Popover.Portal>

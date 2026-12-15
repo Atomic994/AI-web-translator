@@ -38,6 +38,18 @@ test("applies the new default brand and preserves explicitly saved names", async
       expect([bytes.readUInt32BE(16), bytes.readUInt32BE(20)]).toEqual([size, size]);
     }
   }
+  const appleIconColor = await page.evaluate(async () => {
+    const image = new Image();
+    image.src = "/apple-touch-icon.png";
+    await image.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = image.naturalWidth;
+    canvas.height = image.naturalHeight;
+    const context = canvas.getContext("2d")!;
+    context.drawImage(image, 0, 0);
+    return Array.from(context.getImageData(90, 20, 1, 1).data);
+  });
+  expect(appleIconColor).toEqual([8, 66, 160, 255]);
   await page.context().addCookies([{ name: "translator", value: browserAdminSession, url: baseURL! }]);
   await page.goto("/");
   await expect(page.locator(".workspace-header .wordmark svg")).toHaveAttribute("viewBox", "0 0 128 128");
@@ -134,14 +146,14 @@ test("the bilingual workspace header keeps the same layout when switching to the
   }
 });
 
-test("mobile menus open without activating a field and the account menu matches its trigger", async ({ page, baseURL }) => {
+test("menus open without activating a field and the account menu matches its trigger", async ({ page, baseURL }) => {
   await page.context().addCookies([{ name: "translator", value: browserAdminSession, url: baseURL! }]);
   await page.setViewportSize({ width: 390, height: 790 });
   await page.goto("/");
   const options = page.getByRole("button", { name: "Translation options" });
   await options.click();
   const panel = page.getByRole("dialog", { name: "Translation options" });
-  const action = panel.getByLabel("Action", { exact: true });
+  const action = panel.getByLabel("Prompt template", { exact: true });
   await expect(panel).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(action).toBeFocused();
@@ -150,7 +162,7 @@ test("mobile menus open without activating a field and the account menu matches 
   await page.keyboard.press("Escape");
   await expect(options).toBeFocused();
 
-  for (const width of [390, 320]) {
+  for (const width of [1440, 390, 320]) {
     await page.setViewportSize({ width, height: 790 });
     const account = page.getByRole("button", { name: /Account menu/ });
     await account.click();

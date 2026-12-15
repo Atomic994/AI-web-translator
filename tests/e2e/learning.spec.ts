@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { password } from "../fixtures.ts";
 
-test("custom action uses its output mode and Markdown blocks unsafe resources", async ({ page, playwright }, info) => {
+test("custom prompt template uses its output mode and Markdown blocks unsafe resources", async ({ page, playwright }, info) => {
   const origin = "http://localhost:5270";
   const admin = await playwright.request.newContext({ baseURL: origin, extraHTTPHeaders: { Origin: origin } });
   try {
@@ -17,10 +17,14 @@ test("custom action uses its output mode and Markdown blocks unsafe resources", 
       unexpected.push(route.request().url());
       return route.abort();
     });
-    await page.goto("/actions");
-    await page.getByRole("button", { name: "New", exact: true }).click();
+    await page.goto("/");
+    await page.getByRole("button", { name: "Translation options" }).click();
+    const options = page.getByRole("dialog", { name: "Translation options" });
+    await options.getByLabel("Prompt template", { exact: true }).selectOption({ label: "New prompt template" });
+    await expect(page).toHaveURL(/\/actions$/);
+    await expect(page.getByRole("heading", { name: "New prompt template", exact: true })).toBeVisible();
     await page.getByLabel("Name", { exact: true }).fill("Markdown fixture");
-    await page.getByLabel("Role and task").fill("Format {{text}} clearly.");
+    await page.getByLabel("Template content", { exact: true }).fill("Format {{text}} clearly.");
     await page.getByLabel("Output format").selectOption("markdown");
     const refreshedActions = page.waitForResponse(async response => {
       if (new URL(response.url()).pathname !== "/api/actions" || response.request().method() !== "GET" || !response.ok()) return false;
@@ -32,7 +36,7 @@ test("custom action uses its output mode and Markdown blocks unsafe resources", 
     await expect(page.getByText("Markdown fixture", { exact: true })).toBeVisible();
     await page.getByRole("link", { name: "TransStack", exact: true }).click();
     await page.getByRole("button", { name: "Translation options" }).click();
-    await page.getByLabel("Action", { exact: true }).selectOption({ label: "Markdown fixture" });
+    await page.getByLabel("Prompt template", { exact: true }).selectOption({ label: "Markdown fixture" });
     await page.keyboard.press("Escape");
     await page.getByRole("textbox", { name: "Source text" }).fill("Markdown rendering fixture");
     await page.getByRole("button", { name: "Translate", exact: true }).click();

@@ -96,7 +96,7 @@ Windows 桌面 Chromium 实测，英语首次 1.46 秒，简中首次/再次 1.6
 
 ## 正式图标
 
-所有者选定 **03 对照阅读**。登录页和工作台显示随主题着色的标志。浏览器使用 [SVG favicon](../public/favicon.svg) 和 [32px PNG](../public/favicon-32.png)，Safari 主屏幕使用 [180px 图标](../public/apple-touch-icon.png)。[原始候选对照](brand-candidates/comparison.png) 留作选型记录。
+所有者选定 **03 对照阅读**。登录页和工作台显示随主题着色的标志。浏览器使用 [SVG favicon](../public/favicon.svg) 和 [32px PNG](../public/favicon-32.png)，Safari 主屏幕使用经典蓝色主题的 [180px 图标](../public/apple-touch-icon.png)。[原始候选对照](brand-candidates/comparison.png) 留作选型记录。
 
 ## 真机验收与后续
 

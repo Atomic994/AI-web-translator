@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { humanError } from "@/lib/api";
 import { personalRequest } from "@/lib/personalRequest";
 import { createRequestId } from "@/lib/requestId";
-import { translationLanguages } from "@/constants/languages";
+import { sortLanguageOptions, translationLanguages } from "@/constants/languages";
 import useTranslate from "@/features/translate/hooks/useTranslate";
 
 const SafeMarkdown = lazy(() => import("./SafeMarkdown"));
@@ -19,9 +19,9 @@ export default function DictionaryPanel({ selected, context, source, target, mod
   const [withContext, setContext] = useState(false);
   const [message, setMessage] = useState("");
   const { result, start, stop } = useTranslate();
-  const languages = useMemo(() => translationLanguages.map(item => ({
+  const languages = useMemo(() => sortLanguageOptions(translationLanguages.map(item => ({
     code: item.code, label: t(item.i18nKey, { defaultValue: item.nativeName }),
-  })).sort((a, b) => a.label.localeCompare(b.label, i18n.language)), [t, i18n.language]);
+  })), i18n.language), [t, i18n.language]);
   const queryWord = word.trim();
   const contextText = withContext ? context.slice(0, 2000) : undefined;
   const stale = result && (result.input.text !== queryWord || result.input.sourceLanguage !== sourceLanguage ||

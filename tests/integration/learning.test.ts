@@ -6,6 +6,7 @@ import { sqlite } from "../../server/src/db/sqlite.ts";
 import { capabilities } from "../../server/src/providers.ts";
 import { encryptSecret } from "../../server/src/security.ts";
 import { readSSE } from "../../shared/sse.ts";
+import { builtinPromptRoles } from "../../shared/learning.ts";
 import { fixtureResponse, key, masterKey, mockOrigin, origin, password } from "../fixtures.ts";
 
 test("P1 account boundaries, action model overrides, glossary prompts, vocabulary and CSV", async t => {
@@ -57,6 +58,8 @@ test("P1 account boundaries, action model overrides, glossary prompts, vocabular
     assert.equal(upstreamRequest?.model, actionId === id ? "override-model" : "default-model");
     assert.ok(!upstreamRequest?.messages[0].content.includes(input.text));
     assert.equal(upstreamRequest?.messages[1].content, input.text);
+    const role = builtinPromptRoles[actionId as keyof typeof builtinPromptRoles];
+    if (role) assert.ok(upstreamRequest?.messages[0].content.startsWith(role + "\n"));
   }
   const history = await (await call("/history?action=" + id, "GET", undefined, a)).json() as { format: string }[];
   assert.equal(history[0].format, "markdown");
@@ -69,6 +72,7 @@ test("P1 account boundaries, action model overrides, glossary prompts, vocabular
     const result = await Array.fromAsync(readSSE(response.body!));
     assert.equal(result.at(-1)?.event, "done");
     assert.equal(upstreamRequest?.messages[0].content.includes("专用术语"), expectsTerm);
+    assert.ok(upstreamRequest?.messages[0].content.startsWith(builtinPromptRoles["builtin-translate"] + "\n"));
   }
   const first = await call("/vocabulary", "POST", { word: "Term", sourceLanguage: "en", meaningLanguage: "zh-CN", definition: "=fixture()" }, a);
   assert.equal(first.status, 201);

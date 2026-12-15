@@ -95,6 +95,12 @@ test("language menus search both sides and stay usable on a narrow screen", asyn
   await expect(sourceMenu.getByRole("button", { name: "Detect language", exact: true })).toBeVisible();
   expect(await sourceMenu.getByRole("button").count()).toBeGreaterThan(100);
   await expect(search).toBeFocused();
+  await expect(sourceMenu.locator(".language-options-group").getByRole("button")).toHaveText([
+    "Chinese (Simplified)", "Traditional Chinese", "Early Modern Vernacular Chinese",
+    "Modern Vernacular Chinese", "Classical Chinese",
+  ]);
+  await search.fill("繁体中文");
+  await expect(sourceMenu.getByRole("button", { name: "Traditional Chinese", exact: true })).toBeVisible();
   await search.fill("modern vernacular");
   await expect(sourceMenu.getByRole("button", { name: "Modern Vernacular Chinese", exact: true })).toBeVisible();
   await search.fill("古文");
@@ -113,6 +119,8 @@ test("language menus search both sides and stay usable on a narrow screen", asyn
   await expect(sourceMenu).toHaveCount(0);
   await expect(targetMenu.getByRole("button", { name: "Detect language", exact: true })).toHaveCount(0);
   await search.fill("Base64");
+  await expect(targetMenu.getByRole("status")).toHaveText("No matching languages");
+  await search.fill("二进制");
   await expect(targetMenu.getByRole("status")).toHaveText("No matching languages");
   await search.fill("fr-CA");
   await search.press("Enter");
