@@ -22,6 +22,8 @@
   <a href="#personal-and-server-editions">Editions</a> ·
   <a href="#docker-quick-start">Docker quick start</a> ·
   <a href="#run-locally-with-cloudflare-workers-and-d1">Cloudflare Workers + D1</a> ·
+  <a href="#deploy-to-vercel">Vercel</a> ·
+  <a href="#deploy-to-github-pages">GitHub Pages</a> ·
   <a href="#references">References</a> ·
   <a href="https://github.com/Atomic994/TransStack/releases">Releases</a>
 </p>
@@ -88,6 +90,36 @@ npm run dev:worker
 ```
 
 Set a random 32-byte base64url `PROVIDER_MASTER_KEY` and a test `ADMIN_PASSWORD` in `.dev.vars` before starting the Worker. Set `ADMIN_USERNAME` to use a name other than `admin`. For a hosted Worker, configure `ADMIN_PASSWORD` as a Worker Secret, apply the D1 migrations, and sign in with the chosen credentials. You can update or keep the preset credentials on the setup page. The [deployment guide](docs/DEPLOYMENT.md) covers deploying to Cloudflare and creating an administrator with the alternative CLI.
+
+## Deploy to Vercel
+
+Vercel hosts the browser-only **Personal Local** edition. The repository's root `vercel.json` configures Vite, Clean URLs, security headers and these build settings:
+
+| Setting | Value |
+| --- | --- |
+| Install Command | `npm ci` |
+| Build Command | `npm run build:local` |
+| Output Directory | `dist-local` |
+
+1. In Vercel, choose **Add New → Project** and import `Atomic994/TransStack`.
+2. Keep **Root Directory** at the repository root, select **Vite**, and retain `vercel.json`.
+3. If the dashboard does not load the values automatically, enter the Install Command, Build Command and Output Directory shown above.
+4. Select **Deploy**, then open the fixed Production HTTPS URL. Personal mode opens directly without an account.
+5. In **Settings → Translation preferences**, add a browser-accessible model endpoint, upstream model ID and session key.
+
+The static build can also be checked locally with `npm ci` and `npm run build:local`. Production, Preview and custom-domain origins have separate browser storage. Accounts, invitations, the admin console, cloud history, quotas and the browser extension require the Docker or Cloudflare server edition. See the [Vercel deployment guide](docs/DEPLOYMENT.md#vercel).
+
+## Deploy to GitHub Pages
+
+GitHub Pages publishes the **Personal Local** edition as an open-source demo from a public repository. The workflow at `.github/workflows/deploy-pages.yml` detects the Pages base path, builds personal mode and deploys `dist-local/`.
+
+1. Open **Settings → Pages** in the GitHub repository.
+2. Under **Build and deployment → Source**, select **GitHub Actions**.
+3. Open **Actions → Deploy TransStack personal demo → Run workflow**, select `main`, and run it.
+4. Wait for the `build` and `deploy` jobs, then open `https://<owner>.github.io/TransStack/`. For this repository the address is `https://atomic994.github.io/TransStack/`.
+5. Project sites use hash routes such as `/TransStack/#/history`. After configuring a custom domain, run the workflow again so it rebuilds for the root path.
+
+The equivalent local build command is `TRANSSTACK_PAGES_BASE=/TransStack/ npm run build:local`. History, favorites, vocabulary and glossary remain in IndexedDB for the current origin. Use synthetic data on the public demo and host sensitive data on your own domain. Accounts, invitations, the admin console, cloud history, quotas and the extension require the Docker or Cloudflare server edition. See the [GitHub Pages deployment guide](docs/DEPLOYMENT.md#github-pages).
 
 ## References
 

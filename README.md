@@ -23,6 +23,8 @@
   <a href="#api-配置">API 配置</a> ·
   <a href="#docker-快速启动">Docker 快速启动</a> ·
   <a href="#cloudflare-workers">Cloudflare Workers</a> ·
+  <a href="#vercel-部署">Vercel</a> ·
+  <a href="#github-pages-部署">GitHub Pages</a> ·
   <a href="#参考项目">参考项目</a> ·
   <a href="https://github.com/Atomic994/TransStack/releases">版本发布</a>
 </p>
@@ -39,8 +41,8 @@
 | --- | --- | --- |
 | Docker | `docker compose -f docker-compose.local.yml pull` + `docker compose -f docker-compose.local.yml up -d --wait` | `docker compose pull` + `docker compose up -d --wait` |
 | Cloudflare | `npm run build:local` + `wrangler.local.jsonc` 静态资产 | `npm run build` + `wrangler.jsonc` + D1 |
-| Vercel | Vite 静态项目，构建 `npm run build:local`，输出 `dist-local` | 外接 Docker 或 Cloudflare 并通过同源 `/api` 转发，托管环境待验证 |
-| GitHub Pages | 公开仓库的纯前端开源演示，通过 Actions 手动发布 | 静态托管，账号等功能使用 Docker 或 Cloudflare |
+| Vercel | [个人版静态部署](#vercel-部署)：构建 `npm run build:local`，输出 `dist-local` | 外接 Docker 或 Cloudflare 并通过同源 `/api` 转发，托管环境待验证 |
+| GitHub Pages | [公开仓库个人版演示](#github-pages-部署)：通过 Actions 手动发布 | 静态托管，账号等功能使用 Docker 或 Cloudflare |
 
 个人版直接进入工作台，资料留在浏览器，用户自己配置可从浏览器直连的模型。翻译时提交的文字发给所选供应商。服务器版继续由管理员配置公共模型、发放邀请码以及管理浏览器扩展。两版可在「设置 → 资料管理」导出、预览及合并个人 JSON。两版均可从 GHCR 拉取镜像。 [四平台部署手册](docs/DEPLOYMENT.md) · [V6 验收记录](docs/V6_ACCEPTANCE.md)
 
@@ -248,6 +250,51 @@ npm run dev:worker
 ```
 
 本地入口为 `http://localhost:8787`。Cloudflare 线上使用 **Worker Secret `ADMIN_PASSWORD`**，可通过 `vars.ADMIN_USERNAME` 修改默认的 `admin`。应用 D1 迁移后用预设凭据首次登录，可在设置页改用户名和密码。完成初次设置后即可移除 `ADMIN_PASSWORD`，保留 `PROVIDER_MASTER_KEY`。也可用原有 `admin:create:cf` 命令初始化。[Cloudflare 部署说明](docs/DEPLOYMENT.md#workersd1-与-static-assets)
+
+## Vercel 部署
+
+Vercel 当前用于部署 **个人版 Local** 静态工作台。仓库根目录的 `vercel.json` 已配置 Vite、Clean URLs、安全响应头和以下构建参数：
+
+| 配置项 | 值 |
+| --- | --- |
+| Install Command | `npm ci` |
+| Build Command | `npm run build:local` |
+| Output Directory | `dist-local` |
+
+操作步骤：
+
+1. 登录 Vercel，进入 **Add New → Project**，导入 `Atomic994/TransStack`。
+2. **Root Directory** 保持仓库根目录，Framework Preset 选择 **Vite**。保留仓库中的 `vercel.json`。
+3. 如果控制台没有自动读取配置，手动填写上表的 Install Command、Build Command 和 Output Directory。
+4. 点击 **Deploy**。完成后打开项目固定的 Production HTTPS 地址，个人版会直接进入工作台。
+5. 在「设置 → 翻译偏好」添加浏览器可直连的模型地址、上游模型 ID 和当前会话 Key。
+
+也可以先在本地验证静态构建：
+
+```sh
+npm ci
+npm run build:local
+```
+
+`dist-local/` 是完整的纯前端产物。Vercel 的 Production、Preview 和不同自定义域名属于不同浏览器来源，IndexedDB 中的历史、收藏、生词和术语不会自动共享。正式使用时建议绑定固定域名。账号、邀请码、管理员后台、云端历史、额度管理和浏览器扩展需要部署 Docker 或 Cloudflare 服务器版。[Vercel 配置说明](docs/DEPLOYMENT.md#vercel)
+
+## GitHub Pages 部署
+
+GitHub Pages 使用公开仓库提供 **个人版 Local** 开源演示。仓库中的 `.github/workflows/deploy-pages.yml` 会读取 Pages 实际 base path，自动执行个人版构建并发布 `dist-local/`。
+
+1. 打开 GitHub 仓库的 **Settings → Pages**。
+2. 在 **Build and deployment → Source** 中选择 **GitHub Actions**。
+3. 打开 **Actions → Deploy TransStack personal demo → Run workflow**，选择 `main` 分支并运行。
+4. 等待 `build` 和 `deploy` 两个作业完成，在部署结果中打开 `https://<用户名>.github.io/TransStack/`。当前仓库对应 `https://atomic994.github.io/TransStack/`。
+5. 项目路径使用哈希路由，例如历史页面为 `/TransStack/#/history`。如果配置了自定义域名，请重新运行工作流，工作流会自动将根路径调整为 `/`。
+
+工作流等价的核心构建命令为：
+
+```sh
+TRANSSTACK_PAGES_BASE=/TransStack/ npm run build:local
+```
+
+Pages 上的历史、收藏、生词和术语保存在当前浏览器来源的 IndexedDB。公开演示适合使用合成资料，敏感内容应放在自己控制的独立站点。账号、邀请码、管理员后台、云端历史、额度管理和浏览器扩展使用 Docker 或 Cloudflare 服务器版。[GitHub Pages 配置说明](docs/DEPLOYMENT.md#github-pages)
 
 ## 参考项目
 
