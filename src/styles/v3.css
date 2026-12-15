@@ -84,6 +84,17 @@
 .theme-preview i:last-child { width: 26%; height: 5px; }
 .legacy-danger { color: var(--destructive); display: grid; gap: 8px; }
 .settings-content > button.self-start { justify-self: start; }
+.about-card { display: grid; gap: 16px; }
+.about-project { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.about-project-icon { display: grid; place-items: center; inline-size: 44px; block-size: 44px; flex: none; border: 1px solid var(--border); border-radius: 12px; background: var(--accent); color: var(--primary); }
+.about-project h3 { margin: 0 0 2px; font-size: 1rem; }
+.about-details { display: grid; margin: 0; border-block: 1px solid var(--border); }
+.about-details > div { display: grid; grid-template-columns: minmax(110px, .35fr) minmax(0, 1fr); align-items: center; gap: 12px; padding-block: 11px; }
+.about-details > div + div { border-block-start: 1px solid var(--border); }
+.about-details dt { color: var(--muted-foreground); font-size: .88rem; }
+.about-details dd { min-width: 0; margin: 0; }
+.about-details a { display: inline-flex; align-items: center; gap: 6px; color: var(--primary); overflow-wrap: anywhere; }
+.about-details a svg { flex: none; }
 .site-settings { display: grid; gap: 16px; }
 .site-settings-nav { display: flex; flex-wrap: wrap; gap: 6px; }
 .site-settings-nav button { text-align: start; }
@@ -123,4 +134,7 @@
   .site-settings-nav button { justify-content: space-between; }
   .site-settings-nav .category-arrow { display: block; }
   .site-settings[data-site-detail=false] .site-settings-content, .site-settings[data-site-detail=true] .site-settings-nav { display: none; }
+}
+@media (max-width: 480px) {
+  .about-details > div { grid-template-columns: minmax(0, 1fr); gap: 4px; }
 }

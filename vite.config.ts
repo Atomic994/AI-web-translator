@@ -6,6 +6,7 @@ import react from "@vitejs/plugin-react";
 import { ocrAssets } from "./scripts/ocr-assets";
 import { brand } from "./shared/brand";
 
+const packageMetadata = JSON.parse(readFileSync(path.resolve(__dirname, "package.json"), "utf8")) as { version: string };
 const localPaths = ["image", "document", "compare", "history", "favorites", "settings", "vocabulary", "glossary",
   "actions", "login", "register", "reset-password", "admin", "extensions"];
 
@@ -20,6 +21,7 @@ export default defineConfig(({ mode }) => {
     define: {
       __TRANSSTACK_LOCAL__: JSON.stringify(local),
       __TRANSSTACK_PAGES__: JSON.stringify(!!pagesBase),
+      __TRANSSTACK_VERSION__: JSON.stringify(packageMetadata.version),
     },
     plugins: [react(), tailwindcss(), ocrAssets(), {
       name: "site-brand",

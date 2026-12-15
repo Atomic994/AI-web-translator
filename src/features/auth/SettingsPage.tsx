@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Archive, AudioLines, Database, Languages, LockKeyhole, Settings, ShieldCheck, SlidersHorizontal } from "lucide-react";
+import { Archive, AudioLines, Database, ExternalLink, Info, Languages, LockKeyhole, Settings, ShieldCheck, SlidersHorizontal } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router-dom";
 import SettingsLayout, { SettingsHelp } from "@/components/common/SettingsLayout";
@@ -8,16 +8,18 @@ import AppearanceSettings from "./AppearanceSettings";
 import SpeechPreview from "./SpeechPreview";
 import { api, humanError } from "@/lib/api";
 import { personalRequest } from "@/lib/personalRequest";
-import { localEdition } from "@/deployment";
+import { appVersion, localEdition } from "@/deployment";
 import { palettes, type Palette } from "@/lib/appearance";
 import { db } from "@/db";
+import { brand } from "../../../shared/brand";
 import type { Preferences, PublicModel } from "../../../shared/contracts";
 import PersonalDataSettings from "./PersonalDataSettings";
 import LocalModels from "./LocalModels";
 
 const legacyStorage = ["poixe_translate_preferences", "poixe_translate_pinned_models"];
 const uiLocales = ["", "ar", "de", "en", "es", "fr", "hi", "id", "it", "ja", "ko", "nl", "pt", "ru", "zh-CN", "zh-TW"];
-const groups = { appearance: Languages, translation: SlidersHorizontal, voice: AudioLines, privacy: ShieldCheck, data: Database, account: LockKeyhole, legacy: Archive };
+const projectUrl = "https://github.com/Atomic994/TransStack";
+const groups = { appearance: Languages, translation: SlidersHorizontal, voice: AudioLines, privacy: ShieldCheck, data: Database, account: LockKeyhole, legacy: Archive, about: Info };
 type Group = keyof typeof groups;
 type PreferenceKey = keyof Preferences;
 
@@ -232,6 +234,21 @@ export default function SettingsPage() {
             .catch(failure => status(humanError(failure, zh), true));
         }}>{old("clear")}</button>
       </div>
+    </section>}
+    {section === "about" && <section className="surface settings-card about-card">
+      <div className="about-project">
+        <span className="about-project-icon" aria-hidden="true"><Languages size={24} /></span>
+        <div><h3>{brand.chinese}</h3><p className="muted">{brand.chineseSubtitle}</p></div>
+      </div>
+      <p>{a("aboutDescription")}</p>
+      <dl className="about-details">
+        <div><dt>{a("aboutVersion")}</dt><dd><span className="status-chip">v{appVersion}</span></dd></div>
+        <div><dt>{a("aboutSource")}</dt><dd><a href={projectUrl} target="_blank" rel="noreferrer">github.com/Atomic994/TransStack
+          <ExternalLink size={15} aria-hidden="true" /></a></dd></div>
+        <div><dt>{a("aboutLicense")}</dt><dd><a href={`${projectUrl}/blob/main/LICENSE`} target="_blank" rel="noreferrer">MIT License
+          <ExternalLink size={15} aria-hidden="true" /></a></dd></div>
+      </dl>
+      <p className="muted">{a("aboutLicenseNote")}</p>
     </section>}
   </SettingsLayout>;
 }
