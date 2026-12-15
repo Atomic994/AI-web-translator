@@ -124,3 +124,7 @@ The equivalent local build command is `TRANSSTACK_PAGES_BASE=/TransStack/ npm ru
 ## References
 
 TransStack references functionality from [poixeai/translate](https://github.com/poixeai/translate) and [NextAI Translator](https://github.com/nextai-translator/nextai-translator).
+
+## License
+
+TransStack is released under the [MIT License](LICENSE). You may use, copy, modify, merge, publish, distribute, sublicense, or sell copies of the software subject to the license terms. When distributing the software or substantial portions of it, you must retain the original copyright notice and permission notice. The software is provided “as is”, without warranties of any kind, express or implied. The complete terms are in [LICENSE](LICENSE).

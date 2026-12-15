@@ -299,3 +299,7 @@ Pages 上的历史、收藏、生词和术语保存在当前浏览器来源的 I
 ## 参考项目
 
 本项目参考了 [poixeai/translate](https://github.com/poixeai/translate) 和 [NextAI Translator](https://github.com/nextai-translator/nextai-translator) 的功能。
+
+## 许可证
+
+本项目采用 [MIT License](LICENSE) 开源。你可以在遵守许可证条款的前提下使用、复制、修改、合并、发布、分发、再许可或销售本软件。分发本软件或其重要部分时，需要保留原始版权声明和许可声明。软件按“原样”提供，不附带任何明示或暗示的担保。完整条款以 [LICENSE](LICENSE) 为准。
