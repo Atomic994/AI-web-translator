@@ -1,10 +1,37 @@
-# 译桌 · TransStack
+<p align="center">
+  <img src="public/favicon-classic.svg" width="96" height="96" alt="TransStack logo" />
+</p>
+
+<h1 align="center">译桌 · TransStack</h1>
+
+<hr />
+
+<p align="center">面向个人与团队的多模型 AI 翻译工作台</p>
+
+<p align="center">简体中文 · <a href="README_EN.md">English</a></p>
+
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue?style=flat-square" alt="License: MIT" /></a>
+  <a href="https://github.com/Atomic994/TransStack/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Atomic994/TransStack/ci.yml?branch=main&amp;style=flat-square&amp;label=CI&amp;logo=githubactions&amp;logoColor=white" alt="CI status" /></a>
+  <a href="package.json"><img src="https://img.shields.io/badge/Node.js-24-339933?style=flat-square&amp;logo=nodedotjs&amp;logoColor=white" alt="Node.js 24" /></a>
+  <a href="https://github.com/Atomic994/TransStack/stargazers"><img src="https://img.shields.io/github/stars/Atomic994/TransStack?style=flat-square&amp;label=Stars&amp;logo=github&amp;color=0969da" alt="GitHub stars" /></a>
+  <a href="https://github.com/Atomic994/TransStack/issues"><img src="https://img.shields.io/github/issues/Atomic994/TransStack?style=flat-square&amp;label=Issues&amp;color=2ea44f" alt="GitHub issues" /></a>
+</p>
+
+<p align="center">
+  <a href="#翻译工作台">翻译工作台</a> ·
+  <a href="#api-配置">API 配置</a> ·
+  <a href="#docker-快速启动">Docker 快速启动</a> ·
+  <a href="#cloudflare-workers">Cloudflare Workers</a> ·
+  <a href="#文档与开源说明">文档与开源说明</a> ·
+  <a href="https://github.com/Atomic994/TransStack/releases">版本发布</a>
+</p>
+
+---
 
 多模型 AI 翻译工作台。管理员统一配置模型、密钥和额度，并发放邀请码。成员注册登录后即可使用已开放的公共模型。
 
 项目基于 Poixe Translate 扩展，由 Atomic994 维护。
-
-简体中文 · [English](README_EN.md)
 
 ## 选一种部署方式
 
@@ -36,8 +63,6 @@
 | 跨设备共享与集中备份 | **不提供**，需手动导出和导入 | 提供 SQLite/D1 数据及备份恢复 |
 | 部署方式 | Docker 静态站、Cloudflare Static Assets、Vercel、GitHub Pages | Docker + SQLite、Cloudflare Workers + D1 |
 
-[工作台](#翻译工作台) · [API 配置](#api-配置) · [登录背景](#登录背景与-unsplash) · [Docker 快速启动](#docker-快速启动) · [Cloudflare Workers](#cloudflare-workers) · [版本发布](https://github.com/Atomic994/TransStack/releases)
-
 ## 翻译工作台
 
 ![译桌的经典浅色工作台，左侧输入德语，右侧显示中文示例译文](docs/screenshots/v5/transstack-1440-translated.png)
@@ -45,7 +70,7 @@
 [查看移动端界面](docs/screenshots/v5/transstack-390-translated.png)。截图使用本地测试模型。
 
 1. **注册与登录**。使用管理员发放的邀请码注册，登录后选用站点默认模型或其他已启用的公共模型。
-2. **翻译**。桌面可直接点击常用语言，或展开完整列表。手机点击当前语言打开列表。列表保留最近使用记录，支持按界面名称、语言原名、别名和代码搜索。源语言支持自动检测，文本翻译支持交换语言、`Ctrl/Cmd + Enter`、停止生成、复制和浏览器朗读。操作、模型和领域可在「翻译选项」中调整。
+2. **翻译**。桌面可直接点击常用语言，或展开完整列表。手机点击当前语言打开列表。列表保留最近使用记录，支持按界面名称、语言原名、别名和代码搜索。源语言支持自动检测，文本翻译支持交换语言、`Ctrl/Cmd + Enter`、停止生成、复制和浏览器朗读。提示词模板、模型和领域可在「翻译选项」中调整。五个内置模板带独立角色设定，也可新建自定义模板并从列表直接进入编辑。
 3. **保存与学习**。从「记录与学习」进入历史、收藏或学习。点击右上角用户名可进入设置或退出，在个人设置中可开启云端历史。学习区提供生词复习和私人术语表。
 4. **图片、文档、网页与模型对照**。从工作台左上角打开「更多工具」侧栏。进入「图片」后点「拍照」或「相册」，可旋转或裁切照片，在本机识别文字后校对，再点翻译并复制译文。桌面可以选图或粘贴图片。文档支持 UTF-8 TXT/MD、DOCX 及 PDF 文本层，按段翻译并导出。「网页」用于管理浏览器扩展的设备配对。选择 2 到 3 个已开放的模型可以并排比较结果。
 5. **记忆文章与公式**。在生词本选择词条后手动生成 AI 记忆文章。译文切到 Markdown 时可渲染 LaTeX 公式，建议用独立的 `$$` 行包住块级公式。
@@ -73,7 +98,7 @@
 
 管理员从右上角用户名进入「设置 → 站点管理」。在「供应商」填写接口协议、API 基址和密钥，也可从这里拉取模型列表。在「模型」中填写上游模型 ID，启用模型并向登录用户开放。在「站点设置」选择默认模型，再到「邀请码」创建注册码。[API 与模型配置说明](docs/API.md)
 
-可同时开放多个模型。未指定个人首选或 Action 专用模型时，工作台优先使用站点默认模型。站点默认未设置或已停用时，工作台使用列表第一项，排序值越小越靠前。一次翻译超时、报错或返回了不理想的译文时，可在「翻译选项」手动换模型再试。
+可同时开放多个模型。未指定个人首选或提示词模板专用模型时，工作台优先使用站点默认模型。站点默认未设置或已停用时，工作台使用列表第一项，排序值越小越靠前。一次翻译超时、报错或返回了不理想的译文时，可在「翻译选项」手动换模型再试。
 
 ## 登录背景与 Unsplash
 

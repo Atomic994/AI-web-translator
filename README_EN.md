@@ -1,6 +1,32 @@
-# TransStack
+<p align="center">
+  <img src="public/favicon-classic.svg" width="96" height="96" alt="TransStack logo" />
+</p>
 
-[简体中文](README.md) · English · [Releases](https://github.com/Atomic994/TransStack/releases)
+<h1 align="center">TransStack</h1>
+
+<hr />
+
+<p align="center">Multi-model AI translation workspace for individuals and teams</p>
+
+<p align="center"><a href="README.md">简体中文</a> · English</p>
+
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue?style=flat-square" alt="License: MIT" /></a>
+  <a href="https://github.com/Atomic994/TransStack/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Atomic994/TransStack/ci.yml?branch=main&amp;style=flat-square&amp;label=CI&amp;logo=githubactions&amp;logoColor=white" alt="CI status" /></a>
+  <a href="package.json"><img src="https://img.shields.io/badge/Node.js-24-339933?style=flat-square&amp;logo=nodedotjs&amp;logoColor=white" alt="Node.js 24" /></a>
+  <a href="https://github.com/Atomic994/TransStack/stargazers"><img src="https://img.shields.io/github/stars/Atomic994/TransStack?style=flat-square&amp;label=Stars&amp;logo=github&amp;color=0969da" alt="GitHub stars" /></a>
+  <a href="https://github.com/Atomic994/TransStack/issues"><img src="https://img.shields.io/github/issues/Atomic994/TransStack?style=flat-square&amp;label=Issues&amp;color=2ea44f" alt="GitHub issues" /></a>
+</p>
+
+<p align="center">
+  <a href="#personal-and-server-editions">Editions</a> ·
+  <a href="#docker-quick-start">Docker quick start</a> ·
+  <a href="#run-locally-with-cloudflare-workers-and-d1">Cloudflare Workers + D1</a> ·
+  <a href="#project-details">Documentation</a> ·
+  <a href="https://github.com/Atomic994/TransStack/releases">Releases</a>
+</p>
+
+---
 
 ## Personal and server editions
 
