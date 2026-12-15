@@ -22,7 +22,7 @@
   <a href="#personal-and-server-editions">Editions</a> ·
   <a href="#docker-quick-start">Docker quick start</a> ·
   <a href="#run-locally-with-cloudflare-workers-and-d1">Cloudflare Workers + D1</a> ·
-  <a href="#project-details">Documentation</a> ·
+  <a href="#references">References</a> ·
   <a href="https://github.com/Atomic994/TransStack/releases">Releases</a>
 </p>
 
@@ -89,11 +89,6 @@ npm run dev:worker
 
 Set a random 32-byte base64url `PROVIDER_MASTER_KEY` and a test `ADMIN_PASSWORD` in `.dev.vars` before starting the Worker. Set `ADMIN_USERNAME` to use a name other than `admin`. For a hosted Worker, configure `ADMIN_PASSWORD` as a Worker Secret, apply the D1 migrations, and sign in with the chosen credentials. You can update or keep the preset credentials on the setup page. The [deployment guide](docs/DEPLOYMENT.md) covers deploying to Cloudflare and creating an administrator with the alternative CLI.
 
-## Project details
+## References
 
-- [Deployment and CI](docs/DEPLOYMENT.md)
-- [Backup, recovery and migration](docs/MIGRATION.md)
-- [API and security](docs/API.md)
-- [Verification report](docs/TEST_REPORT.md)
-
-The original MIT copyright and license remain in [LICENSE](LICENSE). NextAI Translator served as a feature reference. The implementation in this repository was developed independently.
+TransStack references functionality from [poixeai/translate](https://github.com/poixeai/translate) and [NextAI Translator](https://github.com/nextai-translator/nextai-translator).

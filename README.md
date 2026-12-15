@@ -23,7 +23,7 @@
   <a href="#api-配置">API 配置</a> ·
   <a href="#docker-快速启动">Docker 快速启动</a> ·
   <a href="#cloudflare-workers">Cloudflare Workers</a> ·
-  <a href="#文档与开源说明">文档与开源说明</a> ·
+  <a href="#参考项目">参考项目</a> ·
   <a href="https://github.com/Atomic994/TransStack/releases">版本发布</a>
 </p>
 
@@ -249,12 +249,6 @@ npm run dev:worker
 
 本地入口为 `http://localhost:8787`。Cloudflare 线上使用 **Worker Secret `ADMIN_PASSWORD`**，可通过 `vars.ADMIN_USERNAME` 修改默认的 `admin`。应用 D1 迁移后用预设凭据首次登录，可在设置页改用户名和密码。完成初次设置后即可移除 `ADMIN_PASSWORD`，保留 `PROVIDER_MASTER_KEY`。也可用原有 `admin:create:cf` 命令初始化。[Cloudflare 部署说明](docs/DEPLOYMENT.md#workersd1-与-static-assets)
 
-## 文档与开源说明
+## 参考项目
 
-- [部署与本地开发](docs/DEPLOYMENT.md)
-- [备份、恢复与版本迁移](docs/MIGRATION.md)
-- [接口、数据与安全](docs/API.md)
-- [开发与验收报告](docs/TEST_REPORT.md)
-- [v2.0 开发任务书](AI-web-translator_Codex_开发任务书_v2.md)
-
-本项目保留 Poixe Translate 原有的 MIT 版权与许可。学习与翻译功能参考了 NextAI Translator 的使用方式，由本项目独立实现。[MIT License](LICENSE)
+本项目参考了 [poixeai/translate](https://github.com/poixeai/translate) 和 [NextAI Translator](https://github.com/nextai-translator/nextai-translator) 的功能。
