@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { label } from "@/i18n/ui";
+import { isChineseUi, label } from "@/i18n/ui";
 import { ChevronRight, Pencil, Plus } from "lucide-react";
 import { HelpHint } from "@/components/common/HelpHint";
 import SettingsEditor from "@/components/common/SettingsEditor";
@@ -49,7 +49,7 @@ function DomainEditor({ row, l, busy, onSave, onCancel }: {
 
 export default function DomainTemplatesPanel() {
   const { i18n, t } = useTranslation();
-  const chinese = i18n.language?.startsWith("zh") ?? false;
+  const chinese = isChineseUi(i18n.language);
   const l: Translate = label;
   const [items, setItems] = useState<Row[]>([]);
   const [editing, setEditing] = useState<Draft>();

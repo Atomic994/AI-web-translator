@@ -427,6 +427,11 @@ test("startup works with storage disabled and at 320px in Chinese and RTL", asyn
   await expect(html(page)).toHaveAttribute("lang", "zh-CN");
   await expect(page.getByRole("heading", { name: "登录", exact: true })).toBeVisible();
   await page.locator(".auth-options button[role=combobox]").click();
+  await page.getByRole("option", { name: "中文（粤语）", exact: true }).click();
+  await expect(html(page)).toHaveAttribute("lang", "yue");
+  await expect(page.getByRole("heading", { name: "登入", exact: true })).toBeVisible();
+  await expect(page.locator(".auth-brand")).toHaveText("譯枱 · TransStack");
+  await page.locator(".auth-options button[role=combobox]").click();
   await page.getByRole("option", { name: "العربية", exact: true }).click();
   await expect(html(page)).toHaveAttribute("dir", "rtl");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);

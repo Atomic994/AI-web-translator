@@ -62,6 +62,9 @@ test("SQLite shared application: invites, auth, shared models, history, privacy 
   const staleSave = await call("/me/preferences", "PATCH", { theme: "dark" }, b, origin, alice.id);
   assert.equal(staleSave.status, 409);
   assert.equal((await (await call("/me/preferences", "GET", undefined, b)).json() as { theme: string }).theme, "system");
+  const languageSave = await call("/me/preferences", "PATCH", { uiLanguage: "yue" }, b);
+  assert.equal(languageSave.status, 200);
+  assert.equal((await languageSave.json() as { uiLanguage: string }).uiLanguage, "yue");
   const duplicate = await invite();
   assert.equal((await call("/auth/register", "POST", register("alice", duplicate.code))).status, 409);
   assert.equal((await db.all<{ used_count: number }>("SELECT used_count FROM invites WHERE id=?", duplicate.id))[0].used_count, 0);

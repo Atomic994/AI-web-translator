@@ -1,0 +1,165 @@
+{
+  "domains": {
+    "label": "領域",
+    "general": "通用",
+    "medical": "醫療",
+    "finance": "金融",
+    "education": "教育",
+    "legal": "法律",
+    "it": "資訊科技",
+    "commerce": "電子商務"
+  },
+  "languages": {
+    "it": "意大利語",
+    "ar": "阿拉伯語",
+    "zh-CN": "中文（簡體）",
+    "zh-TW": "中文（台灣）",
+    "yue": "中文（粵語）",
+    "en-GB": "英國英語",
+    "en-AU": "澳洲英語",
+    "en-CA": "加拿大英語",
+    "en-IN": "印度英語",
+    "pt-BR": "巴西葡萄牙語",
+    "es-MX": "墨西哥西班牙語",
+    "fr-CA": "加拿大法語",
+    "ar-EG": "埃及阿拉伯語"
+  },
+  "common": {
+    "test": "呢段係測試字串。",
+    "button": {
+      "create": "建立",
+      "save": "儲存",
+      "delete": "刪除",
+      "deleting": "刪除緊…",
+      "cancel": "取消",
+      "translate": "翻譯",
+      "translating": "翻譯緊…",
+      "stop_translating": "停止",
+      "stopped_hint": "已停止"
+    },
+    "status": {
+      "loading": "載入緊…",
+      "no_prompts": "暫時冇可用提示詞。",
+      "no_providers": "暫時冇可用供應商。"
+    },
+    "settings": {
+      "dialog": {
+        "dialog_title": "設定面板",
+        "dialog_description": "調整應用程式偏好設定"
+      },
+      "theme": {
+        "select": "選擇主題",
+        "light": "淺色",
+        "dark": "深色",
+        "system": "跟隨系統"
+      },
+      "language": {
+        "select": "選擇語言"
+      },
+      "general": {
+        "appearance": "外觀",
+        "language": "語言"
+      },
+      "sidebar": {
+        "general": "一般",
+        "providers": "模型",
+        "prompts": "提示詞",
+        "about": "關於"
+      },
+      "about": {
+        "description": "Poixe Translate 係一款開源翻譯工具。基於 AI 大模型，支援自訂模型供應商，並提供可靠嘅翻譯服務。",
+        "github": "喺 GitHub 上查看原始碼"
+      },
+      "providers": {
+        "header": "新增模型供應商，自訂 API 端點，並支援 4 種主流協議。",
+        "add_button": "新增供應商",
+        "sheet": {
+          "name": "名稱",
+          "api_style": "API 樣式",
+          "model_count": "模型數量"
+        },
+        "dialog": {
+          "title_create": "新增模型供應商",
+          "title_edit": "編輯模型供應商",
+          "name": "名稱",
+          "api_url": "API 端點",
+          "api_key": "API 金鑰",
+          "api_style": "API 樣式",
+          "select_placeholder": "選擇 API 樣式",
+          "models": "模型清單（以逗號或換行分隔）"
+        },
+        "delete": {
+          "title": "刪除模型供應商",
+          "content": "刪除後會即時生效。刪除之後就唔可以再用呢個供應商設定發送請求，亦無法復原。",
+          "confirm": "即將刪除："
+        }
+      },
+      "prompts": {
+        "header": "翻譯時會作為系統提示詞使用，用嚟控制術語同風格。",
+        "add_button": "新增提示詞",
+        "sheet": {
+          "name": "名稱",
+          "content": "內容"
+        },
+        "dialog": {
+          "title_create": "新增提示詞",
+          "title_edit": "編輯提示詞",
+          "name": "名稱",
+          "name_placeholder": "金融",
+          "content": "提示詞內容",
+          "content_placeholder": "你係一位專業嘅金融領域翻譯員。要求：使用準確術語同正式語氣；保留數字、程式碼同專有名詞不變。"
+        },
+        "delete": {
+          "title": "刪除翻譯提示詞",
+          "content": "呢個操作會即時生效。刪除之後就唔可以再用呢個翻譯提示詞，亦無法復原。",
+          "confirm": "即將刪除："
+        }
+      }
+    },
+    "preferences": {
+      "select_model": {
+        "pinned": "置頂",
+        "search": "搜尋模型…",
+        "dialog_trigger": "選擇模型",
+        "dialog_title": "選擇模型",
+        "dialog_description": "選擇用嚟翻譯嘅 AI 模型"
+      },
+      "select_language": {
+        "search": "搜尋語言…",
+        "dialog_trigger": "選擇語言",
+        "dialog_title": "選擇語言",
+        "dialog_description": "選擇翻譯目標語言"
+      },
+      "select_prompt": {
+        "search": "搜尋提示詞…",
+        "dialog_trigger": "選擇提示詞",
+        "dialog_title": "選擇提示詞",
+        "dialog_description": "選擇用嚟翻譯嘅提示詞"
+      }
+    },
+    "frame": {
+      "input": {
+        "auto_detect": "自動偵測",
+        "placeholder": "輸入想翻譯嘅內容。"
+      },
+      "footer": {
+        "shortcuts": {
+          "translate": "翻譯",
+          "clear": "清空"
+        }
+      }
+    },
+    "error": {
+      "translate_failed": "翻譯失敗",
+      "status_code": "狀態碼",
+      "response_body": "回應內容",
+      "source_text_empty": "請輸入要翻譯嘅文字",
+      "model_required": "請選擇模型",
+      "target_language_required": "請選擇目標語言",
+      "prompt_required": "請選擇提示詞",
+      "provider_not_found": "搵唔到所選供應商",
+      "prompt_not_found": "搵唔到所選提示詞",
+      "unsupported_api_style": "暫時未支援呢種供應商 API 樣式"
+    }
+  }
+}

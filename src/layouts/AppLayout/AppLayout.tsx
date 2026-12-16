@@ -11,7 +11,7 @@ import { WorkspaceHeader, WorkspaceSectionNav } from "./WorkspaceNavigation";
 import type { Identity, Preferences } from "../../../shared/contracts";
 import type { PublicSite } from "../../../shared/loginBackground";
 import { brand, siteTitle } from "../../../shared/brand";
-import { label } from "@/i18n/ui";
+import { isChineseUi, label } from "@/i18n/ui";
 
 interface Session { user: Identity; prefs: Preferences | null }
 interface Owner { id: string; confirmedMode: Preferences["theme"]; themeExplicit?: boolean; themeVersion: number }
@@ -25,7 +25,7 @@ export default function AppLayout() {
   const { pathname: path, search, hash } = useLocation();
   const navigate = useNavigate();
   const { i18n, t } = useTranslation();
-  const zh = i18n.language?.startsWith("zh") ?? false;
+  const zh = isChineseUi(i18n.language);
   const [session, setSession] = useState<Session | null>();
   const [site, setSite] = useState<PublicSite>();
   const [siteFailed, setSiteFailed] = useState(false);

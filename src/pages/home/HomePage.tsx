@@ -5,11 +5,11 @@ import Translator from "@/features/translate/components/Translator";
 import { humanError } from "@/lib/api";
 import { personalRequest } from "@/lib/personalRequest";
 import type { HistoryItem } from "../../../shared/contracts";
-import { label } from "@/i18n/ui";
+import { isChineseUi, label } from "@/i18n/ui";
 
 function Restore({ id }: { id: string }) {
   const { i18n } = useTranslation();
-  const zh = i18n.language?.startsWith("zh") ?? false;
+  const zh = isChineseUi(i18n.language);
   const [item, setItem] = useState<HistoryItem>();
   const [error, setError] = useState("");
   useEffect(() => {

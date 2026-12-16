@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { label } from "@/i18n/ui";
+import { isChineseUi, label } from "@/i18n/ui";
 import { Link } from "react-router-dom";
 import { localEdition } from "@/deployment";
 import { HelpHint } from "@/components/common/HelpHint";
@@ -15,7 +15,7 @@ import type { PublicModel, TranslationRequest } from "../../../shared/contracts"
 
 export default function ComparePage() {
   const { i18n } = useTranslation();
-  const chinese = i18n.language?.startsWith("zh") ?? false;
+  const chinese = isChineseUi(i18n.language);
   const l: Label = label;
   const { prefs } = useSession();
   const { catalog, failure, refresh } = useCatalog(chinese);

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { label, labelFill } from "@/i18n/ui";
+import { isChineseUi, label, labelFill } from "@/i18n/ui";
 import { HelpHint } from "@/components/common/HelpHint";
 import { api, humanError } from "@/lib/api";
 import {
@@ -48,7 +48,7 @@ interface AdminOcrPayload {
 
 export default function AdminOcrSettings({ showHeading = true }: { showHeading?: boolean }) {
   const { i18n } = useTranslation();
-  const zh = i18n.language?.startsWith("zh") ?? false;
+  const zh = isChineseUi(i18n.language);
   const l = label;
   const [config, setConfig] = useState<AdminOcrConfig>();
   const [provider, setProvider] = useState<DedicatedOcrProvider>("google");

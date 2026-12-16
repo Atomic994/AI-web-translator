@@ -2,7 +2,7 @@ import { Fragment, useEffect, useRef, useState, type FormEvent } from "react";
 import { Activity, ChevronRight, Cpu, KeyRound, Package, Pencil, Plus, RotateCcw, ScrollText, Settings, Shield, Users } from "lucide-react";
 import { Navigate, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { label } from "@/i18n/ui";
+import { isChineseUi, label } from "@/i18n/ui";
 import SettingsLayout from "@/components/common/SettingsLayout";
 import { HelpHint } from "@/components/common/HelpHint";
 import SettingsEditor from "@/components/common/SettingsEditor";
@@ -11,7 +11,7 @@ import { useSession } from "@/features/auth/session";
 import { api, humanError } from "@/lib/api";
 import { LANGUAGES } from "@/constants/languages";
 import { protocols } from "../../../shared/contracts";
-import { brand } from "../../../shared/brand";
+import { siteTitle } from "../../../shared/brand";
 
 type Row = Record<string, string | number | boolean | null>;
 type Label = (zh: string, en: string) => string;
@@ -174,7 +174,7 @@ function Editor({ tab, row, config, save, cancel, busy, l }: {
 
 function SiteSettings({ config, section, onSelect, save, busy }: { config: Field[]; section?: SiteGroup; onSelect: (section: SiteGroup) => void;
   save: (values: Row) => Promise<boolean>; busy: boolean }) {
-  const { t } = useTranslation();
+  const { i18n, t } = useTranslation();
   const l: Label = label;
   const [dirty, setDirty] = useState(false);
   const [revision, setRevision] = useState(0);
@@ -237,7 +237,7 @@ function SiteSettings({ config, section, onSelect, save, busy }: { config: Field
               </div>
               <button type="button" onClick={event => {
                 const name = event.currentTarget.form?.elements.namedItem("name");
-                if (name instanceof HTMLInputElement) { name.value = brand.chinese; setDirty(true); }
+                if (name instanceof HTMLInputElement) { name.value = siteTitle(undefined, i18n.language); setDirty(true); }
               }}><RotateCcw size={15} aria-hidden="true" />{t("v3.workbench.restoreSiteName")}</button>
             </div> : <div className={gridClass}>
               <Inputs config={regularFields} />
@@ -270,7 +270,7 @@ export default function AdminPage() {
 function AdminPageContent() {
   const { i18n, t } = useTranslation();
   const { reloadSite } = useSession();
-  const chinese = i18n.language?.startsWith("zh") ?? false;
+  const chinese = isChineseUi(i18n.language);
   const l: Label = label;
   const [params, setParams] = useSearchParams();
   const requested = params.get("tab") as Tab | null;

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { label } from "@/i18n/ui";
+import { isChineseUi, label } from "@/i18n/ui";
 import { Link } from "react-router-dom";
 import { Upload } from "lucide-react";
 import { localEdition } from "@/deployment";
@@ -54,7 +54,7 @@ function fileError(error: unknown, l: Label) {
 export default function FileTranslationPage({ mode }: { mode: "image" | "document" }) {
   const image = mode === "image";
   const { i18n, t } = useTranslation();
-  const chinese = i18n.language?.startsWith("zh") ?? false;
+  const chinese = isChineseUi(i18n.language);
   const l: Label = label;
   const { prefs } = useSession();
   const { catalog, failure, refresh } = useCatalog(chinese);

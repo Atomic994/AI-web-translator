@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Archive, AudioLines, Database, ExternalLink, Info, Languages, LockKeyhole, ScanText, Settings, ShieldCheck, SlidersHorizontal } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router-dom";
-import { label } from "@/i18n/ui";
+import { isChineseUi, label } from "@/i18n/ui";
 import SettingsLayout from "@/components/common/SettingsLayout";
 import { HelpHint } from "@/components/common/HelpHint";
 import { useSession } from "./session";
@@ -13,7 +13,7 @@ import { personalRequest } from "@/lib/personalRequest";
 import { appVersion, localEdition } from "@/deployment";
 import { palettes, type Palette } from "@/lib/appearance";
 import { db } from "@/db";
-import { brand } from "../../../shared/brand";
+import { brand, siteTitle } from "../../../shared/brand";
 import type { Preferences, PublicModel } from "../../../shared/contracts";
 import PersonalDataSettings from "./PersonalDataSettings";
 import LocalModels from "./LocalModels";
@@ -23,7 +23,8 @@ import DomainTemplatesPanel from "@/features/admin/DomainTemplatesPanel";
 import PromptTemplatesPanel from "@/features/learning/PromptTemplatesPanel";
 
 const legacyStorage = ["poixe_translate_preferences", "poixe_translate_pinned_models"];
-const uiLocales = ["", "ar", "de", "en", "es", "fr", "hi", "id", "it", "ja", "ko", "nl", "pt", "ru", "zh-CN", "zh-TW"];
+const uiLocales = ["", "ar", "de", "en", "es", "fr", "hi", "id", "it", "ja", "ko", "nl", "pt", "ru", "zh-CN", "zh-TW", "yue"];
+const uiLocaleName = (code: string) => code === "yue" ? "中文（粤语）" : new Intl.DisplayNames([code], { type: "language" }).of(code);
 const projectUrl = "https://github.com/Atomic994/TransStack";
 const groups = { appearance: Languages, translation: SlidersHorizontal, ocr: ScanText, voice: AudioLines, privacy: ShieldCheck, data: Database, account: LockKeyhole, legacy: Archive, about: Info };
 type Group = keyof typeof groups;
@@ -35,7 +36,7 @@ function legacyProviderUrl(value: string) {
 
 export default function SettingsPage() {
   const { t, i18n } = useTranslation();
-  const zh = i18n.language?.startsWith("zh") ?? false;
+  const zh = isChineseUi(i18n.language);
   const { prefs, user, save, end } = useSession();
   const [query, setQuery] = useSearchParams();
   const [message, setMessage] = useState<{ text: string; failed?: boolean }>();
@@ -152,7 +153,7 @@ export default function SettingsPage() {
       <AppearanceSettings choose={palette => void update({ theme: palettes[palette].mode }, palette)} reset={() => void update({ theme: "light" }, "classic")} />
       <div className="surface settings-card form-stack"><label>{a("language")}<select value={values.uiLanguage}
         onChange={event => void update({ uiLanguage: event.target.value })}>
-        {uiLocales.map(code => <option key={code} value={code}>{code ? new Intl.DisplayNames([code], { type: "language" }).of(code) : a("browserDefault")}</option>)}
+        {uiLocales.map(code => <option key={code} value={code}>{code ? uiLocaleName(code) : a("browserDefault")}</option>)}
       </select></label></div>
     </>}
     {section === "translation" && <>
@@ -285,7 +286,7 @@ export default function SettingsPage() {
     {section === "about" && <section className="surface settings-card about-card">
       <div className="about-project">
         <span className="about-project-icon" aria-hidden="true"><Languages size={24} /></span>
-        <div><h3>{label(brand.chinese, brand.english)}</h3><p className="muted">{label(brand.chineseSubtitle, brand.englishSubtitle)}</p></div>
+        <div><h3>{siteTitle(undefined, i18n.language)}</h3><p className="muted">{label(brand.chineseSubtitle, brand.englishSubtitle)}</p></div>
       </div>
       <p>{a("aboutDescription")}</p>
       <dl className="about-details">

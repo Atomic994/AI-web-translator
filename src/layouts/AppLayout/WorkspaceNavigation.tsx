@@ -4,7 +4,7 @@ import { Dialog, DropdownMenu } from "radix-ui";
 import { Link, NavLink } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import type { Identity } from "../../../shared/contracts";
-import { brand } from "../../../shared/brand";
+import { defaultBrandParts } from "../../../shared/brand";
 
 const modes = [
   { to: "/", label: "text", icon: TextCursor },
@@ -28,6 +28,7 @@ function navigationSection(path: string) {
 export function WorkspaceHeader({ name, user, path, onLogout }: { name: string; user?: Identity; path: string; onLogout?: () => void }) {
   const { t } = useTranslation();
   const section = navigationSection(path);
+  const brandParts = defaultBrandParts(name);
   return <header className="app-header">
     <div className="shell workspace-header">
       <div className="workspace-heading">
@@ -52,10 +53,12 @@ export function WorkspaceHeader({ name, user, path, onLogout }: { name: string; 
         </Dialog.Root>
         <Link to="/" className="wordmark" aria-label={name}>
           <BrandMark size={28} />
-          <span className="workspace-brand-name">{name === brand.chinese || name === brand.traditional ? <>
-            <span>{name === brand.traditional ? brand.traditionalName : brand.chineseName}</span>
-            <span className="workspace-brand-separator"> · </span>
-            <span className="workspace-brand-english" lang="en">{brand.english}</span>
+          <span className="workspace-brand-name">{brandParts ? <>
+            <span>{brandParts.primary}</span>
+            {brandParts.secondary && <>
+              <span className="workspace-brand-separator"> · </span>
+              <span className="workspace-brand-english" lang="en">{brandParts.secondary}</span>
+            </>}
           </> : name}</span>
         </Link>
       </div>

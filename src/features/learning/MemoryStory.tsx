@@ -1,6 +1,6 @@
 import { lazy, Suspense, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { label } from "@/i18n/ui";
+import { isChineseUi, label } from "@/i18n/ui";
 import { localEdition } from "@/deployment";
 import { HelpHint } from "@/components/common/HelpHint";
 import { useSession } from "@/features/auth/session";
@@ -14,7 +14,7 @@ const SafeMarkdown = lazy(() => import("./SafeMarkdown"));
 
 export default function MemoryStory({ words }: { words: { word: string; language: string }[] }) {
   const { i18n } = useTranslation();
-  const zh = i18n.language?.startsWith("zh") ?? false;
+  const zh = isChineseUi(i18n.language);
   const l = label;
   const { prefs } = useSession();
   const { catalog, failure, refresh } = useCatalog(zh);

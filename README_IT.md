@@ -80,7 +80,7 @@ Le strategie disponibili sono solo API OCR, API OCR con fallback IA e API OCR co
 
 ### Estensione browser
 
-L’estensione è alla versione `0.6.7`, allineata al server. Offre traduzione manuale, traduzione della selezione tramite menu contestuale, scorciatoie o pulsante per scheda, ricerca di termini, salvataggio nel vocabolario, traduzione bilingue di articoli, preferenze per sito e un accesso fisso all’area PDF del sito. Supporta Chrome, Edge e Firefox desktop:
+L’estensione è alla versione `0.6.8`, allineata al server. Offre traduzione manuale, traduzione della selezione tramite menu contestuale, scorciatoie o pulsante per scheda, ricerca di termini, salvataggio nel vocabolario, traduzione bilingue di articoli, preferenze per sito e un accesso fisso all’area PDF del sito. Supporta Chrome, Edge e Firefox desktop:
 
 ```sh
 npm run build:extension
@@ -105,8 +105,8 @@ Apri `http://localhost:8687/login` con `admin` / `password`. L’anteprima usa S
 
 Le immagini supportano Linux `amd64` e `arm64` sulla porta `8687`. Le release aggiornano il tag di versione e `latest`:
 
-- Server: `ghcr.io/atomic994/transstack:0.6.7`
-- Personale: `ghcr.io/atomic994/transstack-local:0.6.7`
+- Server: `ghcr.io/atomic994/transstack:0.6.8`
+- Personale: `ghcr.io/atomic994/transstack-local:0.6.8`
 
 ### Edizione personale
 
@@ -137,7 +137,7 @@ fi
 sudo chown 1000 secrets/provider_master_key
 ```
 
-Valori chiave di `.env`: `TRANSSTACK_VERSION=latest` (`0.6.7` per fissare), `PUBLIC_ORIGIN`, `WEB_LISTEN` / `WEB_PORT`, `PROVIDER_MASTER_KEY_PATH`, `ADMIN_USERNAME` e `ALLOWED_PRIVATE_UPSTREAMS` facoltativo.
+Valori chiave di `.env`: `TRANSSTACK_VERSION=latest` (`0.6.8` per fissare), `PUBLIC_ORIGIN`, `WEB_LISTEN` / `WEB_PORT`, `PROVIDER_MASTER_KEY_PATH`, `ADMIN_USERNAME` e `ALLOWED_PRIVATE_UPSTREAMS` facoltativo.
 
 Avvia il servizio e leggi la password amministratore temporanea generata:
 

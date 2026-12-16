@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { Monitor, Puzzle } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { label } from "@/i18n/ui";
+import { isChineseUi, label } from "@/i18n/ui";
 import { HelpHint } from "@/components/common/HelpHint";
 import { useSession } from "@/features/auth/session";
 import { api, humanError } from "@/lib/api";
@@ -18,7 +18,7 @@ export default function ExtensionPage() {
   const { i18n } = useTranslation();
   const { hash } = useLocation();
   const { user } = useSession();
-  const chinese = i18n.language?.startsWith("zh") ?? false;
+  const chinese = isChineseUi(i18n.language);
   const l = label;
   const pair = pairingId(hash);
   const [devices, setDevices] = useState<Devices>();

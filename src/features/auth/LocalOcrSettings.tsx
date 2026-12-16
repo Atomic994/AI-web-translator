@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { label, labelFill } from "@/i18n/ui";
+import { isChineseUi, label, labelFill } from "@/i18n/ui";
 import { HelpHint } from "@/components/common/HelpHint";
 import { ApiError, humanError } from "@/lib/api";
 import { personalDb, type LocalOcrService } from "@/lib/localData";
@@ -33,7 +33,7 @@ function testImage() {
 
 export default function LocalOcrSettings() {
   const { i18n } = useTranslation();
-  const zh = i18n.language?.startsWith("zh") ?? false;
+  const zh = isChineseUi(i18n.language);
   const l = label;
   const [rows, setRows] = useState<LocalOcrService[]>([]);
   const [provider, setProvider] = useState<DedicatedOcrProvider>("google");

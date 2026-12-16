@@ -9,7 +9,7 @@ import { defaultPreferences, type Preferences } from "../../../shared/contracts"
 import { localAccount } from "../../../shared/personalData";
 import { siteTitle } from "../../../shared/brand";
 import { WorkspaceHeader, WorkspaceSectionNav } from "./WorkspaceNavigation";
-import { label } from "@/i18n/ui";
+import { isChineseUi, label } from "@/i18n/ui";
 
 const profile = { id: `${localAccount}:${import.meta.env.BASE_URL}`, username: "", role: "user" as const };
 const unavailable = new Set(["/admin", "/login", "/register", "/reset-password", "/extensions"]);
@@ -18,7 +18,7 @@ export default function LocalLayout() {
   const { pathname } = useLocation();
   const path = pathname.replace(/\/+$/, "") || "/";
   const { i18n, t } = useTranslation();
-  const zh = i18n.language.startsWith("zh");
+  const zh = isChineseUi(i18n.language);
   const [prefs, setPrefs] = useState<Preferences>();
   const [failure, setFailure] = useState(false);
   const [revision, setRevision] = useState(0);

@@ -3,7 +3,7 @@ import { Clipboard, Copy, Play, RotateCw, SlidersHorizontal, Square, Star, Volum
 import { Popover } from "radix-ui";
 import { Link, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { label as uiLabel } from "@/i18n/ui";
+import { isChineseUi, label as uiLabel } from "@/i18n/ui";
 import { LANGUAGES } from "@/constants/languages";
 import { useSession } from "@/features/auth/session";
 import { humanError } from "@/lib/api";
@@ -27,7 +27,7 @@ interface Catalog {
 
 export default function Translator({ restored }: { restored?: HistoryItem }) {
   const { i18n, t } = useTranslation();
-  const zh = i18n.language?.startsWith("zh") ?? false;
+  const zh = isChineseUi(i18n.language);
   const l = uiLabel;
   const { prefs, save } = useSession();
   const navigate = useNavigate();

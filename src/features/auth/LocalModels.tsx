@@ -1,13 +1,13 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { label } from "@/i18n/ui";
+import { isChineseUi, label } from "@/i18n/ui";
 import { HelpHint } from "@/components/common/HelpHint";
 import { ApiError, humanError } from "@/lib/api";
 import { localEndpoint, modelKeys, personalDb, type LocalModel } from "@/lib/localData";
 
 export default function LocalModels({ onChange }: { onChange: () => void }) {
   const { i18n } = useTranslation();
-  const zh = i18n.language.startsWith("zh");
+  const zh = isChineseUi(i18n.language);
   const l = label;
   const [models, setModels] = useState<LocalModel[]>([]);
   const [editing, setEditing] = useState<LocalModel>();

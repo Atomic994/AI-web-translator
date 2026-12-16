@@ -6,6 +6,7 @@ import { decryptSecret, encryptSecret, hashPassword, verifyPassword } from "../s
 import { baseURL, endpoint, workerEgress } from "../server/src/providers.ts";
 import { chineseWritingCodes, LANGUAGES, translationLanguages } from "../src/constants/languages.ts";
 import { languageGuidance } from "../shared/translationGuidance.ts";
+import { brand, brandTitle, defaultBrandParts, siteTitle } from "../shared/brand.ts";
 import { builtinPrompt, builtinPromptRoles } from "../shared/learning.ts";
 import { masterKey, password } from "./fixtures.ts";
 
@@ -101,6 +102,30 @@ test("translation guidance targets authentic Cantonese, Taiwan usage and Modern 
   assert.match(languageGuidance("ar"), /Modern Standard Arabic/);
   assert.equal(languageGuidance("en"), "");
   assert.equal(translationLanguages.find(language => language.code === "ar")?.promptName, "Modern Standard Arabic");
+});
+test("default site name follows the interface language while custom names stay unchanged", () => {
+  const expected: Record<string, string> = {
+    "zh-CN": "译桌 · TransStack", "zh-TW": "譯桌 · TransStack", en: "TransStack",
+    yue: "譯枱 · TransStack",
+    ja: "翻訳作業台 · TransStack", ko: "번역 작업대 · TransStack", ru: "Стол переводчика · TransStack",
+    fr: "Bureau de traduction · TransStack", de: "Übersetzungswerkstatt · TransStack",
+    es: "Escritorio de traducción · TransStack", pt: "Mesa de tradução · TransStack",
+    it: "Postazione di traduzione · TransStack", nl: "Vertaalwerkbank · TransStack",
+    ar: "مكتب الترجمة · TransStack", hi: "अनुवाद डेस्क · TransStack", id: "Meja Terjemahan · TransStack",
+  };
+  for (const [language, title] of Object.entries(expected)) {
+    assert.equal(brandTitle(language), title);
+    assert.equal(siteTitle(undefined, language), title);
+    assert.equal(siteTitle(brand.chinese, language), title);
+  }
+  assert.equal(siteTitle("自定义站点", "ja"), "自定义站点");
+  assert.equal(siteTitle("Bureau de traduction · TransStack", "de"), "Übersetzungswerkstatt · TransStack");
+  assert.deepEqual(defaultBrandParts("翻訳作業台 · TransStack"), { primary: "翻訳作業台", secondary: "TransStack" });
+  assert.equal(brandTitle("yue-Hant"), "譯枱 · TransStack");
+  assert.equal(brandTitle("zh-HK"), "譯枱 · TransStack");
+  assert.equal(brandTitle("zh-Hant-TW"), "譯桌 · TransStack");
+  assert.deepEqual(defaultBrandParts("譯枱 · TransStack"), { primary: "譯枱", secondary: "TransStack" });
+  assert.deepEqual(defaultBrandParts("TransStack"), { primary: "TransStack" });
 });
 test("the five workbench prompt templates pair distinct roles with their task instructions", () => {
   const ids = ["builtin-translate", "builtin-polish", "builtin-summarize", "builtin-explain", "builtin-code"] as const;

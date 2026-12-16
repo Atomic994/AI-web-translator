@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { api, humanError } from "@/lib/api";
+import { isChineseUi } from "@/i18n/ui";
 import type { Identity } from "../../../shared/contracts";
 
 export default function AdminSetupForm({ user, onComplete, onSignOut }: {
@@ -32,7 +33,7 @@ export default function AdminSetupForm({ user, onComplete, onSignOut }: {
       });
       onComplete(signInAgain);
     } catch (failure) {
-      setError(humanError(failure, i18n.language.startsWith("zh")));
+      setError(humanError(failure, isChineseUi(i18n.language)));
     } finally {
       setBusy(false);
     }

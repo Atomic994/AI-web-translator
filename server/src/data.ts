@@ -7,7 +7,7 @@ import { builtinActions } from "../../shared/learning.ts";
 
 const pref = z.strictObject({
   sourceLanguage: source, targetLanguage: target, modelId: z.union([id, z.literal("")]), historyEnabled: flag, autoTranslate: flag,
-  theme: z.enum(["system", "light", "dark"]), uiLanguage: z.enum(["", "ar", "de", "en", "es", "fr", "hi", "id", "it", "ja", "ko", "nl", "pt", "ru", "zh-CN", "zh-TW"]),
+  theme: z.enum(["system", "light", "dark"]), uiLanguage: z.enum(["", "ar", "de", "en", "es", "fr", "hi", "id", "it", "ja", "ko", "nl", "pt", "ru", "yue", "zh-CN", "zh-TW"]),
   themeExplicit: flag,
   pinned: z.array(id).max(50), recentSource: z.array(target).max(3), recentTarget: z.array(target).max(3),
   speechRate: z.number().min(0.5).max(2), speechVoice: z.string().max(240),

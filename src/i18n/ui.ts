@@ -1,5 +1,9 @@
 import { getLocaleState } from "./state.ts";
 
+export function isChineseUi(language?: string | null): boolean {
+  return /^(?:zh|yue)(?:-|$)/i.test(language ?? "");
+}
+
 /**
  * Localizes a UI string that was written as a Chinese/English pair.
  * Chinese (simplified) keeps the original Chinese text, English keeps the

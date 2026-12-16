@@ -1,6 +1,6 @@
 import { useState, type ChangeEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { label, labelFill } from "@/i18n/ui";
+import { isChineseUi, label, labelFill } from "@/i18n/ui";
 import { localEdition } from "@/deployment";
 import { HelpHint } from "@/components/common/HelpHint";
 import { api, ApiError, humanError } from "@/lib/api";
@@ -15,7 +15,7 @@ const sections = ["history", "vocabulary", "glossary", "preferences"] as const;
 export default function PersonalDataSettings() {
   const { user, reloadPreferences } = useSession();
   const { i18n } = useTranslation();
-  const zh = i18n.language.startsWith("zh");
+  const zh = isChineseUi(i18n.language);
   const l = label;
   const [bundle, setBundle] = useState<PersonalBundle>();
   const [includePreferences, setIncludePreferences] = useState(false);

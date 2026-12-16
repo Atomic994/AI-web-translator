@@ -1,6 +1,6 @@
 import { lazy, Suspense, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { label } from "@/i18n/ui";
+import { isChineseUi, label } from "@/i18n/ui";
 import { humanError } from "@/lib/api";
 import { personalRequest } from "@/lib/personalRequest";
 import { createRequestId } from "@/lib/requestId";
@@ -13,7 +13,7 @@ export default function DictionaryPanel({ selected, context, source, target, mod
   onDone: () => Promise<void>; speak: (value: string, language: string) => void;
 }) {
   const { t, i18n } = useTranslation();
-  const zh = i18n.language?.startsWith("zh") ?? false;
+  const zh = isChineseUi(i18n.language);
   const l = label;
   const [word, setWord] = useState(selected);
   const [sourceLanguage, setSourceLanguage] = useState(translationLanguages.some(language => language.code === source) ? source : "auto");

@@ -14,7 +14,7 @@ const value = (max: number) => z.string().max(max);
 const required = (max: number) => value(max).min(1).refine(term => term.trim().length > 0);
 const bit = z.union([z.literal(0), z.literal(1)]);
 const format = z.enum(["text", "markdown"]);
-const locales = ["", "ar", "de", "en", "es", "fr", "hi", "id", "it", "ja", "ko", "nl", "pt", "ru", "zh-CN", "zh-TW"] as const;
+const locales = ["", "ar", "de", "en", "es", "fr", "hi", "id", "it", "ja", "ko", "nl", "pt", "ru", "yue", "zh-CN", "zh-TW"] as const;
 const builtinIds = new Set<string>(builtinActions.map(action => action.id));
 export function portableAction(id: string) {
   return builtinIds.has(id) ? id : "imported";

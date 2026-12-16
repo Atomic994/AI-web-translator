@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Volume2, Square } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { detectLanguage } from "../../../shared/language";
+import { isChineseUi } from "@/i18n/ui";
 
 function localeOf(tag: string) {
   try { return new Intl.Locale(tag.replaceAll("_", "-")); }
@@ -53,7 +54,7 @@ export default function SpeechPreview({ voices, voiceId, rate }: { voices: Speec
     const available = speech.getVoices();
     const preferred = available.find(voice => voice.voiceURI === voiceId);
     const detected = detectLanguage(sample) ?? (/\p{Script=Han}/u.test(sample)
-      ? uiLanguage.startsWith("zh") ? uiLanguage : "zh-CN"
+      ? uiLanguage === "yue" ? "zh-HK" : isChineseUi(uiLanguage) ? uiLanguage : "zh-CN"
       : undefined);
     const locale = localeOf(language || detected || preferred?.lang || uiLanguage) ?? new Intl.Locale("en");
     const matching = available.filter(voice => matchesLanguage(voice, locale));

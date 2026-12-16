@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useState, type FormEvent } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { label } from "@/i18n/ui";
+import { isChineseUi, label } from "@/i18n/ui";
 import { ChevronRight, Pencil, Plus } from "lucide-react";
 import { HelpHint } from "@/components/common/HelpHint";
 import SettingsEditor from "@/components/common/SettingsEditor";
@@ -95,7 +95,7 @@ function PromptTemplateEditor({ row, models, l, busy, onSave, onCancel }: {
 export default function PromptTemplatesPanel() {
   const { i18n } = useTranslation();
   const { prefs, save } = useSession();
-  const chinese = i18n.language?.startsWith("zh") ?? false;
+  const chinese = isChineseUi(i18n.language);
   const l: Translate = label;
   const [items, setItems] = useState<Row[]>([]);
   const [models, setModels] = useState<PublicModel[]>([]);

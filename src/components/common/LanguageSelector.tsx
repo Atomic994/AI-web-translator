@@ -11,6 +11,7 @@ const LANGUAGES = [
     { code: "en", label: "English", short: "EN" },
     { code: "zh-CN", label: "简体中文", short: "CN" },
     { code: "zh-TW", label: "繁體中文", short: "TW" },
+    { code: "yue", label: "中文（粤语）", short: "YU" },
     { code: "ja", label: "日本語", short: "JA" },
     { code: "ko", label: "한국어", short: "KO" },
     { code: "ru", label: "Русский", short: "RU" },

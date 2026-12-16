@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { label } from "@/i18n/ui";
+import { isChineseUi, label } from "@/i18n/ui";
 import { LANGUAGES } from "@/constants/languages";
 import { humanError } from "@/lib/api";
 import { personalRequest } from "@/lib/personalRequest";
@@ -50,7 +50,7 @@ function Editor({ section, row, l, onSave, onCancel }: {
 
 export default function LearningPage({ section }: { section: Section }) {
   const { i18n } = useTranslation();
-  const chinese = i18n.language?.startsWith("zh") ?? false;
+  const chinese = isChineseUi(i18n.language);
   const l: Language = label;
   const [items, setItems] = useState<Row[]>([]);
   const [editing, setEditing] = useState<Row>();
