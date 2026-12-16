@@ -1,4 +1,4 @@
-import { createBrowserRouter, createHashRouter } from "react-router-dom";
+import { createBrowserRouter, createHashRouter, Navigate } from "react-router-dom";
 import { lazy, Suspense } from "react";
 import AppLayout from "@/layouts/AppLayout/AppLayout";
 import LocalLayout from "@/layouts/AppLayout/LocalLayout";
@@ -25,7 +25,8 @@ export const router = createRouter([{
     { path: "favorites", element: <Suspense><HistoryPage key="favorites" favorites /></Suspense> },
     { path: "settings", element: <Suspense><SettingsPage /></Suspense> },
     { path: "admin/*", element: <Suspense><AdminPage /></Suspense> },
-    ...(["actions", "vocabulary", "glossary"] as const).map(section => ({
+    { path: "actions", element: <Navigate to="/settings?section=translation&newAction=1" replace /> },
+    ...(["vocabulary", "glossary"] as const).map(section => ({
       path: section, element: <Suspense><LearningPage key={section} section={section} /></Suspense>,
     })),
     { path: "*", element: <p role="status">404</p> },

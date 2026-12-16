@@ -9,6 +9,7 @@ import { learning } from "./learning.ts";
 import { personal } from "./personal.ts";
 import { loginBackground, publishedLoginPhoto } from "./login-background.ts";
 import { extension, extensionDevices } from "./extension.ts";
+import { adminOcr, ocr } from "./ocr.ts";
 
 export const api = new Hono<App>().basePath("/api");
 api.onError((error, c) => {
@@ -53,7 +54,13 @@ api.use("/admin/*", async (c, next) => {
 });
 api.route("/admin/login-background", loginBackground);
 api.route("/extension-devices", extensionDevices);
+api.use("/admin/ocr/*", async (c, next) => {
+  if (c.get("user").role !== "admin") throw new Fault(403, "administrator_required");
+  await next();
+});
+api.route("/admin/ocr", adminOcr);
 api.route("/admin", admin);
+api.route("/ocr", ocr);
 api.route("/", translation);
 api.route("/", data);
 api.route("/", learning);

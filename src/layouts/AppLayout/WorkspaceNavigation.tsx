@@ -18,7 +18,7 @@ const library = [
   { to: "/favorites", label: "favorites", icon: Star },
   { to: "/vocabulary", label: "learning", icon: BookOpen },
 ];
-const learningRoutes = ["/vocabulary", "/actions", "/glossary"];
+const learningRoutes = ["/vocabulary", "/glossary"];
 
 function navigationSection(path: string) {
   if (modes.some(mode => mode.to === path)) return "translate";

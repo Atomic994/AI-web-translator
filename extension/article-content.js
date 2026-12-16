@@ -14,12 +14,10 @@
   ].join(",");
   const maxRecords = 240;
   const maxSamples = 160;
-  const windowSegments = 40;
-  const windowCharacters = 12000;
   const owned = new WeakSet();
   const css = new CSSStyleSheet();
   css.replaceSync(`
-    :host { all:initial; color-scheme:light; }
+    :host { all:initial; color-scheme:light dark; }
     .tools { position:fixed; right:16px; bottom:16px; z-index:2147483647; box-sizing:border-box;
       width:min(360px,calc(100vw - 32px)); max-height:45vh; overflow:auto; padding:12px; border:1px solid #bccbe0;
       border-radius:12px; background:#fff; color:#27344c; box-shadow:0 6px 24px #15284724;
@@ -27,14 +25,25 @@
     p { margin:5px 0; overflow-wrap:anywhere; }
     .meta { color:#4d5f7a; font-size:12px; }
     .actions { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+    .modes { display:flex; flex-wrap:wrap; gap:5px; margin-top:8px; }
     button { font:inherit; cursor:pointer; color:#284c85; background:#eef4fc; border:1px solid #c7d9f0;
       padding:3px 8px; min-height:34px; border-radius:7px; }
     button:focus-visible { outline:2px solid #284fa2; outline-offset:2px; }
+    button[aria-pressed="true"] { color:#fff; background:#284c85; border-color:#284c85; }
     button[hidden] { display:none; }
     .translation { box-sizing:border-box; display:block; margin:4px 0 12px; padding:5px 9px;
       border-inline-start:2px solid #5480c4; color:#244779; background:#eef4fc;
       font:inherit; text-align:start; unicode-bidi:isolate;
       white-space:pre-wrap; overflow-wrap:anywhere; }
+    :host([data-mode="original"]) .translation { display:none !important; }
+    @media (prefers-color-scheme:dark) {
+      .tools { background:#172033; color:#e8eefb; border-color:#40516d; box-shadow:0 6px 24px #0008; }
+      .meta { color:#aebed6; }
+      button { color:#d6e4ff; background:#243552; border-color:#405a80; }
+      button[aria-pressed="true"] { color:#0f1a2c; background:#b9d2ff; border-color:#b9d2ff; }
+      .translation { color:#d8e6ff; background:#21314b; border-color:#79a5ee; }
+      button:focus-visible { outline-color:#8fb6ff; }
+    }
   `);
 
   let article;
@@ -67,6 +76,38 @@
   function active(task) {
     return article === task && task.url === location.href && task.host.isConnected;
   }
+  function saveNodeStyle(record) {
+    if (record.savedStyle === undefined) record.savedStyle = record.node.getAttribute("style");
+  }
+  function restoreNodeStyle(record) {
+    if (record.savedStyle === undefined) return;
+    if (record.savedStyle === null) record.node.removeAttribute("style");
+    else record.node.setAttribute("style", record.savedStyle);
+    record.savedStyle = undefined;
+  }
+  function applyRecordMode(task, record) {
+    if (!record.translation) return;
+    record.translation.dataset.mode = task.mode;
+    if (task.mode === "translation") {
+      saveNodeStyle(record);
+      if (record.node.querySelector(blocks)) {
+        record.node.style.setProperty("color", "transparent", "important");
+        record.node.style.setProperty("text-shadow", "none", "important");
+      } else record.node.style.setProperty("display", "none", "important");
+    } else restoreNodeStyle(record);
+  }
+  function applyMode(task) {
+    for (const record of task.records.values()) applyRecordMode(task, record);
+    for (const [mode, control] of task.modeButtons) control.setAttribute("aria-pressed", String(task.mode === mode));
+  }
+  function setMode(task, mode, notify = true) {
+    if (!active(task) || !["original", "bilingual", "translation"].includes(mode)) return;
+    task.mode = mode;
+    applyMode(task);
+    update(task);
+    if (mode !== "original") schedule(task);
+    if (notify) void rpc(task, "articleMode", { mode }).catch(() => {});
+  }
   function restore(notify = true) {
     const task = article;
     if (!task) return;
@@ -77,13 +118,14 @@
     window.removeEventListener("scroll", task.schedule, true);
     window.removeEventListener("resize", task.schedule);
     for (const record of task.records.values()) record.translation?.remove();
+    for (const record of task.records.values()) restoreNodeStyle(record);
     task.host.remove();
     task.port.disconnect();
     if (notify) void rpc(task, "close").catch(() => {});
   }
-  function visible(node) {
+  function visible(node, ignoreSelf = false) {
     if (node.closest(excluded)) return false;
-    for (let current = node; current; current = current.parentElement) {
+    for (let current = ignoreSelf ? node.parentElement : node; current; current = current.parentElement) {
       const style = getComputedStyle(current);
       if (style.visibility !== "visible" || style.display === "none" || style.opacity === "0" ||
           style.contentVisibility === "hidden") return false;
@@ -91,13 +133,13 @@
     return true;
   }
   function sample(node, maxInput) {
-    if (!visible(node)) return "";
+    if (!visible(node, true)) return "";
     const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
     const parts = [];
     let length = 0;
     for (let text = walker.nextNode(); text; text = walker.nextNode()) {
       const parent = text.parentElement;
-      if (!parent || parent.closest(blocks) !== node || !visible(parent)) continue;
+      if (!parent || parent.closest(blocks) !== node || !visible(parent, parent === node)) continue;
       const value = text.data.replace(/\s+/gu, " ");
       length += value.length;
       if (length > maxInput * 2 + 100) return null;
@@ -112,8 +154,12 @@
     return rect.width > 0 && rect.height > 0 && rect.bottom >= -margin && rect.top <= window.innerHeight + margin &&
       rect.right > 0 && rect.left < window.innerWidth;
   }
+  function located(record) {
+    return near(record.node) || Boolean(record.translation?.isConnected && near(record.translation));
+  }
   function forgetRecord(task, node, record) {
     record.translation?.remove();
+    restoreNodeStyle(record);
     record.entry?.nodes.delete(node);
     if (record.entry && !record.entry.nodes.size && record.entry.state === "pending") task.entries.delete(record.entry.text);
     task.records.delete(node);
@@ -125,13 +171,13 @@
     translation.setAttribute("aria-label", l("译文", "Translation"));
     record.translation = host("article-translation", translation);
     record.translation.style.setProperty("font", "inherit", "important");
-    if (node.matches("li,blockquote")) node.append(record.translation);
-    else node.after(record.translation);
+    node.after(record.translation);
+    applyRecordMode(task, record);
   }
   function collect(task) {
     for (const [node, record] of task.records) {
       if (!node.isConnected || !node.closest(roots) ||
-          (near(node) && sample(node, task.maxInput) !== (record.entry?.text ?? null))) forgetRecord(task, node, record);
+          (located(record) && sample(node, task.maxInput) !== (record.entry?.text ?? null))) forgetRecord(task, node, record);
     }
     if (task.phase !== "running") return;
     for (const node of document.querySelectorAll(blocks)) {
@@ -147,7 +193,7 @@
         task.entries.set(text, entry);
       }
       entry.nodes.add(node);
-      const record = { entry };
+      const record = { entry, node };
       task.records.set(node, record);
       paint(task, node, record);
     }
@@ -164,6 +210,7 @@
     else if (task.full) message += l("。页面会话已达上限。", ". This page session reached its limit.");
     else if (task.phase === "limit") message += l("。本轮达到用量上限，可继续下一轮。", ". This round reached its limit. You can continue.");
     else if (task.phase === "paused") message += l("。已停止。", ". Paused.");
+    else if (task.mode === "original") message += l("。仅显示原文，未发送新请求。", ". Showing the original; no new requests are sent.");
     else if (!counts.pending) message += l("。滚动可翻译后续段落。", ". Scroll to translate more paragraphs.");
     if (task.error) message += " " + task.error;
     if ([...task.records.values()].some(record => !record.entry)) {
@@ -188,29 +235,24 @@
     task.hasRoot = Array.from(document.querySelectorAll(roots)).some(visible);
     collect(task);
     update(task);
+    if (task.mode === "original") return;
     if (task.inFlight || !["running", "retry"].includes(task.phase)) return;
     const entries = [...task.entries.values()].filter(entry => entry.state === "pending" &&
-      [...entry.nodes].some(node => near(node) && sample(node, task.maxInput) === entry.text) &&
+      [...entry.nodes].some(node => located(task.records.get(node)) && sample(node, task.maxInput) === entry.text) &&
       (task.phase === "running" || task.retryEntries.has(entry)));
     if (!entries.length) {
       if (task.phase === "retry") { task.phase = "paused"; update(task); }
       return;
     }
     const selected = [];
-    let size = 0;
-    const characters = Math.min(task.maxInput, windowCharacters - task.characters);
-    const segments = Math.min(8, windowSegments - task.segments);
     for (const entry of entries) {
-      if (selected.length === segments || size + entry.length > characters) break;
+      if (selected.length === 8) break;
       selected.push(entry);
-      size += entry.length;
     }
     if (!selected.length) {
       task.phase = "limit";
       return update(task);
     }
-    task.segments += selected.length;
-    task.characters += size;
     task.inFlight = selected;
     selected.forEach(entry => { entry.state = "sending"; });
     const sources = new Map(selected.map(entry => [entry, [...entry.nodes]]));
@@ -238,6 +280,11 @@
     } catch (error) {
       if (!active(task) || marker !== task.marker) return;
       if (["device_unauthorized", "extensions_disabled"].includes(error.message)) return restore();
+      if (error.message === "round_limit") {
+        selected.forEach(entry => { entry.state = "pending"; });
+        task.phase = "limit";
+        return;
+      }
       selected.forEach(entry => { entry.state = "failed"; });
       task.phase = "paused";
       task.error = l("请求未完成。重试可能再次计费，请确认后操作。", "The request did not finish. Retrying may use quota again.");
@@ -270,7 +317,6 @@
       }
       task.error = "";
       task.phase = retry ? "retry" : "running";
-      task.segments = task.characters = 0;
       schedule(task);
     } catch { if (active(task)) restore(); }
     finally { task.resuming = false; }
@@ -282,17 +328,32 @@
     const status = element("p");
     status.setAttribute("role", "status");
     const actions = element("div", "", "actions");
+    const modes = element("div", "", "modes");
+    modes.setAttribute("role", "group");
+    modes.setAttribute("aria-label", l("译文显示模式", "Translation display mode"));
     const container = host("article-toolbar", tools);
     const task = {
       id: message.id, url: location.href, host: container, status, maxInput: message.maxInput,
-      records: new Map(), entries: new Map(), sequence: 0, segments: 0, characters: 0, marker: 0, phase: "running",
+      records: new Map(), entries: new Map(), sequence: 0, marker: 0, phase: "running",
+      mode: ["original", "bilingual", "translation"].includes(message.mode) ? message.mode : "bilingual",
+      modeButtons: new Map(),
     };
+    for (const [mode, label] of [
+      ["original", l("只看原文", "Original only")],
+      ["bilingual", l("双语", "Bilingual")],
+      ["translation", l("只看译文", "Translation only")],
+    ]) {
+      const control = button(label, () => setMode(task, mode));
+      control.setAttribute("aria-pressed", String(task.mode === mode));
+      task.modeButtons.set(mode, control);
+      modes.append(control);
+    }
     task.stop = button(l("停止", "Stop"), () => stop(task));
     task.next = button(l("继续", "Continue"), () => resume(task, false));
     task.retry = button(l("重试失败段", "Retry failed paragraphs"), () => resume(task, true));
     actions.append(task.stop, task.next, task.retry, button(l("恢复原文", "Restore original"), restore));
     tools.append(element("strong", l("译桌 · 正文双语", "TransStack · Bilingual article")),
-      element("p", [message.origin, message.language, message.model].join(" · "), "meta"), status, actions);
+      element("p", [message.origin, message.language, message.model].join(" · "), "meta"), modes, status, actions);
     task.schedule = () => schedule(task);
     task.observer = new MutationObserver(changes => {
       if (changes.some(change => change.type !== "childList" ||
@@ -302,6 +363,7 @@
     task.port.onDisconnect.addListener(() => { if (article === task) restore(false); });
     article = task;
     document.body.append(container);
+    applyMode(task);
     task.observer.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true,
       attributeFilter: ["hidden", "aria-hidden", "inert", "contenteditable", "style", "class"] });
     window.addEventListener("scroll", task.schedule, { passive: true, capture: true });

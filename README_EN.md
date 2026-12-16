@@ -4,8 +4,6 @@
 
 <h1 align="center">TransStack</h1>
 
-<hr />
-
 <p align="center">Multi-model AI translation workspace for individuals and teams</p>
 
 <p align="center"><a href="README.md">简体中文</a> · English</p>
@@ -19,67 +17,133 @@
 </p>
 
 <p align="center">
-  <a href="#personal-and-server-editions">Editions</a> ·
-  <a href="#docker-quick-start">Docker quick start</a> ·
-  <a href="#run-locally-with-cloudflare-workers-and-d1">Cloudflare Workers + D1</a> ·
-  <a href="#deploy-to-vercel">Vercel</a> ·
-  <a href="#deploy-to-github-pages">GitHub Pages</a> ·
-  <a href="#references">References</a> ·
+  <a href="#editions">Editions</a> ·
+  <a href="#features">Features</a> ·
+  <a href="#docker">Docker</a> ·
+  <a href="#cloudflare-workers-and-d1">Cloudflare</a> ·
+  <a href="#vercel">Vercel</a> ·
+  <a href="#github-pages">GitHub Pages</a> ·
   <a href="https://github.com/Atomic994/TransStack/releases">Releases</a>
 </p>
 
 ---
 
-## Personal and server editions
+TransStack is a multi-model AI translation workspace based on the MIT-licensed Poixe Translate project and maintained by Atomic994. Administrators configure providers, keys and quotas for the server edition; the personal edition needs no account and keeps data in the browser.
 
-For the browser-only personal edition, download `docker-compose.local.yml` from the release and run `docker compose -f docker-compose.local.yml pull` followed by `docker compose -f docker-compose.local.yml up -d --wait`. The default `docker-compose.yml` runs the server with SQLite and accounts. Both editions exchange versioned JSON from **Settings → Personal data**. The personal edition can also run on Cloudflare Static Assets, Vercel or GitHub Pages. [Docker quick start](README.md#docker-快速启动) · [Deployment guide](docs/DEPLOYMENT.md) · [V6 verification](docs/V6_ACCEPTANCE.md)
-
-### Personal and server feature comparison
+## Editions
 
 | Feature | Personal Local | Server |
 | --- | --- | --- |
-| Sign-in, invitation registration and password reset | **Not available**. The workbench opens without an account. | Account sign-in, invitation registration and password reset |
-| Admin console, users and roles | **Not available** | Users, roles, invitations and site management |
-| AI model source | Each user enters a browser-accessible endpoint, model ID and session key | Administrators configure encrypted provider keys and publish shared models |
-| User-supplied API key | Required for the user's own model connection | Not required for administrator-managed models |
-| Default model, public model access and quotas | **No site-wide controls**; each user chooses a model | Default model, public model access, account quotas and usage reporting |
-| History, favorites, vocabulary and glossary | Stored in IndexedDB in the current browser | Stored in SQLite or D1 and available across signed-in devices |
-| Cloud-history switch and explicit favorites | No cloud history; favorites stay in the browser | Cloud history can be disabled while explicit favorites remain saved |
-| Usage statistics and quotas | **No server-side reporting** | Request, character and model usage reporting |
-| Browser translation extension | **Not available**; pairing needs the server backend | Extension pairing, selection lookup and full-page translation |
-| Unsplash login background and site settings | **Not available** | Local covers, Unsplash, themes and other site settings |
-| Text translation, image OCR, documents, model comparison and AI dictionary | Supported with a browser-connected model | Supported with administrator-published models |
-| Personal-data import, export and merge | Versioned JSON supported | Versioned JSON supported |
-| Cross-device sharing and centralized backup | **Not available**; export and import manually | SQLite/D1 data with backup and restore |
-| Deployment | Docker static site, Cloudflare Static Assets, Vercel or GitHub Pages | Docker with SQLite or Cloudflare Workers with D1 |
+| Sign-in, invitations, admin and quotas | Not included; opens directly | Users, roles, invitations, models and quotas |
+| Model configuration | Browser-accessible endpoint and session key per user | Encrypted provider keys managed by administrators |
+| History, favorites, vocabulary, glossary | IndexedDB in the current browser | SQLite or D1, synced across devices |
+| Usage reporting and cloud history | No server-side reporting | Usage stats; cloud history can be disabled |
+| Text, OCR, PDF, comparison and AI dictionary | Supported | Supported |
+| Browser extension | Not available | Pairing, selection tools, article translation and PDF entry |
+| Deployment | Docker, Cloudflare, Vercel or GitHub Pages | Docker with SQLite or Cloudflare Workers with D1 |
 
-Multi-model AI Translation Workspace. TransStack builds on the MIT-licensed Poixe Translate. Administrators configure the shared AI providers and issue invitation codes. Members can sign in and translate with any enabled public model. The gateway supports OpenAI Chat Completions, OpenAI Responses, Anthropic Messages, and Google Gemini Generate Content, including compatible custom gateways.
+Both editions export, preview and merge personal-data JSON from **Settings → Personal data**. See the [deployment guide](docs/DEPLOYMENT.md), [migration guide](docs/MIGRATION.md) and [V7 acceptance record](docs/V7_EXTENSION_ACCEPTANCE.md).
 
-Open **Image** from the top-left **More tools** sidebar, then select **Take photo** or **Choose photo** to review, rotate and crop an image. OCR runs in the browser. Proofread the extracted text before sending it to a model with **Translate**. Supported images are still JPG, PNG and WebP, up to 8 MiB, 12 megapixels and 6000 pixels per edge. If HEIC/HEIF fails, try a compatible image or screenshot. Local OCR packs cover English plus optional Simplified Chinese, Traditional Chinese, Japanese, German or French. Translation uses the network.
+## Features
 
-Open **More tools** for document translation and model comparison. The workbench extracts text from TXT, Markdown, DOCX and text-based PDF files. You can compare two or three public models side by side, create a practice story from vocabulary, and render LaTeX in Markdown. [Local preview and test credentials](README.md#本地调试站)
+### Translation workspace
 
-## Docker quick start
+Supports OpenAI Chat Completions, OpenAI Responses, Anthropic Messages, Google Gemini and compatible gateways. The workspace includes history, favorites, vocabulary, private glossaries, 2–3 model comparison, an AI dictionary, vocabulary review, practice stories and Markdown/LaTeX rendering.
 
-Use Docker Compose v2 and the `latest` images on GHCR. The images support Linux `amd64` and `arm64` and do not require a local image build. Each release updates `latest`. Both editions listen on container port `8687`, and the Compose files map host port `8687` to the same container port. `ghcr.io/atomic994/transstack` serves the frontend and API in one container on one port with SQLite in a named volume. `ghcr.io/atomic994/transstack-local` is the browser-only personal edition. The [Chinese Docker quick start](README.md#docker-快速启动) provides copyable steps for both editions using Docker Compose or the Docker CLI (`docker pull` and `docker run`), including `.env` and master-key setup.
+Custom prompt templates are managed in **Settings → Translation preferences**. A template model is optional: leave it unfixed to follow the current translation model, or select a model to pin it. See [API and model configuration](docs/API.md).
 
-To deploy the server edition with Docker Compose, download `.env.example` for this release, copy it to `.env`, and prepare the master key file once.
+### Images, PDF and shared OCR
+
+**More tools → Image** accepts JPG, PNG and WebP up to 8 MiB, 12 megapixels and 6000 px per edge. **Documents → PDF** classifies text-layer, scanned and blank pages locally, supports proofreading and paragraph translation, original/bilingual/translated views, and UTF-8, bilingual Markdown or print-to-PDF export. See the [PDF guide](docs/PDF.md).
+
+Images and PDFs share the single active provider in **Settings → OCR service**:
+
+| Provider | Connection |
+| --- | --- |
+| Google Cloud Vision | API key |
+| Baidu OCR | Baidu AI Cloud Qianfan bearer key (separate from open-source PaddleOCR) |
+| PaddleOCR | Self-hosted PaddleX-compatible `/ocr` endpoint, optional bearer key |
+| Azure AI Vision | Resource endpoint and subscription key (Read API) |
+| OCR.Space | API key, Engine 3 |
+| Mistral OCR | API key, page-by-page Markdown-style output |
+
+Available strategies are OCR API only, OCR API with AI fallback and OCR API plus AI cross-check. Without an OCR API, TransStack uses a vision-capable AI model, then local Tesseract if neither cloud route is available. Server keys are encrypted; Local settings stay in browser IndexedDB and can be connection-tested.
+
+### Browser extension
+
+The extension is version `0.6.6`, matching the server. It provides manual translation, selection translation through the context menu, shortcuts or a per-tab button, term lookup, vocabulary saving, bilingual article translation, site preferences and a fixed entry to the website's PDF workbench. It supports desktop Chrome, Edge and Firefox:
 
 ```sh
-curl -fLO https://raw.githubusercontent.com/Atomic994/TransStack/main/docker-compose.yml
-docker compose pull
-docker compose up -d --wait
+npm run build:extension
 ```
 
-On an empty database, the API creates an administrator with the username `admin` or the `ADMIN_USERNAME` set in `.env`. If you use the generated temporary password, read it with `docker compose exec transstack npm --silent run admin:initial-password` in your own terminal. Visit `http://localhost:8687`, sign in, and set a new password. You can also change the username during setup.
+Outputs go to `dist-extensions/`. See [store submission notes](docs/V7_STORE_SUBMISSION.md) and the [extension guide](docs/EXTENSION.md).
 
-For a preset initial password, save a password of 12–128 characters in a private file and download `compose.admin-password.yml` from the same release. On the first startup, run `docker compose -f docker-compose.yml -f compose.admin-password.yml pull` followed by `docker compose -f docker-compose.yml -f compose.admin-password.yml up -d --wait`. Set `ADMIN_PASSWORD_PATH` if you use a path other than `./secrets/admin_password`. On Linux, give container UID 1000 read access to the password file and the master key file. Existing accounts keep their credentials when upgrading. Use the exact HTTPS `PUBLIC_ORIGIN` behind a TLS proxy. The [deployment guide](docs/DEPLOYMENT.md) also covers optional image builds from source and reverse-proxy setup.
+### Local preview
 
-When upgrading from the two-container deployment, back up the database, stop the old services, and use the same Compose project name, SQLite volume, and master key with the new configuration. Keep `TRANSSTACK_VERSION=latest` in `.env`. [Upgrade and rollback](docs/MIGRATION.md#从双容器升级到单镜像)
+With Node.js 24:
 
-## Run locally with Cloudflare Workers and D1
+```sh
+npm ci
+npm run build
+npm run preview:local
+```
 
-Use Node.js 24 and the locked Wrangler dependency.
+Open `http://localhost:8687/login` with `admin` / `password`. The preview uses in-memory SQLite and mock models. For LAN testing, set `TRANSLATOR_PREVIEW_LAN_IP` to the computer's LAN IPv4 before starting; only use this test-password preview on a trusted network.
+
+## Docker
+
+Images support Linux `amd64` and `arm64` on port `8687`. Releases update the version tag and `latest`:
+
+- Server: `ghcr.io/atomic994/transstack:0.6.6`
+- Personal: `ghcr.io/atomic994/transstack-local:0.6.6`
+
+### Personal edition
+
+```sh
+curl -fLO https://raw.githubusercontent.com/Atomic994/TransStack/main/docker-compose.local.yml
+docker compose -f docker-compose.local.yml pull
+docker compose -f docker-compose.local.yml up -d --wait
+```
+
+Open `http://localhost:8687` and configure a browser-accessible endpoint, model ID and session key in **Settings → Translation preferences**. `LOCAL_WEB_PORT`, `LOCAL_WEB_LISTEN` and `TRANSSTACK_LOCAL_VERSION` override Compose defaults.
+
+### Server edition
+
+Prepare `.env` and the master key in an empty directory:
+
+```sh
+curl -fLO https://raw.githubusercontent.com/Atomic994/TransStack/main/.env.example
+curl -fLO https://raw.githubusercontent.com/Atomic994/TransStack/main/docker-compose.yml
+test -e .env || cp .env.example .env
+mkdir -p secrets
+if [ ! -e secrets/provider_master_key ]; then
+  (set -eC
+   master_key=$(docker run --rm --entrypoint node ghcr.io/atomic994/transstack:latest \
+     -p 'require("node:crypto").randomBytes(32).toString("base64url")')
+   umask 077
+   printf '%s\n' "$master_key" > secrets/provider_master_key)
+fi
+sudo chown 1000 secrets/provider_master_key
+```
+
+Key `.env` values: `TRANSSTACK_VERSION=latest` (`0.6.6` to pin), `PUBLIC_ORIGIN`, `WEB_LISTEN` / `WEB_PORT`, `PROVIDER_MASTER_KEY_PATH`, `ADMIN_USERNAME` and optional `ALLOWED_PRIVATE_UPSTREAMS`.
+
+Start and read the generated temporary administrator password:
+
+```sh
+docker compose pull
+docker compose up -d --wait
+docker compose exec transstack npm --silent run admin:initial-password
+```
+
+Open `http://localhost:8687`, sign in with `ADMIN_USERNAME`, and change the password. To set an initial password, use `compose.admin-password.yml`; the [deployment guide](docs/DEPLOYMENT.md#docker-compose-与-sqlite) also covers the Docker CLI and reverse proxies.
+
+Use HTTPS for public or LAN access and match `PUBLIC_ORIGIN` to the browser URL. For upgrades, back up SQLite and the master key, keep the existing project name, volume and master key, update the version, then run `docker compose pull && docker compose up -d --wait`. SQLite migrations `0010`–`0012` run on startup.
+
+## Cloudflare Workers and D1
+
+One Worker serves static assets and the API, with data in D1:
 
 ```sh
 npm ci
@@ -89,42 +153,26 @@ npx wrangler d1 migrations apply DB --local
 npm run dev:worker
 ```
 
-Set a random 32-byte base64url `PROVIDER_MASTER_KEY` and a test `ADMIN_PASSWORD` in `.dev.vars` before starting the Worker. Set `ADMIN_USERNAME` to use a name other than `admin`. For a hosted Worker, configure `ADMIN_PASSWORD` as a Worker Secret, apply the D1 migrations, and sign in with the chosen credentials. You can update or keep the preset credentials on the setup page. The [deployment guide](docs/DEPLOYMENT.md) covers deploying to Cloudflare and creating an administrator with the alternative CLI.
+Set a random 32-byte Base64URL `PROVIDER_MASTER_KEY`, a test `ADMIN_PASSWORD` and optional `ADMIN_USERNAME` in `.dev.vars`. Local URL: `http://localhost:8787`. For production, configure the two secrets as Worker secrets and apply D1 migrations first. See [Cloudflare deployment](docs/DEPLOYMENT.md#workersd1-与-static-assets).
 
-## Deploy to Vercel
+## Vercel
 
-Vercel hosts the browser-only **Personal Local** edition. The repository's root `vercel.json` configures Vite, Clean URLs, security headers and these build settings:
+Vercel hosts the Personal Local edition; `vercel.json` already sets `npm ci`, `npm run build:local` and `dist-local`.
 
-| Setting | Value |
-| --- | --- |
-| Install Command | `npm ci` |
-| Build Command | `npm run build:local` |
-| Output Directory | `dist-local` |
+1. Import `Atomic994/TransStack`, keep the repository root and choose Vite.
+2. Deploy and open the HTTPS URL.
+3. Configure a model endpoint and session key in **Settings → Translation preferences**.
 
-1. In Vercel, choose **Add New → Project** and import `Atomic994/TransStack`.
-2. Keep **Root Directory** at the repository root, select **Vite**, and retain `vercel.json`.
-3. If the dashboard does not load the values automatically, enter the Install Command, Build Command and Output Directory shown above.
-4. Select **Deploy**, then open the fixed Production HTTPS URL. Personal mode opens directly without an account.
-5. In **Settings → Translation preferences**, add a browser-accessible model endpoint, upstream model ID and session key.
+Each origin has separate browser storage; accounts, quotas and the extension require the server edition. See [Vercel deployment](docs/DEPLOYMENT.md#vercel).
 
-The static build can also be checked locally with `npm ci` and `npm run build:local`. Production, Preview and custom-domain origins have separate browser storage. Accounts, invitations, the admin console, cloud history, quotas and the browser extension require the Docker or Cloudflare server edition. See the [Vercel deployment guide](docs/DEPLOYMENT.md#vercel).
+## GitHub Pages
 
-## Deploy to GitHub Pages
+1. Set **Settings → Pages → Source** to **GitHub Actions**.
+2. Run **Actions → Deploy TransStack personal demo → Run workflow** on `main`.
+3. After `build` and `deploy`, open `https://<owner>.github.io/TransStack/`.
 
-GitHub Pages publishes the **Personal Local** edition as an open-source demo from a public repository. The workflow at `.github/workflows/deploy-pages.yml` detects the Pages base path, builds personal mode and deploys `dist-local/`.
+Use only synthetic data on the public demo. See [GitHub Pages deployment](docs/DEPLOYMENT.md#github-pages).
 
-1. Open **Settings → Pages** in the GitHub repository.
-2. Under **Build and deployment → Source**, select **GitHub Actions**.
-3. Open **Actions → Deploy TransStack personal demo → Run workflow**, select `main`, and run it.
-4. Wait for the `build` and `deploy` jobs, then open `https://<owner>.github.io/TransStack/`. For this repository the address is `https://atomic994.github.io/TransStack/`.
-5. Project sites use hash routes such as `/TransStack/#/history`. After configuring a custom domain, run the workflow again so it rebuilds for the root path.
+## References and license
 
-The equivalent local build command is `TRANSSTACK_PAGES_BASE=/TransStack/ npm run build:local`. History, favorites, vocabulary and glossary remain in IndexedDB for the current origin. Use synthetic data on the public demo and host sensitive data on your own domain. Accounts, invitations, the admin console, cloud history, quotas and the extension require the Docker or Cloudflare server edition. See the [GitHub Pages deployment guide](docs/DEPLOYMENT.md#github-pages).
-
-## References
-
-TransStack references functionality from [poixeai/translate](https://github.com/poixeai/translate) and [NextAI Translator](https://github.com/nextai-translator/nextai-translator).
-
-## License
-
-TransStack is released under the [MIT License](LICENSE). You may use, copy, modify, merge, publish, distribute, sublicense, or sell copies of the software subject to the license terms. When distributing the software or substantial portions of it, you must retain the original copyright notice and permission notice. The software is provided “as is”, without warranties of any kind, express or implied. The complete terms are in [LICENSE](LICENSE).
+Functionality references [poixeai/translate](https://github.com/poixeai/translate) and [NextAI Translator](https://github.com/nextai-translator/nextai-translator). TransStack is released under the [MIT License](LICENSE).

@@ -51,6 +51,9 @@ function pdf() {
 
 test("extracts DOCX and PDF, rejects macros and translates editable Markdown sections in order", async ({ page }) => {
   await page.goto("/document");
+  await expect(page.getByRole("button", { name: "Choose file", exact: true })).toBeVisible();
+  await expect(page.getByText("No file selected", { exact: true })).toBeVisible();
+  await expect(page.locator('input[type="file"]:not([hidden])')).toHaveCount(0);
   const file = page.getByLabel("Choose file");
   const source = page.getByRole("textbox", { name: "Editable source" });
   const output = page.getByRole("textbox", { name: "Translation", exact: true });
@@ -60,6 +63,8 @@ test("extracts DOCX and PDF, rejects macros and translates editable Markdown sec
   });
   await file.setInputFiles({ name: "sample.docx", mimeType: "application/zip", buffer: await docx() });
   await expect(source).toHaveValue("First paragraph\n\nSecond paragraph");
+  await expect(page.getByText("sample.docx", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Replace file", exact: true })).toBeVisible();
   await file.setInputFiles({ name: "macro.docx", mimeType: "application/zip", buffer: await docx(true) });
   await expect(page.getByRole("status").filter({ hasText: "restricted content" })).toBeVisible();
   await file.setInputFiles({ name: "sample.pdf", mimeType: "application/pdf", buffer: pdf() });
@@ -118,6 +123,63 @@ test("runs same-origin image OCR before sending any text", async ({ page, baseUR
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
   await page.getByRole("button", { name: "Translate", exact: true }).click();
   await expect(page.getByRole("textbox", { name: "Translation", exact: true })).toHaveValue(/^你好，世界\s*$/);
+});
+
+test("uses the configured site-wide OCR API for image recognition before local OCR", async ({ page }) => {
+  test.setTimeout(75_000);
+  const ocrRequests: { images: { pageNumber: number; dataUrl: string }[] }[] = [];
+  const localAssets: string[] = [];
+  let aiCalls = 0;
+  page.on("request", request => {
+    if (new URL(request.url()).pathname.startsWith("/assets/ocr-v7/")) localAssets.push(request.url());
+  });
+  await page.route("**/api/ocr/capabilities", route => route.fulfill({ json: {
+    active: {
+      id: "google", provider: "Google Cloud Vision", enabled: true, active: true, strategy: "api_only",
+      available: true, reason: null, batchPages: 1, dailyLimit: 20, used: 0, remaining: 20,
+    },
+    providers: [],
+    strategy: "api_only",
+    ai: { available: false, reason: "vision_model_unavailable", batchPages: 2, dailyLimit: 100, used: 0, remaining: 100, models: [] },
+  } }));
+  await page.route("**/api/ocr/recognize", async route => {
+    ocrRequests.push(route.request().postDataJSON());
+    await route.fulfill({ json: {
+      status: "done", providerId: "google", provider: "Google Cloud Vision",
+      results: [{ pageNumber: 1, paragraphs: [{
+        text: "UNIFIED OCR SAMPLE 2026", uncertain: false, confidence: 0.99, bbox: null,
+      }] }],
+      errors: [],
+    } });
+  });
+  await page.route("**/api/ocr/ai", route => {
+    aiCalls++;
+    return route.abort();
+  });
+  await page.goto("/image");
+  const png = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 800;
+    canvas.height = 140;
+    const ctx = canvas.getContext("2d")!;
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, 800, 140);
+    ctx.fillStyle = "#000";
+    ctx.font = "56px Arial";
+    ctx.fillText("UNIFIED OCR SAMPLE 2026", 30, 90);
+    return canvas.toDataURL("image/png").split(",")[1];
+  });
+  await page.locator("input[type=file]:not([capture])").setInputFiles({
+    name: "unified-ocr.png", mimeType: "image/png", buffer: Buffer.from(png, "base64"),
+  });
+  await page.getByRole("button", { name: "Recognize text" }).click();
+  await expect(page.getByRole("textbox", { name: "Editable source" })).toHaveValue("UNIFIED OCR SAMPLE 2026");
+  expect(ocrRequests).toHaveLength(1);
+  expect(ocrRequests[0].images).toHaveLength(1);
+  expect(ocrRequests[0].images[0].pageNumber).toBe(1);
+  expect(ocrRequests[0].images[0].dataUrl).toMatch(/^data:image\/jpeg;base64,/);
+  expect(aiCalls).toBe(0);
+  expect(localAssets).toEqual([]);
 });
 
 test("compares public models, generates a vocabulary story on demand and renders LaTeX", async ({ page, baseURL }, info) => {

@@ -226,7 +226,7 @@ export default function Translator({ restored }: { restored?: HistoryItem }) {
             aria-label={t("v3.workbench.tools")}>
             <label>{l("提示词模板", "Prompt template")}<select aria-label={l("提示词模板", "Prompt template")} value={actionId}
               onChange={event => {
-                if (event.target.value === newPromptTemplate) { navigate("/actions?new=1"); return; }
+                if (event.target.value === newPromptTemplate) { navigate("/settings?section=translation&newAction=1"); return; }
                 stop(); setViewingHistory(false); setAction(event.target.value);
               }}>
               {!builtinActions.some(item => item.id === actionId) && !actions.some(item => item.id === actionId) &&

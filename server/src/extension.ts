@@ -1,10 +1,15 @@
 import { Hono } from "hono";
 import { z } from "zod";
 import { limit } from "./auth.ts";
-import { audit, DAY, Fault, id, json, preferences, settings, source, target, text, type App, type Ctx, type User } from "./common.ts";
+import { audit, DAY, Fault, flag, id, json, preferences, settings, source, target, text, type App, type Ctx, type User } from "./common.ts";
 import { first } from "./db/index.ts";
 import { digest, token } from "./security.ts";
 import { modelCatalog, translate } from "./translation.ts";
+import { detectLanguage } from "../../shared/language.ts";
+
+const extensionCapabilities = Object.freeze({
+  manualTranslate: true, dictionary: true, dictionaryContext: true, saveVocabulary: true, glossary: true,
+});
 
 const pairingMs = 5 * 60_000;
 const deviceMs = 30 * DAY;
@@ -82,7 +87,7 @@ extension.get("/models", async c => {
   const { models, defaultId, site } = await modelCatalog(c);
   const prefs = await preferences(c.env.db, user.id);
   return c.json({ account: { id: user.id, username: user.username }, models, defaultId, maxInput: site.maxInput,
-    target: prefs.targetLanguage, modelId: prefs.modelId || defaultId });
+    target: prefs.targetLanguage, modelId: prefs.modelId || defaultId, capabilities: extensionCapabilities });
 });
 
 extension.post("/disconnect", async c => {
@@ -93,22 +98,30 @@ extension.post("/disconnect", async c => {
 });
 
 const base = z.strictObject({ requestId: id, modelId: id, sourceLanguage: source, targetLanguage: target });
-const selection = base.extend({ text: z.string().min(1).max(20_000).refine(value => value.trim().length > 0) });
+const selection = base.extend({
+  text: z.string().min(1).max(20_000).refine(value => value.trim().length > 0),
+  actionId: z.enum(["builtin-translate", "builtin-dictionary"]).default("builtin-translate"),
+  contextText: z.string().trim().max(2000).optional(),
+  useGlossary: flag.default(false),
+}).refine(input => !input.contextText || input.actionId === "builtin-dictionary");
 const batch = base.extend({
   segments: z.array(z.strictObject({ id: z.string().regex(/^[a-zA-Z0-9_-]{1,40}$/), text: text(4000) })).min(1).max(8),
+  useGlossary: flag.default(false),
 }).refine(({ segments }) => new Set(segments.map(segment => segment.id)).size === segments.length &&
   segments.reduce((size, segment) => size + [...segment.text].length, 0) <= 2000);
 
 extension.post("/translate", async c => {
   const device = await currentDevice(c);
-  return translate(c, { ...await json(c, selection), saveHistory: false, actionId: "builtin-translate", domainId: "general" },
-    { deviceId: device.device_id, validate: async () => { await currentDevice(c); } });
+  const input = await json(c, selection);
+  return translate(c, { ...input, saveHistory: false, domainId: "general" },
+    { deviceId: device.device_id, useGlossary: input.useGlossary, validate: async () => { await currentDevice(c); } });
 });
 extension.post("/batch", async c => {
   const device = await currentDevice(c);
   const { segments, ...input } = await json(c, batch, 16 * 1024);
   return translate(c, { ...input, text: segments.map(segment => segment.text).join("\n"), saveHistory: false,
-    actionId: "builtin-translate", domainId: "general" }, { deviceId: device.device_id, segments, validate: async () => { await currentDevice(c); } });
+    actionId: "builtin-translate", domainId: "general" },
+  { deviceId: device.device_id, segments, useGlossary: input.useGlossary, validate: async () => { await currentDevice(c); } });
 });
 extension.post("/cancel", async c => {
   const device = await currentDevice(c, false);
@@ -117,6 +130,29 @@ extension.post("/cancel", async c => {
     WHERE user_id=? AND request_id=? AND extension_device_id=? AND status='running'`,
   Date.now(), device.id, requestId, device.device_id);
   return c.body(null, 204);
+});
+
+const savedVocabulary = z.strictObject({
+  word: text(120), sourceLanguage: z.union([z.literal("auto"), target]), meaningLanguage: target,
+  definition: z.string().trim().max(4000), context: z.string().trim().max(2000).default(""),
+});
+const vocabularyFields = "id,word,source_lang,meaning_lang,definition,context,created_at,updated_at";
+
+extension.post("/vocabulary", async c => {
+  const device = await currentDevice(c);
+  const input = await json(c, savedVocabulary, 12 * 1024);
+  const sourceLanguage = input.sourceLanguage === "auto"
+    ? detectLanguage(input.word) ?? detectLanguage(input.definition) ?? input.meaningLanguage : input.sourceLanguage;
+  if (!sourceLanguage) throw new Fault(400, "invalid_language");
+  const normalized = input.word.normalize("NFC").trim().toLowerCase();
+  const now = Date.now();
+  await c.env.db.run(`INSERT INTO vocabulary(id,user_id,word_normalized,word,source_lang,meaning_lang,definition,phonetic,examples,context,created_at,updated_at)
+    VALUES (?,?,?,?,?,?,?,'','',?,?,?) ON CONFLICT(user_id,word_normalized,source_lang) DO UPDATE SET
+      word=excluded.word,meaning_lang=excluded.meaning_lang,definition=excluded.definition,context=excluded.context,updated_at=excluded.updated_at`,
+  crypto.randomUUID(), device.id, normalized, input.word.trim(), sourceLanguage, input.meaningLanguage,
+  input.definition, input.context, now, now);
+  return c.json(await first(c.env.db, `SELECT ${vocabularyFields} FROM vocabulary
+    WHERE user_id=? AND word_normalized=? AND source_lang=?`, device.id, normalized, sourceLanguage), 201);
 });
 
 // This router is mounted after the website's Origin and session checks.

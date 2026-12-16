@@ -19,10 +19,20 @@ const upstream = createServer((request, response) => {
       response.writeHead(200, { "Content-Type": "application/json" }).end('{"data":[{"id":"fixture"}]}');
       return;
     }
+    const payload = Buffer.concat(body).toString();
+    if (payload.includes("Transcribe page image") && payload.includes("data:image/png;base64,")) {
+      response.writeHead(200, { "Content-Type": "application/json" });
+      response.end(JSON.stringify({
+        choices: [{ message: { content: JSON.stringify({
+          paragraphs: [{ text: "Docker OCR Größe 3000 K", uncertain: false }],
+        }) }, finish_reason: "stop" }],
+      }));
+      return;
+    }
     response.writeHead(200, { "Content-Type": "text/event-stream" });
     response.flushHeaders();
-    if (Buffer.concat(body).toString().includes("Output only a JSON array")) {
-      const { messages } = JSON.parse(Buffer.concat(body).toString());
+    if (payload.includes("Output only a JSON array")) {
+      const { messages } = JSON.parse(payload);
       const segments = JSON.parse(messages.at(-1).content) as { id: string }[];
       const content = JSON.stringify(segments.map(({ id }) => ({ id, text: `译文 ${id}` })));
       response.end(`data: ${JSON.stringify({ choices: [{ delta: { content }, finish_reason: "stop" }] })}\n\ndata: [DONE]\n\n`);
@@ -67,6 +77,27 @@ try {
   assert.deepEqual(fixture.models, ["fixture"]);
   const model = await (await checked(await call("/admin/models", "POST", { providerId: data.id, upstreamModel: "fixture",
     displayName: "Docker fixture", enabled: true, public: true, order: 0, maxInput: 1000, maxOutput: 1000 }, admin), 201)).json();
+  const visionModel = await (await checked(await call("/admin/models", "POST", { providerId: data.id, upstreamModel: "fixture-vision",
+    displayName: "Docker vision fixture", enabled: true, public: true, order: 1, maxInput: 1000, maxOutput: 1000,
+    capabilities: { streaming: false, systemInstruction: true, supportsUsage: false, vision: true, reasoningControl: false } },
+  admin), 201)).json();
+  const ocrCapabilities = await (await checked(await call("/ocr/capabilities", "GET", undefined, admin), 200)).json();
+  assert.equal(ocrCapabilities.ai.available, true);
+  assert.equal(ocrCapabilities.ai.models.some((item: { id: string }) => item.id === visionModel.id), true);
+  assert.equal(ocrCapabilities.baidu.available, false);
+  const ocrPicture = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Z7ZkAAAAASUVORK5CYII=";
+  const ocr = await (await checked(await call("/ocr/ai", "POST", {
+    requestId: crypto.randomUUID(), modelId: visionModel.id, language: "deu",
+    images: [{ pageNumber: 3, dataUrl: `data:image/png;base64,${ocrPicture}` }],
+  }, admin), 200)).json();
+  assert.deepEqual(ocr.errors, []);
+  assert.equal(ocr.results[0].pageNumber, 3);
+  assert.equal(ocr.results[0].paragraphs[0].text, "Docker OCR Größe 3000 K");
+  const disabledBaidu = await call("/ocr/baidu", "POST", {
+    requestId: crypto.randomUUID(), language: "deu",
+    images: [{ pageNumber: 3, dataUrl: `data:image/png;base64,${ocrPicture}` }],
+  }, admin);
+  assert.equal(disabledBaidu.status, 403);
   const [invite] = await (await checked(await call("/admin/invites", "POST", { maxUses: 2 }, admin), 201)).json();
   const tag = crypto.randomUUID().slice(0, 8);
   for (const name of ["docker-a-", "docker-b-"].map(name => name + tag)) {

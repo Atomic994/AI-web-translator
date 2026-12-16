@@ -44,4 +44,6 @@ secrets/
 backups/
 test-results/
 playwright-report/
+.tmp-*
+artifacts/
 .deploy-secrets

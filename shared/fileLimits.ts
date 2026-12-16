@@ -5,6 +5,11 @@ export const MAX_DOCX_BYTES = 5 * 1024 * 1024;
 export const MAX_PDF_BYTES = 10 * 1024 * 1024;
 export const MAX_PDF_PAGES = 40;
 export const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
+export const MAX_OCR_IMAGE_BYTES = 4 * 1024 * 1024;
+export const MAX_OCR_IMAGE_PIXELS = 12_000_000;
+export const MAX_OCR_IMAGE_EDGE = 2200;
+export const MAX_OCR_PAGE_CHARS = 20_000;
+export const MAX_OCR_LANGUAGES = ["auto", "chn_eng", "eng", "deu", "fra"] as const;
 const MAX_IMAGE_PIXELS = 12_000_000;
 const MAX_IMAGE_EDGE = 6000;
 

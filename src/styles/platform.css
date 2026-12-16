@@ -10,6 +10,11 @@ body { margin: 0; background: var(--canvas); color: var(--ink); }
 .main-content h1 { margin: 0; font-size: clamp(1.35rem, 3vw, 1.85rem); font-weight: 660; letter-spacing: -.025em; }
 .main-content h2 { font-size: 1.1rem; font-weight: 620; }
 .surface { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+.document-file-picker { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+.document-file-button { flex: none; min-height: 42px !important; }
+.document-file-meta { display: grid; flex: 1 1 200px; min-width: 0; gap: 2px; }
+.document-file-meta strong { line-height: 1.35; overflow-wrap: anywhere; }
+.document-file-meta .muted { font-size: .82rem; }
 .main-content button, .button-link {
   display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 36px; padding: 7px 12px;
   color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 7px; cursor: pointer;
@@ -65,10 +70,137 @@ body { margin: 0; background: var(--canvas); color: var(--ink); }
 .admin-record { padding: 12px 15px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; overflow-wrap: anywhere; }
 .admin-record > div { min-width: 0; }
 .overview-grid dl > div { display: flex; align-items: baseline; justify-content: space-between; gap: 7px; }
+.pdf-workspace { display: grid; gap: 16px; min-width: 0; }
+.pdf-workspace .settings-card { min-width: 0; }
+.pdf-intro { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; }
+.pdf-intro > div:first-child { flex: 1 1 360px; }
+.pdf-page-selection { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.pdf-page-selection span { font-weight: 650; }
+.pdf-range label { display: inline-flex; align-items: center; gap: 6px; }
+.pdf-range input { width: 82px !important; }
+.pdf-page-nav { display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 8px; scrollbar-width: thin; }
+.pdf-page-chip {
+  flex: 0 0 auto; display: grid; grid-template-columns: auto auto; align-items: center; gap: 7px; max-width: 190px;
+  border-left-width: 4px !important;
+}
+.pdf-page-chip span { font-weight: 750; }
+.pdf-page-chip small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--soft); }
+.pdf-page-chip[aria-current=page] { box-shadow: 0 0 0 2px var(--blue); }
+.pdf-page-chip.ready { border-left-color: var(--green, #21845b) !important; }
+.pdf-page-chip.attention { border-left-color: var(--amber, #bd7b16) !important; }
+.pdf-page-chip.review { border-left-color: var(--blue) !important; }
+.pdf-page-chip.failed { border-left-color: var(--destructive) !important; }
+.pdf-page-chip.blank { opacity: .7; }
+.pdf-ocr-panel h2, .pdf-translation-panel h2, .pdf-reader h2 { margin: 0 0 5px; }
+.pdf-method-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; margin-block: 14px; }
+.pdf-method {
+  position: relative; display: grid; grid-template-columns: auto 1fr; align-items: start; gap: 4px 9px;
+  padding: 12px; border: 1px solid var(--line); border-radius: 9px; cursor: pointer;
+}
+.pdf-method.selected { border-color: var(--blue); background: color-mix(in srgb, var(--blue) 7%, transparent); }
+.pdf-method:has(input:disabled) { cursor: not-allowed; opacity: .65; }
+.pdf-method input { grid-row: 1 / span 2; margin-top: 3px; }
+.pdf-method small { color: var(--soft); line-height: 1.4; }
+.pdf-ocr-controls { margin-top: 8px; }
+.pdf-work-grid { display: grid; grid-template-columns: minmax(240px, 34%) minmax(0, 1fr); align-items: start; gap: 16px; }
+.pdf-preview { display: grid; gap: 10px; position: sticky; top: 12px; }
+.pdf-preview-head, .pdf-editor-heading, .pdf-reader-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.pdf-preview-head span { color: var(--soft); font-size: .83rem; }
+.pdf-preview img {
+  display: block; width: 100%; height: auto; max-height: 560px; object-fit: contain;
+  background: #fff; border: 1px solid var(--line); border-radius: 6px;
+}
+.pdf-preview-loading {
+  display: grid; place-items: center; min-height: 280px; color: var(--soft);
+  background: var(--subtle); border-radius: 7px;
+}
+.pdf-preview .control-row { justify-content: center; }
+.pdf-page-editor { display: grid; gap: 12px; }
+.pdf-editor-heading p { margin: 4px 0 0; }
+.pdf-kind-overrides button.selected { border-color: var(--blue); color: var(--blue); font-weight: 650; }
+.pdf-paragraphs { display: grid; gap: 10px; }
+.pdf-paragraph { display: grid; gap: 6px; padding: 10px; border: 1px solid var(--line); border-radius: 8px; }
+.pdf-paragraph.uncertain { border-color: var(--amber, #bd7b16); background: color-mix(in srgb, #bd7b16 6%, transparent); }
+.pdf-ocr-alternative {
+  display: grid; gap: 8px; padding: 10px; border: 1px dashed var(--amber, #bd7b16); border-radius: 8px;
+  background: color-mix(in srgb, #bd7b16 5%, transparent);
+}
+.pdf-ocr-alternative p { margin: 0; }
+.pdf-ocr-alternative ol { margin: 8px 0 0; padding-left: 20px; display: grid; gap: 5px; max-height: 220px; overflow: auto; }
+.pdf-paragraph-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; color: var(--soft); font-size: .82rem; }
+.pdf-paragraph-meta .check { display: inline-flex; align-items: center; gap: 5px; }
+.pdf-paragraph-meta button { min-height: 29px !important; padding: 3px 8px !important; margin-left: auto; }
+.pdf-paragraph textarea { min-height: 105px; resize: vertical; line-height: 1.55; }
+.pdf-empty-page { padding: 16px; margin: 0; border: 1px dashed var(--line); border-radius: 8px; }
+.pdf-adopted { color: var(--green, #21845b); font-weight: 650; }
+.pdf-translation-panel, .pdf-reader { display: grid; gap: 12px; }
+.pdf-translation-panel .control-row label { flex-wrap: wrap; }
+.pdf-editors { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.pdf-editors > label { display: grid; gap: 6px; min-width: 0; }
+.pdf-editors textarea { min-height: 170px; resize: vertical; line-height: 1.55; }
+.pdf-reader-heading .control-row { gap: 4px; }
+.pdf-reader-heading button.selected { border-color: var(--blue); color: var(--blue); font-weight: 650; }
+.pdf-reading-page { display: grid; gap: 10px; }
+.pdf-reading-page h3 { margin: 4px 0; }
+.pdf-reading-paragraph {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); overflow: hidden;
+  border: 1px solid var(--line); border-radius: 9px;
+}
+.pdf-reading-paragraph > div { min-width: 0; padding: 12px 14px; }
+.pdf-reading-paragraph > div + div { border-left: 1px solid var(--line); background: var(--subtle); }
+.pdf-reading-paragraph span, .pdf-print-paragraph h3 { color: var(--soft); font-size: .78rem; font-weight: 650; }
+.pdf-reading-paragraph p { margin: 5px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.65; }
+.pdf-missing { color: var(--destructive); font-style: italic; }
+.pdf-export-actions { justify-content: flex-start; }
+.pdf-confirm-backdrop {
+  position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 24px;
+  background: rgb(0 0 0 / .56);
+}
+.pdf-confirm { width: min(920px, 100%); max-height: calc(100vh - 48px); overflow: auto; display: grid; gap: 12px; }
+.pdf-confirm h2, .pdf-confirm p { margin: 0; }
+.pdf-confirm-pages { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
+.pdf-confirm-pages figure { margin: 0; display: grid; gap: 5px; text-align: center; }
+.pdf-confirm-pages img { width: 100%; height: 180px; object-fit: contain; background: #fff; border: 1px solid var(--line); border-radius: 6px; }
+.pdf-confirm-meta { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; }
+.pdf-confirm-meta div { padding: 9px; background: var(--subtle); border-radius: 7px; }
+.pdf-confirm-meta dt { color: var(--soft); font-size: .8rem; }
+.pdf-confirm-meta dd { margin: 3px 0 0; font-weight: 650; }
+.pdf-admin-limits { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.pdf-ocr-admin h2 { margin: 0; }
+.pdf-print-document { display: none; }
 @media (max-width: 690px) {
   .shell { width: calc(100% - 24px); }
   .main-content { padding-block: 22px; }
+  .document-file-picker .document-file-button { width: 100%; }
   .translation-columns { grid-template-columns: 1fr; }
   .translation-panel.translated { border-inline-start: 0; border-top: 1px solid var(--line); border-end-start-radius: 12px; }
   .translation-panel textarea { min-height: 130px; }
+  .pdf-method-grid, .pdf-editors, .pdf-reading-paragraph { grid-template-columns: 1fr; }
+  .pdf-work-grid { grid-template-columns: 1fr; }
+  .pdf-preview { position: static; }
+  .pdf-preview img { max-height: 420px; }
+  .pdf-reading-paragraph > div + div { border-left: 0; border-top: 1px solid var(--line); }
+  .pdf-confirm-meta, .pdf-admin-limits { grid-template-columns: 1fr; }
+  .pdf-confirm-backdrop { padding: 10px; }
+}
+@media print {
+  @page { size: auto; margin: 15mm 14mm; }
+  body.pdf-workspace-mounted { background: #fff !important; }
+  body.pdf-workspace-mounted #root { display: none !important; }
+  body.pdf-workspace-mounted .pdf-print-document {
+    display: block !important; color: #111; background: #fff; font-family: "Noto Sans CJK SC", "Source Han Sans SC", "Microsoft YaHei", "PingFang SC", "Segoe UI", sans-serif;
+    font-size: 10.5pt; line-height: 1.55; -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+  .pdf-print-document header { border-bottom: 1.5pt solid #222; padding-bottom: 6mm; margin-bottom: 7mm; }
+  .pdf-print-document h1 { margin: 0 0 2mm; font-size: 21pt; line-height: 1.2; overflow-wrap: anywhere; }
+  .pdf-print-document header p { margin: 0; color: #555; font-size: 8.5pt; }
+  .pdf-print-page { break-before: page; }
+  .pdf-print-page:first-of-type { break-before: auto; }
+  .pdf-print-page > h2 { margin: 0 0 4mm; padding-bottom: 1.5mm; border-bottom: .7pt solid #999; font-size: 15pt; }
+  .pdf-print-paragraph { break-inside: avoid; padding: 0 0 5mm; margin-bottom: 5mm; border-bottom: .5pt solid #bbb; }
+  .pdf-print-paragraph > div { margin-bottom: 2.5mm; }
+  .pdf-print-paragraph h3 { margin: 0 0 1mm; color: #555; font-size: 8.5pt; letter-spacing: .02em; }
+  .pdf-print-paragraph p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; orphans: 3; widows: 3; }
+  .pdf-print-paragraph > div + div { padding-left: 4mm; border-left: 1.5pt solid #ddd; }
+  .pdf-print-document .pdf-missing { color: #a12626; font-style: italic; }
 }

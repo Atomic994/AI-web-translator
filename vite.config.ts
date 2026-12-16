@@ -38,7 +38,7 @@ export default defineConfig(({ mode }) => {
         writeFileSync(path.join(directory, "404.html"), "<!doctype html><html lang=\"en\"><title>Not found</title><p>404 · Not found</p></html>");
         const headersPath = path.join(directory, "_headers");
         const headers = readFileSync(headersPath, "utf8").replace("connect-src 'self';",
-          "connect-src 'self' https: http://localhost:* http://127.0.0.1:*;").replace("data: https://images.unsplash.com", "data:");
+          "connect-src 'self' https: http:;").replace("data: https://images.unsplash.com", "data:");
         writeFileSync(headersPath, headers);
         writeFileSync(path.join(directory, "theme-init.js"),
           "document.documentElement.dataset.palette = 'classic'; document.documentElement.classList.remove('dark');\n");

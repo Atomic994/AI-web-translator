@@ -37,6 +37,17 @@ test("workerd + D1 upgrades legacy favorites, hashes passwords, serializes invit
         }))))};
         export default { async fetch(request) {
           const url = new URL(request.url);
+          if (url.origin === "https://aip.baidubce.com") {
+            if (url.pathname !== "/rest/2.0/ocr/v1/accurate"
+                || request.headers.get("Authorization") !== "Bearer baidu-worker-fixture-key") {
+              return new Response(null, {status: 401});
+            }
+            return Response.json({
+              log_id: 1,
+              words_result: [{ words: "Worker OCR Größe 3000 K", probability: { average: 0.96 },
+                location: { left: 10, top: 20, width: 220, height: 24 } }],
+            });
+          }
           if (url.origin === ${JSON.stringify(unsplashOrigin)}) {
             if (request.headers.get("Authorization") !== ${JSON.stringify("Client-ID " + unsplashKey)}
                 || request.headers.get("Accept-Version") !== "v1") return new Response(null, {status: 401});
@@ -165,6 +176,29 @@ test("workerd + D1 upgrades legacy favorites, hashes passwords, serializes invit
   const a = session(await register("worker-alice", pair.code));
   const b = session(await register("worker-bobby", pair.code));
   assert.ok(a && b);
+  const ocrSettings = { enabled: true, key: "baidu-worker-fixture-key", userScope: "all", batchPages: 2, dailyPages: 8,
+    aiBatchPages: 2, aiDailyPages: 8 };
+  assert.equal((await dispatch("/api/admin/ocr/baidu", "PATCH", ocrSettings, admin)).status, 200);
+  const ocrPicture = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Z7ZkAAAAASUVORK5CYII=";
+  const ocrResponse = await dispatch("/api/ocr/baidu", "POST", {
+    requestId: crypto.randomUUID(), language: "deu",
+    images: [{ pageNumber: 7, dataUrl: `data:image/png;base64,${ocrPicture}` }],
+  }, a);
+  assert.equal(ocrResponse.status, 200, await ocrResponse.clone().text());
+  const ocrResult = await ocrResponse.json() as {
+    results: { pageNumber: number; paragraphs: { text: string; confidence: number }[] }[];
+    errors: unknown[];
+  };
+  assert.equal(ocrResult.results[0]?.pageNumber, 7, JSON.stringify(ocrResult));
+  assert.equal(ocrResult.results[0].paragraphs[0].text, "Worker OCR Größe 3000 K");
+  assert.equal(ocrResult.results[0].paragraphs[0].confidence, 0.96);
+  assert.deepEqual(ocrResult.errors, []);
+  const storedOcr = await db.prepare("SELECT provider,model_id,pages,status FROM ocr_requests").first<{
+    provider: string; model_id: string | null; pages: number; status: string;
+  }>();
+  assert.deepEqual(storedOcr, { provider: "baidu", model_id: null, pages: 1, status: "done" });
+  const ocrColumns = await db.prepare("PRAGMA table_info(ocr_requests)").all<{ name: string }>();
+  assert.equal(ocrColumns.results.some(column => /image|text|result|content/u.test(column.name)), false);
   const background = "/api/admin/login-background";
   assert.equal((await dispatch(background, "GET", undefined, a)).status, 403);
   const preview = await dispatch(`${background}/test`, "POST", { collectionId: unsplashCollection, accessKey: unsplashKey }, admin);

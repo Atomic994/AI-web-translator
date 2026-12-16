@@ -52,6 +52,7 @@ export async function status(current) {
   if (!site) throw new Error("backend_required");
   if (site.origin !== current.origin || site.version !== 1) throw new Error("wrong_instance");
   if (!site.enabled) throw new Error("extensions_disabled");
+  return site;
 }
 
 export async function models(current, signal) {
@@ -64,8 +65,11 @@ function publicSettings(current, directory, error) {
     origin: current.origin ?? "", paired: Boolean(directory),
     pair: current.pair && current.pair.expiresAt > Date.now() ? { id: current.pair.id, expiresAt: current.pair.expiresAt } : null,
     account: directory?.account, deviceId: directory ? current.deviceId : undefined,
+    deviceExpiresAt: directory ? current.expiresAt : undefined,
     models: directory?.models ?? [], model: current.model ?? "", language: current.language ?? "",
-    target: directory?.target, error,
+    target: directory?.target, targetModel: directory?.modelId, maxInput: directory?.maxInput,
+    error, glossary: Boolean(current.glossary),
+    capabilities: directory?.capabilities ?? {}, sitePreferences: current.sites ?? {},
   };
 }
 
@@ -140,10 +144,63 @@ export async function disconnect() {
   return remoteRevoked;
 }
 
-export async function saveChoices(model, language) {
+export async function saveChoices(model, language, glossary) {
   const current = await read();
   const directory = await models(current);
   if (model && !directory.models.some(item => item.id === model)) throw new Error("model_unavailable");
   if (language !== "" && !LANGUAGES.some(item => item.code === language)) throw new Error("invalid_language");
-  await write({ ...current, model, language });
+  await write({ ...current, model, language, ...(typeof glossary === "boolean" ? { glossary } : {}) });
+}
+
+export async function saveGlossary(enabled) {
+  await serialize(async () => {
+    const current = await read();
+    await write({ ...current, glossary: Boolean(enabled) });
+  });
+}
+
+function siteKey(value) {
+  let url;
+  try { url = new URL(value); } catch { throw new Error("restricted_page"); }
+  if (!["https:", "http:"].includes(url.protocol) || url.origin === "null") throw new Error("restricted_page");
+  return url.origin;
+}
+
+function normalizeSitePreference(value = {}) {
+  const preference = {};
+  if (typeof value.targetLanguage === "string" && value.targetLanguage) {
+    if (!LANGUAGES.some(item => item.code === value.targetLanguage)) throw new Error("invalid_language");
+    preference.targetLanguage = value.targetLanguage;
+  }
+  if (["original", "bilingual", "translation"].includes(value.displayMode)) preference.displayMode = value.displayMode;
+  if (typeof value.disableSelection === "boolean") preference.disableSelection = value.disableSelection;
+  return preference;
+}
+
+export async function sitePreference(origin) {
+  const current = await config();
+  return current.sites?.[siteKey(origin)] ?? {};
+}
+
+export async function saveSitePreference(origin, value) {
+  return serialize(async () => {
+    const key = siteKey(origin);
+    const current = await read();
+    const preference = { ...(current.sites?.[key] ?? {}), ...normalizeSitePreference(value) };
+    const sites = { ...(current.sites ?? {}), [key]: preference };
+    await write({ ...current, sites });
+    return preference;
+  });
+}
+
+export async function clearSitePreferences(origin) {
+  return serialize(async () => {
+    const current = await read();
+    if (!current.sites) return;
+    if (origin) {
+      const sites = { ...current.sites };
+      delete sites[siteKey(origin)];
+      await write({ ...current, sites });
+    } else await write({ ...current, sites: {} });
+  });
 }

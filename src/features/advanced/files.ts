@@ -1,6 +1,6 @@
 import { siteAsset } from "@/deployment";
 import {
-  MAX_DOCUMENT_CHARS, MAX_DOCX_BYTES, MAX_PDF_BYTES, MAX_PDF_PAGES, MAX_TEXT_BYTES, ocrLanguages,
+  MAX_DOCUMENT_CHARS, MAX_DOCX_BYTES, MAX_OCR_PAGE_CHARS, MAX_PDF_BYTES, MAX_PDF_PAGES, MAX_TEXT_BYTES, ocrLanguages,
 } from "../../../shared/fileLimits";
 
 function textLimit(text: string) {
@@ -147,13 +147,62 @@ export async function readDocument(file: File, cancellation: AbortSignal) {
   return textLimit(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
 }
 
-async function encodePhoto(canvas: HTMLCanvasElement, signal: AbortSignal) {
+export interface LocalOcrParagraph {
+  text: string;
+  uncertain: boolean;
+  confidence: number | null;
+  bbox: { x: number; y: number; width: number; height: number } | null;
+}
+
+function ocrParagraphs(result: { text?: unknown; confidence?: unknown; blocks?: unknown }, fallbackConfidence: number | null) {
+  const blocks = Array.isArray(result.blocks) ? result.blocks : [];
+  const paragraphs: LocalOcrParagraph[] = [];
+  for (const block of blocks) {
+    if (!block || typeof block !== "object") continue;
+    const items = (block as { paragraphs?: unknown }).paragraphs;
+    if (!Array.isArray(items)) continue;
+    for (const item of items) {
+      if (!item || typeof item !== "object") continue;
+      const paragraph = item as { text?: unknown; confidence?: unknown; bbox?: unknown };
+      const value = typeof paragraph.text === "string" ? paragraph.text.replace(/[ \t]+\n/gu, "\n").trim() : "";
+      if (!value) continue;
+      const confidence = typeof paragraph.confidence === "number" && Number.isFinite(paragraph.confidence)
+        ? Math.max(0, Math.min(1, paragraph.confidence / 100)) : null;
+      const raw = paragraph.bbox && typeof paragraph.bbox === "object"
+        ? paragraph.bbox as { x0?: unknown; y0?: unknown; x1?: unknown; y1?: unknown } : undefined;
+      const x0 = Number(raw?.x0), y0 = Number(raw?.y0), x1 = Number(raw?.x1), y1 = Number(raw?.y1);
+      const bbox = [x0, y0, x1, y1].every(Number.isFinite)
+        ? { x: x0, y: y0, width: Math.max(0, x1 - x0), height: Math.max(0, y1 - y0) } : null;
+      paragraphs.push({
+        text: value.slice(0, MAX_OCR_PAGE_CHARS),
+        uncertain: (confidence !== null && confidence < 0.6) || /[\uFFFD\u25A1]/u.test(value),
+        confidence, bbox,
+      });
+    }
+  }
+  if (paragraphs.length) return paragraphs;
+  const text = typeof result.text === "string" ? result.text.trim() : "";
+  return text.split(/\n\s*\n/u).map(value => value.replace(/\s+/gu, " ").trim()).filter(Boolean).map(value => ({
+    text: value.slice(0, MAX_OCR_PAGE_CHARS),
+    uncertain: (fallbackConfidence !== null && fallbackConfidence < 0.6) || /[\uFFFD\u25A1]/u.test(value),
+    confidence: fallbackConfidence, bbox: null,
+  }));
+}
+
+async function encodePhoto(source: HTMLCanvasElement | string, signal: AbortSignal) {
   signal.throwIfAborted();
+  if (typeof source === "string") {
+    const match = /^data:image\/(?:png|jpeg);base64,([A-Za-z0-9+/]+=*)$/u.exec(source);
+    if (!match) throw new Error("photo_prepare_failed");
+    const binary = atob(match[1]);
+    const bytes = Uint8Array.from(binary, character => character.charCodeAt(0));
+    return bytes.buffer;
+  }
   const listener = new AbortController();
   try {
     return await new Promise<ArrayBuffer>((resolve, reject) => {
       signal.addEventListener("abort", () => reject(signal.reason), { signal: listener.signal });
-      canvas.toBlob(blob => {
+      source.toBlob(blob => {
         if (signal.aborted) return;
         if (!blob) { reject(new Error("photo_prepare_failed")); return; }
         void blob.arrayBuffer().then(resolve, reject);
@@ -164,12 +213,12 @@ async function encodePhoto(canvas: HTMLCanvasElement, signal: AbortSignal) {
   }
 }
 
-export async function recognizeImage(canvas: HTMLCanvasElement, language: string, cancellation: AbortSignal, progress: (percent: number) => void) {
+export async function recognizeImage(source: HTMLCanvasElement | string, language: string, cancellation: AbortSignal, progress: (percent: number) => void) {
   const signal = AbortSignal.any([cancellation, AbortSignal.timeout(90_000)]);
   let worker: Worker | undefined;
   try {
     if (!ocrLanguages.some(item => item.id === language)) throw new Error("unsupported_file");
-    const buffer = await encodePhoto(canvas, signal);
+    const buffer = await encodePhoto(source, signal);
     signal.throwIfAborted();
     const origin = new URL(siteAsset("assets/ocr-v7/"), location.href).href;
     const engine = new Worker(origin + "worker.min.js");
@@ -180,7 +229,7 @@ export async function recognizeImage(canvas: HTMLCanvasElement, language: string
       signal.throwIfAborted();
       const controller = new AbortController();
       const failure = () => new Error(action === "loadLanguage" ? "ocr_language_assets" : "ocr_assets");
-      return new Promise<{ text?: unknown; confidence?: unknown }>((resolve, reject) => {
+      return new Promise<{ text?: unknown; confidence?: unknown; blocks?: unknown }>((resolve, reject) => {
         const options = { signal: controller.signal };
         signal.addEventListener("abort", () => reject(signal.reason), options);
         engine.addEventListener("error", () => reject(failure()), options);
@@ -199,14 +248,17 @@ export async function recognizeImage(canvas: HTMLCanvasElement, language: string
     await job("initialize", { langs, oem: 1 });
     signal.throwIfAborted();
     progress(0);
-    const result = await job("recognize", { image: new Uint8Array(buffer), options: {}, output: { text: true } }, [buffer]);
+    const result = await job("recognize", { image: new Uint8Array(buffer), options: {}, output: { text: true, blocks: true } }, [buffer]);
     if (typeof result?.text !== "string") throw new Error("ocr_assets");
+    const confidence = typeof result.confidence === "number" ? result.confidence / 100 : null;
+    const paragraphs = ocrParagraphs(result, confidence);
     return {
       text: textLimit(result.text),
       lowConfidence: typeof result.confidence === "number" && result.confidence < 60,
+      paragraphs,
     };
   } finally {
     worker?.terminate();
-    canvas.width = canvas.height = 0;
+    if (typeof source !== "string") source.width = source.height = 0;
   }
 }

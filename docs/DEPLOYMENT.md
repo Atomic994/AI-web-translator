@@ -185,6 +185,31 @@ PBKDF2 的托管运行时上限可能低于任务书建议值，本项目统一�
 3. 可在 **站点设置** 设默认模型、语言及配额，然后签发邀请码。完整邀请码在创建时显示一次。用户访问注册页，输入账号密码和邀请码。
 4. 浏览器会话按准确同源运行。若请求返回 `origin_denied`，确认 TLS 入口域名、协议、端口及 `PUBLIC_ORIGIN` 完全一致。
 
+## 统一 OCR 服务与出站策略
+
+V7 的 OCR API 是整个网站共用的能力，不是只服务 PDF 的独立功能。图片识别、PDF 扫描页和后续 OCR 功能统一使用 **设置 → OCR 服务** 中当前启用的第三方 OCR 服务商；同一时间只允许一个服务商处于全站启用状态。下拉列表支持六家：**Google Cloud Vision、百度 OCR、PaddleOCR（自建服务）、Azure AI Vision、OCR.Space、Mistral OCR**。其中百度 OCR 是百度智能云商业 API，PaddleOCR 是百度开源、需自行部署的 OCR 服务，两者不是同一产品。
+
+Server 版由管理员统一配置并加密保存密钥，普通用户只看到当前服务与可用范围；Local 个人版可在当前浏览器配置全部六家，配置和 Key 保存在 IndexedDB，不上传到译桌服务器，也不进入个人资料导出。Local 由浏览器直连，服务商必须允许译桌页面跨域访问（CORS）。这些是受账号、管理员开关和额度约束的站内调用，不是面向公网开放的任意地址代理。完整使用与策略说明见 [PDF 文档](PDF.md)。
+
+### 管理员配置
+
+1. 启动应用后，SQLite 会在启动时自动应用 `migrations/0012_unified_ocr.sql`，把 `ocr_services` 与 `ocr_requests` 扩展为支持 `google`、`baidu`、`paddle`、`azure`、`ocrspace`、`mistral` 和 `ai`，并增加唯一启用、策略字段。旧版已启用的 OCR 会保留配置并按固定优先级迁移为唯一当前服务，其余保留配置但停用。Cloudflare 部署需先运行 `npx wrangler d1 migrations apply DB --<local|remote> --config <wrangler 配置>`；升级前先备份数据库与 `PROVIDER_MASTER_KEY`。
+2. 以管理员登录，打开 **设置 → OCR 服务**（或 **站点管理 → OCR 服务**）。从六家服务商下拉中选择要配置的一家，设置启用状态、用户范围（全部用户或仅管理员）、识别策略、每批页数（1–4）和每用户每日页数（1–1000）。启用一家会自动停用其他服务商；切换服务商保留旧配置但同一时间只有一个当前全站 OCR。
+3. 服务商字段：**Google Cloud Vision** 填写 API Key；**百度 OCR** 填写百度智能云高精度 OCR 的 Bearer API Key；**PaddleOCR** 填写 PaddleX 兼容 `/ocr` 服务地址，可选 Bearer Key；**Azure AI Vision** 填写资源终结点与订阅密钥；**OCR.Space** 与 **Mistral OCR** 填写各自 API Key。密钥用 `PROVIDER_MASTER_KEY` 加密保存，管理界面与 API 只返回 `hasKey`，不回显、不进入导出或日志。
+4. 识别策略：`api_only` 只调用 OCR API；`fallback` 在 OCR API 失败、超时或空结果页上调用一次可用视觉 AI；`collab` 对同一批页同时跑 OCR API 与视觉 AI，一致时采用 OCR API 结果，不一致时保留 OCR API 原文、标记疑难并保存 AI 备选。没有可用视觉模型时自动只跑 OCR API；未配置任何 OCR API 时走视觉 AI；两者都不可用时才退回本机 Tesseract。OCR API 失败且未允许 AI 兜底时直接报错，不静默切到本机。
+5. 每个服务提供「测试连接」。测试会先保存当前表单，再发送内置合成测试图，不涉及用户文件，但可能消耗真实第三方 OCR 调用额度。未配置密钥/地址、未启用或无权限时，工作台明确显示原因，不会伪造识别结果。
+6. AI OCR 继续使用管理员已启用、开放且标记支持视觉的公共模型；AI OCR 页数额度按用户统一计量（与翻译额度分开）。OCR 记录只保留页数、状态和错误等非内容信息，不保存页图或识别文本。
+
+### 自建 PaddleOCR 与出站白名单
+
+Google Cloud Vision、百度 OCR、OCR.Space 与 Mistral OCR 的官方地址已内置；PaddleOCR 自定义服务地址和 Azure 自定义资源域名必须按部署环境放行，且服务端固定为 POST/受控轮询请求、不跟随重定向：
+
+- **Docker / Node 服务器**：公网 HTTPS 的 Azure 资源域名通常可直接访问；自建 PaddleOCR 或私网/HTTP 服务在 `.env` 或 Compose 环境设置 `ALLOWED_PRIVATE_UPSTREAMS`，值为逗号分隔的精确 origin，例如 `http://host.docker.internal:9000` 或 `https://ocr.internal.example`。容器访问宿主机服务时确认实际可达地址（Linux 上按需使用宿主网关或 Compose 服务名）。只把受信任地址加入名单；该变量会允许对应来源绕过私网/HTTP限制，不能填公共域名通配。
+- **Cloudflare Workers**：在 Wrangler 配置或 Secret/变量中设置 `UPSTREAM_ORIGINS`，逗号分隔精确的 `https://` origin（不得带端口、本地/私网主机）。Workers 无法直接访问部署者局域网内的 `localhost` 或私有 IP；Azure 资源域名和自建 PaddleOCR 必须加入 `UPSTREAM_ORIGINS`，自建 PaddleOCR 还需暴露为可达的 HTTPS 公共主机。
+- **Local 个人版**：浏览器直接连接所选服务商，不经译桌服务器。除 PaddleOCR 允许 HTTPS 或回环/私网 HTTP 外，其他服务商均要求 HTTPS；所有直连都要求服务商返回允许译桌页面 origin 的 CORS 头（含 `POST` 与所需的 `Authorization`/`Content-Type` 预检）。若商业服务商不允许浏览器跨域直连，请改用 Server 版转发，或使用可自行配置 CORS 的 PaddleOCR。Local 的配置与 Key 保存在 IndexedDB，不上传译桌服务器、不进入个人资料导出，可测试连接、清除密钥或删除配置。
+
+修改出站名单或主密钥前先核对现有模型供应商、Unsplash 登录背景、PaddleOCR 和 Azure 所需的全部合法 origin。撤销服务时先在管理后台停用对应 OCR 并清除密钥，再视需要轮换第三方 API Key。
+
 ## Vercel
 
 ### 静态个人版
@@ -231,12 +256,12 @@ CI 执行 lint、构建、单元测试、双运行时集成、Wrangler 本地迁
 
 ## 文件处理与本地调试
 
-图片 OCR 和 DOCX/PDF 提取都在浏览器中进行。发布时保留完整的 `dist/assets`，包括 OCR 引擎、语言数据、PDF Worker 和字体。Cloudflare Static Assets 和 Docker 构建都会包含这些文件。自定义反向代理应给 `.mjs` 返回 JavaScript MIME 类型，并允许同源 Worker、同源字体及 WebAssembly。
+图片 OCR 和 PDF/DOCX 文字提取都在浏览器中进行。发布时保留完整的 `dist/assets`，包括 OCR 引擎、语言数据、PDF Worker、CMaps、字体和许可证。Cloudflare Static Assets 和 Docker 构建都会包含这些文件。自定义反向代理应给 `.mjs` 返回 JavaScript MIME 类型，并允许同源 Worker、同源字体及 WebAssembly。
 
-图片支持静态 JPG、PNG、WebP，单文件上限 8 MiB，最大 1200 万像素及单边 6000 像素。OCR 可选择英语，也可同时加载简体中文、繁体中文、日语、德语或法语。文档上限分别为 TXT/MD 512 KiB、DOCX 5 MiB、PDF 10 MiB 和 40 页。提取文字最多 60,000 个字符，一次最多生成 80 个翻译请求。分段依次处理并遵守模型输入限制与账号额度，失败或停止后可在原页继续。DOCX、PDF 导出为 UTF-8 文本，MD 导出为 UTF-8 Markdown。
+图片支持静态 JPG、PNG、WebP，单文件上限 8 MiB，最大 1200 万像素及单边 6000 像素。OCR 可选择英语，也可同时加载简体中文、繁体中文、日语、德语或法语。文档上限分别为 TXT/MD 512 KiB、DOCX 5 MiB、PDF 10 MiB 和 40 页。提取文字最多 60,000 个字符，一次最多生成 80 个翻译请求。分段依次处理并遵守模型输入限制与账号额度，失败或停止后可在原页继续。TXT/MD 与 DOCX/PDF 的 UTF-8 文本导出、Markdown 导出保持原有行为；PDF 工作台另有校对采用的逐页流程、双语 Markdown 与浏览器打印另存为双语 PDF，详见 [PDF 文档](PDF.md)。
 
 图片和文档原文件留在浏览器。只有点击翻译后的文字进入共享 API 和所选模型。对照每个模型计一次请求，受账号并发上限约束。两种工作台以及记忆文章均不保存云端历史。无需数据库迁移即可从 P1 升级，备份与回滚仍使用现有流程。
 
-`npm run build` 后运行 `npm run preview:local` 在 `http://localhost:8687/login` 预览生产构建，使用隔离的内存数据库和模拟模型。若与 Docker 同时运行，可用 `TRANSLATOR_PREVIEW_PORT` 为预览指定其他端口。详见[本地调试站](../README.md#本地调试站)。
+`npm run build` 后运行 `npm run preview:local` 在 `http://localhost:8687/login` 预览生产构建，使用隔离的内存数据库和模拟模型。若与 Docker 同时运行，可用 `TRANSLATOR_PREVIEW_PORT` 为预览指定其他端口。手机局域网调试时，在启动前把 `TRANSLATOR_PREVIEW_LAN_IP` 设为电脑当前活动网卡的私有 IPv4 地址；Windows 上如防火墙提示请允许专用网络访问，或由管理员放行对应端口的入站 TCP。该预览使用固定测试密码，只应在可信局域网临时开启，调试完停止服务。详见[本地调试站](../README.md#本地调试站)。
 
 新增浏览器依赖的许可证随构建输出（`dist/assets/licenses`）。Tesseract.js、Tesseract.js Core 与 PDF.js 使用 Apache-2.0，KaTeX 使用 MIT，zip.js 使用 BSD-3-Clause。OCR 语言包的 npm 元数据标注 MIT，语言模型及其上游条款见 [Tesseract.js 训练数据](https://github.com/naptha/tessdata/blob/gh-pages/LICENSE) 和 [Tesseract OCR 训练数据](https://github.com/tesseract-ocr/tessdata_best/blob/main/LICENSE)。PDF 字符映射的 Adobe 版权文本位于 `dist/assets/pdf-v6/cmaps/LICENSE`。

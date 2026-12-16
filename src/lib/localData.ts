@@ -1,5 +1,6 @@
 import Dexie, { type Table } from "dexie";
 import { defaultPreferences, type Domain, type Preferences, type PublicModel } from "../../shared/contracts";
+import type { DedicatedOcrProvider, OcrStrategy } from "../../shared/dedicatedOcr";
 import type { UserAction } from "../../shared/learning";
 import {
   glossaryForExport, historyForExport, importedHistory, personalBundle, planPersonalImport, preferencesForExport,
@@ -11,6 +12,17 @@ export interface LocalModel {
   displayName: string;
   endpoint: string;
   upstream: string;
+  vision?: boolean;
+}
+
+export interface LocalOcrService {
+  id: DedicatedOcrProvider;
+  enabled: boolean;
+  endpoint?: string;
+  key?: string;
+  strategy?: OcrStrategy;
+  lastTestAt?: number;
+  lastTestOk?: boolean;
 }
 
 class PersonalDatabase extends Dexie {
@@ -20,11 +32,26 @@ class PersonalDatabase extends Dexie {
   declare glossary: Table<Glossary, string>;
   declare actions: Table<UserAction, string>;
   declare models: Table<LocalModel, string>;
+  declare ocr: Table<LocalOcrService, string>;
   constructor() {
     super(`transstack-personal-v6:${import.meta.env.BASE_URL}`);
     this.version(1).stores({
       settings: "id", history: "id,created_at,&request_id", vocabulary: "id,updated_at",
       glossary: "id", actions: "id", models: "id",
+    });
+    this.version(2).stores({ ocr: "id" });
+    this.version(3).stores({ ocr: "id" }).upgrade(async transaction => {
+      const table = transaction.table<LocalOcrService, string>("ocr");
+      const rows = await table.toArray();
+      let active = false;
+      await table.bulkPut(rows.map(row => {
+        const strategy = row.strategy ?? "fallback";
+        if (row.enabled && !active) {
+          active = true;
+          return { ...row, strategy };
+        }
+        return { ...row, enabled: false, strategy };
+      }));
     });
   }
 }
@@ -61,7 +88,7 @@ export async function localCatalog() {
   const rows = await personalDb.models.toArray();
   const models: PublicModel[] = rows.map(row => ({
     id: row.id, displayName: row.displayName, maxInput: 10_000, maxOutput: 4096,
-    capabilities: { streaming: true, systemInstruction: true, supportsUsage: false, vision: false, reasoningControl: false },
+    capabilities: { streaming: true, systemInstruction: true, supportsUsage: false, vision: row.vision === true, reasoningControl: false },
   }));
   return { models, defaultId: models[0]?.id ?? null, defaultFallback: false,
     site: { maxInput: 10_000, autoTranslate: true }, quota: { requests: Infinity, chars: Infinity, concurrency: 3 } };

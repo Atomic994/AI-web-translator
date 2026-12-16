@@ -38,7 +38,8 @@ export function endpoint(base: string, protocol: Protocol, suffix: string) {
   url.pathname = (path || (protocol === "google_gemini_content" ? "/v1beta" : "/v1")) + suffix;
   return url;
 }
-const official = ["https://api.openai.com", "https://api.anthropic.com", "https://generativelanguage.googleapis.com"];
+const official = ["https://api.openai.com", "https://api.anthropic.com", "https://generativelanguage.googleapis.com",
+  "https://aip.baidubce.com", "https://vision.googleapis.com", "https://api.ocr.space", "https://api.mistral.ai"];
 export function workerEgress(origins = "") {
   const allowed = new Set([...official, ...origins.split(",").map(value => value.trim()).filter(Boolean)]);
   return (url: URL) => {
@@ -127,11 +128,15 @@ function finish(reason: string): ProviderEvent {
     ? "truncated" : ["stop", "stop_sequence", "end_turn", "STOP", "completed"].includes(reason) ? "stop" : "blocked" };
 }
 
-export async function* generate(rt: Runtime, row: Resolved, system: string, user: string, signal: AbortSignal): AsyncGenerator<ProviderEvent> {
+export interface VisionImage { mimeType: "image/png" | "image/jpeg"; base64: string }
+
+export async function* generate(rt: Runtime, row: Resolved, system: string, user: string, signal: AbortSignal,
+  image?: VisionImage): AsyncGenerator<ProviderEvent> {
   const config = publicModel(row).capabilities;
   const { base_url: base, protocol, upstream_model: model, max_output: max } = row;
   const stream = config.streaming;
   const content = config.systemInstruction ? user : `${system}\n\n<sourcedata>\n${user}\n</sourcedata>`;
+  const dataUrl = image ? `data:${image.mimeType};base64,${image.base64}` : "";
   let url: URL;
   let body: object;
   if (protocol === "openai_completions") {
@@ -139,18 +144,27 @@ export async function* generate(rt: Runtime, row: Resolved, system: string, user
     const tokenField = config.completionTokenField && config.completionTokenField !== "auto" ? config.completionTokenField
       : url.origin === "https://api.openai.com" ? "max_completion_tokens" : "max_tokens";
     body = { model, stream, [tokenField]: max, ...(stream && config.supportsUsage ? { stream_options: { include_usage: true } } : {}),
-      messages: [...(config.systemInstruction ? [{ role: "system", content: system }] : []), { role: "user", content }] };
+      messages: [...(config.systemInstruction ? [{ role: "system", content: system }] : []),
+        { role: "user", content: image ? [{ type: "text", text: content }, { type: "image_url", image_url: { url: dataUrl } }] : content }] };
   } else if (protocol === "openai_responses") {
     url = endpoint(base, protocol, "/responses");
-    body = { model, stream, store: false, max_output_tokens: max, input: content, ...(config.systemInstruction ? { instructions: system } : {}) };
+    body = { model, stream, store: false, max_output_tokens: max,
+      input: image ? [{ role: "user", content: [{ type: "input_text", text: content }, { type: "input_image", image_url: dataUrl }] }] : content,
+      ...(config.systemInstruction ? { instructions: system } : {}) };
   } else if (protocol === "anthropic_messages") {
     url = endpoint(base, protocol, "/messages");
-    body = { model, stream, max_tokens: max, messages: [{ role: "user", content }],
+    body = { model, stream, max_tokens: max,
+      messages: [{ role: "user", content: image ? [
+        { type: "image", source: { type: "base64", media_type: image.mimeType, data: image.base64 } },
+        { type: "text", text: content },
+      ] : content }],
       ...(config.systemInstruction ? { system } : {}) };
   } else {
     url = endpoint(base, protocol, `/models/${encodeURIComponent(model.replace(/^models\//, ""))}:${stream ? "streamGenerateContent" : "generateContent"}`);
     if (stream) url.searchParams.set("alt", "sse");
-    body = { contents: [{ role: "user", parts: [{ text: content }] }], generationConfig: { maxOutputTokens: max },
+    body = { contents: [{ role: "user", parts: [
+      ...(image ? [{ inlineData: { mimeType: image.mimeType, data: image.base64 } }] : []), { text: content },
+    ] }], generationConfig: { maxOutputTokens: max },
       ...(config.systemInstruction ? { systemInstruction: { parts: [{ text: system }] } } : {}) };
   }
   const response = await checkedFetch(rt, url, await headers(rt, { ...row, id: row.provider_id }, stream), signal, body);

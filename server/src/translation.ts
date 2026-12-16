@@ -67,7 +67,8 @@ function reserve(db: Database, input: z.output<typeof request>, user: string, mo
 }
 
 type TranslationSegment = { id: string; text: string };
-type ExtensionTranslation = { deviceId: string; validate: () => Promise<void>; segments?: TranslationSegment[] };
+type ExtensionTranslation = { deviceId: string; validate: () => Promise<void>; segments?: TranslationSegment[];
+  useGlossary?: boolean };
 
 function readSegments(raw: string, sent: TranslationSegment[]) {
   const translations = new Map<string, string | null>();
@@ -113,7 +114,8 @@ export async function translate(c: Ctx, input: z.output<typeof request>, extensi
   const outputLanguage = languages.get(input.targetLanguage) ?? "unknown";
   const variables: Record<string, string> = { text: "the source text in the user message", sourceLanguage: inputLanguage, targetLanguage: outputLanguage };
   const task = action.instruction.replace(/{{(text|sourceLanguage|targetLanguage)}}/g, (_, key: string) => variables[key]);
-  const terms = !extension && input.actionId === "builtin-translate" ? await glossary(db, user.id, detected, input.targetLanguage, input.text) : [];
+  const terms = input.actionId === "builtin-translate" && (!extension || extension.useGlossary)
+    ? await glossary(db, user.id, detected, input.targetLanguage, extension?.segments ? input.text : input.text) : [];
   const system = [
     task,
     `Source language: ${extension?.segments && input.sourceLanguage === "auto" ? "detect independently for each segment" : inputLanguage}. Requested target language: ${outputLanguage}.`,

@@ -7,12 +7,14 @@ import ipaddr from "ipaddr.js";
 import { api } from "../../server/src/app.ts";
 import { bootstrap, bootstrapSQL } from "../../server/src/auth.ts";
 import { sqlite } from "../../server/src/db/sqlite.ts";
+import { nodeEgress } from "../../server/src/entry/node-egress.ts";
 import { digest, encryptSecret, hashPassword } from "../../server/src/security.ts";
 import { capabilities } from "../../server/src/providers.ts";
 import { fixtureResponse, key, masterKey, mockOrigin, password } from "../fixtures.ts";
 import { browserAdminSession, fixturePhoto, unsplashCollection, unsplashKey, unsplashOrigin } from "../unsplash-fixture.ts";
 
 const preview = process.argv.includes("--preview");
+const previewEgress = preview ? nodeEgress() : null;
 const port = preview ? Number(process.env.TRANSLATOR_PREVIEW_PORT ?? 8687) : 5270;
 const lanHost = preview ? process.env.TRANSLATOR_PREVIEW_LAN_IP?.trim() : undefined;
 if (lanHost && (!isIPv4(lanHost) || ipaddr.parse(lanHost).range() !== "private")) {
@@ -48,6 +50,7 @@ const types: Record<string, string> = {
 };
 const standaloneAssets = new Set(["/theme-init.js", "/favicon.svg", "/favicon-32.png", "/apple-touch-icon.png"]);
 const batchRequests: { ids: string[]; lengths: number[]; excluded: boolean; slow: boolean; aborted: boolean }[] = [];
+const extensionRequests: { path: string; body: unknown }[] = [];
 const triedFailures = new Set<string>();
 
 function textFixture(text: string) {
@@ -55,7 +58,7 @@ function textFixture(text: string) {
     { headers: { "Content-Type": "text/event-stream" } });
 }
 
-function handleRequest(request: Request, origin: string) {
+async function handleRequest(request: Request, origin: string) {
   const path = new URL(request.url).pathname;
   if (path === "/__fixtures/help.html" || path === "/__fixtures/help.js") {
     return new Response(readFileSync(`tests/extension/${path.split("/").pop()}`), {
@@ -63,9 +66,25 @@ function handleRequest(request: Request, origin: string) {
     });
   }
   if (path === "/__fixtures/batch-requests" && preview) return Response.json(batchRequests);
+  if (path === "/__fixtures/extension-requests" && preview) {
+    if (request.method === "DELETE") {
+      extensionRequests.length = 0;
+      return new Response(null, { status: 204 });
+    }
+    return Response.json(extensionRequests);
+  }
+  if (preview && request.method === "POST" &&
+      ["/api/extension/v1/translate", "/api/extension/v1/batch"].includes(path)) {
+    extensionRequests.push({ path, body: await request.clone().json() });
+    if (extensionRequests.length > 300) extensionRequests.shift();
+  }
   if (path.startsWith("/api/")) return api.fetch(request, { db, origin, masterKey,
     clientIp: incoming => incoming.headers.get("user-agent") ?? "browser-fixture",
-    validateUpstream(url) { if (url.origin !== mockOrigin && url.origin !== unsplashOrigin) throw new Error("unapproved fixture"); },
+    validateUpstream(url) {
+      if (url.origin === mockOrigin || url.origin === unsplashOrigin) return;
+      if (previewEgress) return previewEgress.validateUpstream(url);
+      throw new Error("unapproved fixture");
+    },
     upstream: async (input, options) => {
       const url = new URL(String(input));
       if (url.origin === unsplashOrigin) {
@@ -75,6 +94,9 @@ function handleRequest(request: Request, origin: string) {
         if (url.pathname === `/photos/${fixturePhoto().id}`) return Response.json(fixturePhoto());
         if (url.pathname === `/photos/${fixturePhoto().id}/download`) return Response.json({ ok: true });
         return new Response(null, { status: 404 });
+      }
+      if (previewEgress && url.origin !== mockOrigin) {
+        return await previewEgress.upstream(input, options) as unknown as Response;
       }
       const body = JSON.parse(String(options?.body ?? "{}"));
       const serialized = JSON.stringify(body);
@@ -118,7 +140,7 @@ function handleRequest(request: Request, origin: string) {
         return textFixture("## Sample practice story\n\nA translator kept a notebook of new words. Every morning, they practiced a sentence before work.");
       }
       if (body.model === "fixture-alt") return textFixture("您好，世界！");
-      const delay = serialized.includes("Slow fixture") ? 400 : 100;
+      const delay = serialized.includes("Extension hold fixture") ? 5000 : serialized.includes("Slow fixture") ? 400 : 100;
       return fixtureResponse(new URL(String(input)).pathname, options?.signal ?? undefined, delay);
     },
   });

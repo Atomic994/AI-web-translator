@@ -29,6 +29,7 @@ export default function LocalModels({ onChange }: { onChange: () => void }) {
     const displayName = String(data.get("name")).trim();
     const upstream = String(data.get("model")).trim();
     const key = String(data.get("key")).trim();
+    const vision = data.get("vision") !== null;
     setError("");
     let normalized: string;
     try { normalized = localEndpoint(endpoint); }
@@ -36,7 +37,7 @@ export default function LocalModels({ onChange }: { onChange: () => void }) {
     if (!displayName || !upstream) { setError(humanError(new ApiError(400, "invalid_input"), zh)); return; }
     setSaving(true);
     try {
-      await personalDb.models.put({ id, displayName, upstream, endpoint: normalized });
+      await personalDb.models.put({ id, displayName, upstream, endpoint: normalized, vision });
       if (key) modelKeys.set(id, key);
       else if (editing?.endpoint !== normalized) modelKeys.delete(id);
       form.reset();
@@ -73,6 +74,8 @@ export default function LocalModels({ onChange }: { onChange: () => void }) {
       <label>{l("Chat Completions 地址", "Chat Completions URL")}<input name="endpoint" type="url" required maxLength={1000}
         placeholder="https://api.example.com/v1/chat/completions" defaultValue={editing?.endpoint} /></label>
       <label>{l("上游模型 ID", "Upstream model ID")}<input name="model" required maxLength={160} defaultValue={editing?.upstream} /></label>
+      <label className="check"><input name="vision" type="checkbox" defaultChecked={editing?.vision} />
+        {l("此端点支持图像输入，可用于 PDF 的 AI 识别", "This endpoint accepts images for PDF AI recognition")}</label>
       <label>{l("API Key（当前会话）", "API key (current session)")}<input name="key" type="password" maxLength={512} autoComplete="off" /></label>
       <div className="control-row">
         <button type="submit" className="primary" disabled={saving}>{l("保存模型", "Save model")}</button>

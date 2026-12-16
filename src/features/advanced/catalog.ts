@@ -3,7 +3,7 @@ import { humanError } from "@/lib/api";
 import { personalRequest } from "@/lib/personalRequest";
 import type { PublicModel } from "../../../shared/contracts";
 
-interface Catalog {
+export interface Catalog {
   models: PublicModel[];
   defaultId: string | null;
   site: { maxInput: number };

@@ -21,8 +21,13 @@ test("custom prompt template uses its output mode and Markdown blocks unsafe res
     await page.getByRole("button", { name: "Translation options" }).click();
     const options = page.getByRole("dialog", { name: "Translation options" });
     await options.getByLabel("Prompt template", { exact: true }).selectOption({ label: "New prompt template" });
-    await expect(page).toHaveURL(/\/actions$/);
+    await expect(page).toHaveURL(/\/settings\?section=translation$/);
     await expect(page.getByRole("heading", { name: "New prompt template", exact: true })).toBeVisible();
+    const templateModel = page.getByRole("combobox", { name: "Template model (optional)", exact: true });
+    await expect(templateModel).toHaveValue("");
+    await expect(templateModel).toContainText("Not fixed (use current translation page model)");
+    await expect(page.getByText("When set to Not fixed, translation uses whichever model is selected on the translation page.", { exact: false }))
+      .toBeVisible();
     await page.getByLabel("Name", { exact: true }).fill("Markdown fixture");
     await page.getByLabel("Template content", { exact: true }).fill("Format {{text}} clearly.");
     await page.getByLabel("Output format").selectOption("markdown");
@@ -34,7 +39,7 @@ test("custom prompt template uses its output mode and Markdown blocks unsafe res
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await refreshedActions;
     await expect(page.getByText("Markdown fixture", { exact: true })).toBeVisible();
-    await page.getByRole("link", { name: "TransStack", exact: true }).click();
+    await page.getByRole("link", { name: "Close settings", exact: true }).click();
     await page.getByRole("button", { name: "Translation options" }).click();
     await page.getByLabel("Prompt template", { exact: true }).selectOption({ label: "Markdown fixture" });
     await page.keyboard.press("Escape");

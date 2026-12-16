@@ -51,7 +51,22 @@ if (import.meta.main) {
     request.on("data", chunk => { body += chunk; });
     request.on("end", () => {
       const input = JSON.parse(body);
-      if (input.model !== "fixture" || !input.stream || !input.messages.at(-1).content) {
+      const lastContent = input.messages.at(-1)?.content;
+      if (input.model === "fixture-vision" && input.stream === false) {
+        const hasImage = Array.isArray(lastContent) &&
+          lastContent.some((part: { type?: string; image_url?: { url?: string } }) =>
+            part.type === "image_url" && part.image_url?.url?.startsWith("data:image/jpeg;base64,"));
+        if (!hasImage) {
+          response.writeHead(422).end();
+          return;
+        }
+        response.writeHead(200, { "Content-Type": "application/json" });
+        response.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify({
+          paragraphs: [{ text: "LOCAL VISION OCR 230 V", uncertain: false }],
+        }) }, finish_reason: "stop" }] }));
+        return;
+      }
+      if (!["fixture", "fixture-vision"].includes(input.model) || !input.stream || !lastContent) {
         response.writeHead(422).end(); return;
       }
       response.writeHead(200, { "Content-Type": "text/event-stream" });

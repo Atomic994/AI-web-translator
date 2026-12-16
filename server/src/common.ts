@@ -36,6 +36,21 @@ export const int = (min: number, max: number) => z.number().int().min(min).max(m
 export const password = z.string().min(12).max(128);
 export const username = z.string().trim().regex(/^[a-zA-Z0-9_.-]{3,32}$/).transform(name => name.toLowerCase());
 
+export function withTimeout(parent: AbortSignal, milliseconds: number) {
+  const controller = new AbortController();
+  const abort = () => controller.abort(parent.reason);
+  if (parent.aborted) controller.abort(parent.reason);
+  else parent.addEventListener("abort", abort, { once: true });
+  const timer = setTimeout(() => controller.abort(new DOMException("Timed out", "TimeoutError")), milliseconds);
+  return {
+    signal: controller.signal,
+    done() {
+      clearTimeout(timer);
+      parent.removeEventListener("abort", abort);
+    },
+  };
+}
+
 export async function json<T extends z.ZodType>(c: Ctx, schema: T, limit = 64 * 1024): Promise<z.output<T>> {
   if (!/^application\/json(?:\s*;|$)/i.test(c.req.header("Content-Type") ?? "")) throw new Fault(400, "invalid_json");
   const reader = c.req.raw.body?.getReader();

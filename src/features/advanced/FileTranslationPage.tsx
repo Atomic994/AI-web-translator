@@ -1,19 +1,26 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
+import { Upload } from "lucide-react";
 import { localEdition } from "@/deployment";
 import { useSession } from "@/features/auth/session";
 import LanguagePairPicker from "@/features/translate/components/LanguagePairPicker";
 import { requestTranslation } from "@/features/translate/services/requestTranslation";
-import { humanError } from "@/lib/api";
+import { ApiError, humanError } from "@/lib/api";
 import { createRequestId } from "@/lib/requestId";
 import { copyText } from "@/lib/copyText";
-import { splitDocument, type TextPart } from "../../../shared/fileLimits";
+import { MAX_DOCUMENT_CHARS, splitDocument, type TextPart } from "../../../shared/fileLimits";
 import type { TranslationRequest } from "../../../shared/contracts";
 import type { Label } from "./components";
 import { downloadText, useCatalog } from "./catalog";
 import ImageFileButtons from "./ImageFileButtons";
 import PhotoReview from "./PhotoReview";
+import PdfWorkspace from "./PdfWorkspace";
+import {
+  apiOcrLanguage, canvasToOcrDataUrl, chooseAiModel, effectiveOcrStrategy, ocrCapabilities,
+  recognizeAiImage, recognizeConfiguredImage, type OcrResultParagraph,
+} from "./ocrClient";
+import { normalizeForOcrCompare } from "../../../shared/dedicatedOcr";
 
 interface Job {
   parts: TextPart[];
@@ -53,6 +60,7 @@ export default function FileTranslationPage({ mode }: { mode: "image" | "documen
   const [target, setTarget] = useState(prefs.targetLanguage);
   const [modelChoice, setModel] = useState(prefs.modelId);
   const [filename, setFilename] = useState("");
+  const [pdfFile, setPdfFile] = useState<File>();
   const [photo, setPhoto] = useState<{ file: File; id: number }>();
   const [pickerVersion, setPickerVersion] = useState(0);
   const photoNumber = useRef(0);
@@ -64,6 +72,7 @@ export default function FileTranslationPage({ mode }: { mode: "image" | "documen
   const [job, setJob] = useState<Job>();
   const [delta, setDelta] = useState("");
   const task = useRef<AbortController>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
   useEffect(() => () => { task.current?.abort(); task.current = null; }, []);
 
   const model = catalog?.models.find(item => item.id === modelChoice) ?? catalog?.models.find(item => item.id === catalog.defaultId);
@@ -112,19 +121,110 @@ export default function FileTranslationPage({ mode }: { mode: "image" | "documen
     setPhotoReview(undefined);
     setNotice("");
     try {
-      const files = await import("./files");
-      const result = await files.recognizeImage(pixels, language, controller.signal, percent => {
+      const progress = (percent: number) => {
         if (task.current === controller && !controller.signal.aborted) setOcrProgress(percent);
-      });
+      };
+      const capabilities = await ocrCapabilities(controller.signal);
+      const aiModel = chooseAiModel(capabilities, model?.id ?? modelChoice);
+      const strategy = effectiveOcrStrategy(capabilities.strategy, aiModel);
+      const active = capabilities.active;
+      const apiLanguage = apiOcrLanguage(language);
+      let paragraphs: OcrResultParagraph[] = [];
+      let notice = "";
+      let apiError: unknown;
+      let image: { pageNumber: number; dataUrl: string } | undefined;
+      const imagePayload = () => image ??= { pageNumber: 1, dataUrl: canvasToOcrDataUrl(pixels) };
+
+      if (active) {
+        if (!active.available) {
+          apiError = new ApiError(403, active.reason ?? "ocr_disabled");
+        } else {
+          progress(10);
+          try {
+            const primary = await recognizeConfiguredImage(active.id, imagePayload(), apiLanguage, controller.signal);
+            progress(strategy === "collab" && aiModel ? 55 : 90);
+            if (strategy === "collab" && aiModel) {
+              try {
+                const check = await recognizeAiImage(aiModel.id, imagePayload(), apiLanguage, controller.signal);
+                if (normalizeForOcrCompare(primary) === normalizeForOcrCompare(check)) {
+                  paragraphs = primary;
+                } else {
+                  paragraphs = primary.map(item => ({ ...item, uncertain: true }));
+                  notice = l("OCR API 与 AI 复核结果不一致，已保留 OCR API 原文并标为疑难，请重点校对。",
+                    "OCR API and AI verification differed. The OCR API text is kept and marked uncertain; proofread it carefully.");
+                }
+              } catch (error) {
+                if (controller.signal.aborted) throw error;
+                paragraphs = primary;
+                notice = l("OCR API 已识别成功，但 AI 复核失败，请校对 OCR API 结果。",
+                  "OCR API succeeded, but AI verification failed. Proofread the OCR API result carefully.");
+              }
+            } else {
+              paragraphs = primary;
+            }
+          } catch (error) {
+            if (controller.signal.aborted) throw error;
+            apiError = error;
+          }
+        }
+        if (!paragraphs.length) {
+          if (strategy !== "api_only" && aiModel) {
+            progress(60);
+            try {
+              paragraphs = await recognizeAiImage(aiModel.id, imagePayload(), apiLanguage, controller.signal);
+              notice = l(strategy === "collab"
+                ? "OCR API 调用失败，已改用 AI 识别结果，请重点校对。"
+                : "OCR API 识别失败或为空，已由 AI 兜底一次，请校对结果。",
+              strategy === "collab"
+                ? "OCR API failed, so the AI recognition result is used instead. Proofread it carefully."
+                : "OCR API failed or returned no text, so AI ran once as fallback. Proofread the result.");
+            } catch (error) {
+              if (controller.signal.aborted) throw error;
+              throw apiError ?? error;
+            }
+          } else {
+            throw apiError ?? new ApiError(403, "ocr_not_configured");
+          }
+        }
+      } else if (aiModel) {
+        progress(25);
+        paragraphs = await recognizeAiImage(aiModel.id, imagePayload(), apiLanguage, controller.signal);
+        notice = l("当前未配置第三方 OCR 服务，已使用 AI OCR。",
+          "No third-party OCR service is configured, so AI OCR was used.");
+      } else {
+        const files = await import("./files");
+        const local = await files.recognizeImage(pixels, language, controller.signal, progress);
+        if (task.current !== controller || controller.signal.aborted) return;
+        resetResult();
+        setText(local.text);
+        setNotice(l("未配置 OCR API 或视觉模型，已使用本机离线 OCR。",
+          "No OCR API or vision model is configured, so local offline OCR was used."));
+        setPhotoReview(local.lowConfidence ? "lowConfidence" : "proofread");
+        return;
+      }
+
       if (task.current !== controller || controller.signal.aborted) return;
+      const cleaned = paragraphs.map(item => ({ ...item, text: item.text.trim() })).filter(item => item.text);
+      const output = cleaned.map(item => item.text).join("\n\n");
+      if (!output) throw new ApiError(502, "ocr_empty");
+      if ([...output].length > MAX_DOCUMENT_CHARS) throw new ApiError(413, "document_too_long");
       resetResult();
-      setText(result.text);
-      setPhotoReview(result.lowConfidence ? "lowConfidence" : "proofread");
+      setText(output);
+      if (notice) setNotice(notice);
+      setPhotoReview(cleaned.some(item => item.uncertain || (item.confidence !== null && item.confidence < 0.6))
+        ? "lowConfidence" : "proofread");
     } catch (error) {
       if (task.current !== controller) return;
-      const code = controller.signal.aborted ? "stopped" : error instanceof Error
-        ? error.name === "TimeoutError" ? "timeout" : error.message : "ocr_assets";
-      setNotice(t(`v4.camera.errors.${code}`, { defaultValue: t("v4.camera.errors.ocr_assets") }));
+      if (controller.signal.aborted) {
+        setNotice(t("v4.camera.errors.stopped"));
+      } else if (error instanceof ApiError) {
+        setNotice(humanError(error, chinese));
+      } else {
+        const code = error instanceof Error
+          ? error.name === "TimeoutError" ? "timeout" : error.message : "ocr_assets";
+        const translated = t(`v4.camera.errors.${code}`, { defaultValue: "" });
+        setNotice(translated || humanError(error, chinese));
+      }
     } finally {
       pixels.width = pixels.height = 0;
       if (task.current === controller) {
@@ -136,6 +236,15 @@ export default function FileTranslationPage({ mode }: { mode: "image" | "documen
 
   async function read(file: File) {
     if (task.current) return;
+    if (!image && file.name.toLowerCase().endsWith(".pdf")) {
+      setBusy(undefined);
+      setFilename(file.name);
+      setText("");
+      setPdfFile(file);
+      resetResult();
+      return;
+    }
+    setPdfFile(undefined);
     const controller = new AbortController();
     task.current = controller;
     setBusy("reading");
@@ -217,17 +326,29 @@ export default function FileTranslationPage({ mode }: { mode: "image" | "documen
     }
   }}>
     <h1>{image ? l("图片翻译", "Image translation") : l("文档翻译", "Document translation")}</h1>
-    <p className="muted">{image ? l("上传或粘贴 JPG、PNG、WebP 进行本地 OCR。单张最多 8 MiB、1200 万像素。", "Upload or paste JPG, PNG or WebP for local OCR. Up to 8 MiB and 12 megapixels.")
-      : l("支持 UTF-8 TXT/MD、DOCX 和 PDF 文本层。提取后可编辑，再分段翻译并导出。", "Extract editable text from UTF-8 TXT/MD, DOCX or a PDF text layer, then translate and export it in order.")}</p>
-    {image ? <ImageFileButtons key={pickerVersion} onFile={replacePhoto} /> : <div className="surface settings-card control-row">
-      <label>{l("选择文件", "Choose file")}<input type="file" disabled={!!busy}
+    <p className="muted">{image ? l("上传或粘贴 JPG、PNG、WebP 进行 OCR。默认使用「设置 → OCR 服务」中的当前服务；未配置时使用 AI 视觉模型，两者都未配置时退回本机离线识别。单张最多 8 MiB、1200 万像素。",
+      "Upload or paste JPG, PNG or WebP for OCR. The current service under Settings → OCR services is used first, then a vision model, and local offline OCR only when neither is configured. Up to 8 MiB and 12 megapixels.")
+      : localEdition
+        ? l("支持 UTF-8 TXT/MD、DOCX 和 PDF。PDF 可先按页检查文字层，扫描页可统一使用 OCR API、AI 或本机离线识别，校对后翻译并导出。", "Open UTF-8 TXT/MD, DOCX or PDF. For PDFs, inspect each page, then use the unified OCR API, AI or local offline OCR for scanned pages before proofreading, translating and exporting.")
+        : l("支持 UTF-8 TXT/MD、DOCX 和 PDF。PDF 可先按页检查文字层，扫描页可统一使用当前 OCR 服务、AI 或本机离线识别，校对后翻译并导出。", "Open UTF-8 TXT/MD, DOCX or PDF. For PDFs, inspect each page, then use the current OCR service, AI or local offline OCR for scanned pages before proofreading, translating and exporting.")}</p>
+    {image ? <ImageFileButtons key={pickerVersion} onFile={replacePhoto} /> : <div className="surface settings-card document-file-picker">
+      <input ref={fileInput} hidden type="file" disabled={!!busy} aria-label={l("选择文件", "Choose file")}
         accept=".txt,.md,.docx,.pdf"
         onChange={event => {
           const file = event.currentTarget.files?.[0];
           event.currentTarget.value = "";
           if (file) void read(file);
-        }} /></label>
-      {filename && <span className="muted" dir="auto">{filename}</span>}
+        }} />
+      <button type="button" className="document-file-button" disabled={!!busy} onClick={() => {
+        const input = fileInput.current;
+        if (!input) return;
+        input.value = "";
+        input.click();
+      }}><Upload size={18} aria-hidden="true" />{filename ? l("更换文件", "Replace file") : l("选择文件", "Choose file")}</button>
+      <div className="document-file-meta">
+        <strong dir="auto">{filename || l("尚未选择文件", "No file selected")}</strong>
+        <span className="muted">{l("支持 UTF-8 TXT、MD、DOCX、PDF", "UTF-8 TXT, MD, DOCX or PDF")}</span>
+      </div>
       {busy === "reading" && <span role="status">{l("读取中…", "Extracting…")}</span>}
     </div>}
     {photo && <PhotoReview key={photo.id} file={photo.file} busy={!!busy} onRemove={() => replacePhoto()} onRead={readPhoto}
@@ -235,11 +356,15 @@ export default function FileTranslationPage({ mode }: { mode: "image" | "documen
       phase={busy === "reading" ? t(ocrProgress === undefined ? "v4.camera.loading" : "v4.camera.recognizing", { percent: ocrProgress })
         : photoReview && !busy ? t(`v4.camera.${photoReview}`) : ""} />}
     <p className="muted">{localEdition
-      ? l("文件在浏览器中处理。点击翻译会把校对后的文字发给你配置的模型。原文件和结果仅留在当前页面。", "Files are processed in your browser. Translate sends the edited text to your configured model. The original files and results stay on this page.")
-      : l("文件在浏览器中处理。点击翻译后，只有下方文字会发给所选模型并计入额度。此页的文本和结果仅保存在当前页面。", "Files are processed in your browser. Translate sends only the editable text below to the selected model and uses your quota. Text and results stay on this page.")}</p>
+      ? l("文件在本机处理。OCR 配置与 API Key 只保存在当前浏览器；只有你在设置中启用的 OCR 服务、确认发送的页图或翻译文本会直连对应供应商。当前会话结果仅留在本页。", "Files are processed on this device. OCR settings and API keys stay in this browser; only the OCR service you enable in Settings, confirmed page images or translation text are sent directly to the corresponding provider. Session results stay on this page.")
+      : l("文件在本机解析。云端识别会先展示页图并要求确认；翻译只发送已校对采用的文字并计入额度。当前会话内容仅留在本页。", "Files are parsed locally. Cloud recognition previews page images and asks for confirmation; translation sends only proofread, adopted text and uses quota. Session content stays on this page.")}</p>
     {failure && <p className="notice error" role="alert">{failure} <button onClick={() => void refresh()}>{l("刷新模型", "Refresh models")}</button></p>}
     {localEdition && catalog && !model && <p className="notice"><Link to="/settings?section=translation">
       {l("先提取或校对文字，也可在设置中添加直连模型。", "You can extract and edit text now. Add a browser-connected model in Settings to translate.")}</Link></p>}
+    {!image && pdfFile ? <PdfWorkspace file={pdfFile} filename={filename} chinese={chinese} catalog={catalog}
+      modelId={modelChoice} sourceLanguage={source} targetLanguage={target}
+      onModelChange={value => setModel(value)} onSourceChange={value => setSource(value)}
+      onTargetChange={value => setTarget(value)} refreshCatalog={refresh} /> : <>
     <fieldset className="control-row" disabled={!!busy}>
       <label>{l("模型", "Model")}<select aria-label={l("模型", "Model")} value={model?.id ?? ""} onChange={event => { setModel(event.target.value); resetResult(); }}>
         {!model && <option value="">{localEdition ? l("暂无直连模型", "No browser-connected models") : l("暂无公共模型", "No public models")}</option>}
@@ -271,5 +396,6 @@ export default function FileTranslationPage({ mode }: { mode: "image" | "documen
         .then(() => setNotice(t("v4.copy.done")), () => setNotice(t("v4.copy.failed")))}>{t("v4.copy.translation")}</button>}
       {text && <span className="muted" role="status">{job ? `${completedSegments} / ${totalSegments}` : totalSegments} {l("个片段", "sections")}</span>}
     </div>
+    </>}
   </section>;
 }

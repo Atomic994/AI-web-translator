@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Archive, AudioLines, Database, ExternalLink, Info, Languages, LockKeyhole, Settings, ShieldCheck, SlidersHorizontal } from "lucide-react";
+import { Archive, AudioLines, Database, ExternalLink, Info, Languages, LockKeyhole, ScanText, Settings, ShieldCheck, SlidersHorizontal } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router-dom";
 import SettingsLayout, { SettingsHelp } from "@/components/common/SettingsLayout";
@@ -15,11 +15,14 @@ import { brand } from "../../../shared/brand";
 import type { Preferences, PublicModel } from "../../../shared/contracts";
 import PersonalDataSettings from "./PersonalDataSettings";
 import LocalModels from "./LocalModels";
+import LocalOcrSettings from "./LocalOcrSettings";
+import AdminOcrSettings from "@/features/admin/AdminOcrSettings";
+import PromptTemplatesPanel from "@/features/learning/PromptTemplatesPanel";
 
 const legacyStorage = ["poixe_translate_preferences", "poixe_translate_pinned_models"];
 const uiLocales = ["", "ar", "de", "en", "es", "fr", "hi", "id", "it", "ja", "ko", "nl", "pt", "ru", "zh-CN", "zh-TW"];
 const projectUrl = "https://github.com/Atomic994/TransStack";
-const groups = { appearance: Languages, translation: SlidersHorizontal, voice: AudioLines, privacy: ShieldCheck, data: Database, account: LockKeyhole, legacy: Archive, about: Info };
+const groups = { appearance: Languages, translation: SlidersHorizontal, ocr: ScanText, voice: AudioLines, privacy: ShieldCheck, data: Database, account: LockKeyhole, legacy: Archive, about: Info };
 type Group = keyof typeof groups;
 type PreferenceKey = keyof Preferences;
 
@@ -165,7 +168,17 @@ export default function SettingsPage() {
       </fieldset>}
       <label className="check"><input type="checkbox" checked={values.autoTranslate} onChange={event => void update({ autoTranslate: event.target.checked })} />{a("autoTranslate")}</label>
       {!localEdition && <SettingsHelp label={a("usageHelp")}><p>{a("usage")}</p></SettingsHelp>}
-    </section></>}
+    </section>
+    <PromptTemplatesPanel />
+    </>}
+    {section === "ocr" && (localEdition ? <LocalOcrSettings />
+      : user.role === "admin" ? <AdminOcrSettings showHeading={false} />
+        : <section className="surface settings-card form-stack">
+          <h3>{zh ? "全站 OCR 服务" : "Site-wide OCR service"}</h3>
+          <p className="muted">{zh
+            ? "OCR 服务由站点管理员在「设置 → OCR 服务」中统一配置。管理员启用一个 OCR 服务商后，图片识别、PDF 扫描页和其他需要 OCR 的功能都会统一使用它；未配置时可以使用可用的 AI 视觉模型。接口密钥不会下发给普通用户。"
+            : "OCR services are configured centrally by a site administrator under Settings → OCR services. Once one OCR provider is enabled, image OCR, scanned PDF pages and other OCR features all use it; when none is configured, an available vision AI model can be used. API keys are never sent to regular users."}</p>
+        </section>)}
     {section === "voice" && <section className="surface settings-card form-stack">
       <label>{a("voice")}<select value={values.speechVoice} onChange={event => void update({ speechVoice: event.target.value })}>
         <option value="">{a("autoVoice")}</option>

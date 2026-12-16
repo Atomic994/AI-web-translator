@@ -4,6 +4,7 @@ import { useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import SettingsLayout from "@/components/common/SettingsLayout";
 import LoginBackgroundSettingsPanel from "./LoginBackgroundSettings";
+import AdminOcrSettings from "./AdminOcrSettings";
 import { useSession } from "@/features/auth/session";
 import { api, humanError } from "@/lib/api";
 import { domainName } from "@/lib/domainName";
@@ -24,6 +25,7 @@ const siteGroups = {
   retention: ["retentionDays", "firstTimeout"],
   session: ["absoluteHours", "idleHours"],
   background: [],
+  ocr: [],
 };
 type SiteGroup = keyof typeof siteGroups;
 const records = ["users", "invites", "providers", "models", "domains", "audit"];
@@ -128,7 +130,8 @@ function Editor({ config, save, cancel, busy, l }: { config: Field[]; save: (val
 
 function SiteSettings({ config, section, onSelect, save, busy }: { config: Field[]; section?: SiteGroup; onSelect: (section: SiteGroup) => void;
   save: (values: Row) => Promise<boolean>; busy: boolean }) {
-  const { t } = useTranslation();
+  const { i18n, t } = useTranslation();
+  const zh = i18n.language?.startsWith("zh") ?? false;
   const [dirty, setDirty] = useState(false);
   const [revision, setRevision] = useState(0);
   const current = section ?? "site";
@@ -149,14 +152,14 @@ function SiteSettings({ config, section, onSelect, save, busy }: { config: Field
   return <div className="site-settings" data-site-detail={!!section}>
     <nav className="site-settings-nav" aria-label={t("v3.admin.groups.settings")} ref={categories}>
       {(Object.keys(siteGroups) as SiteGroup[]).map(id => <button type="button" key={id} value={id} aria-current={current === id ? "page" : undefined}
-        disabled={busy} onClick={() => onSelect(id)}>{t(`v3.admin.site.${id}`)}<ChevronRight className="category-arrow directional" size={16} /></button>)}
+        disabled={busy} onClick={() => onSelect(id)}>{id === "ocr" ? (zh ? "OCR 服务" : "OCR services") : t(`v3.admin.site.${id}`)}<ChevronRight className="category-arrow directional" size={16} /></button>)}
     </nav>
     <div className="site-settings-content">
-      <form key={revision} hidden={current === "background"} className="form-stack" onChange={() => setDirty(true)} onSubmit={submit}>
-        {(Object.keys(siteGroups) as SiteGroup[]).filter(id => id !== "background").map(id => <fieldset key={id} hidden={id !== current}
+      <form key={revision} hidden={current === "background" || current === "ocr"} className="form-stack" onChange={() => setDirty(true)} onSubmit={submit}>
+        {(Object.keys(siteGroups) as SiteGroup[]).filter(id => !["background", "ocr"].includes(id)).map(id => <fieldset key={id} hidden={id !== current}
           className="surface settings-card admin-form" disabled={busy}>
           <legend>{t(`v3.admin.site.${id}`)}</legend>
-          <Inputs config={config.filter(field => siteGroups[id].includes(field.key))} />
+          <Inputs config={config.filter(field => (siteGroups[id] as readonly string[]).includes(field.key))} />
           {id === "site" && <button type="button" onClick={event => {
             const name = event.currentTarget.form?.elements.namedItem("name");
             if (name instanceof HTMLInputElement) { name.value = brand.chinese; setDirty(true); }
@@ -168,6 +171,7 @@ function SiteSettings({ config, section, onSelect, save, busy }: { config: Field
         </div>
       </form>
       {current === "background" && <LoginBackgroundSettingsPanel />}
+      {current === "ocr" && <AdminOcrSettings showHeading={false} />}
     </div>
   </div>;
 }
@@ -271,7 +275,7 @@ export default function AdminPage() {
     knownOutputRequests:l("已知输出用量","Reported output usage"), failureRate:l("失败率","Failure rate"), meanTtftMs:l("首字符平均毫秒","Mean TTFT (ms)"),
   };
   return <SettingsLayout title={t("v3.admin.title")} area="admin" icon={Shield} items={navigation} current={tab} detail={detail} busy={busy}
-    heading={tab === "settings" && section ? t(`v3.admin.site.${section}`) : undefined}
+    heading={tab === "settings" && section ? section === "ocr" ? (chinese ? "OCR 服务" : "OCR services") : t(`v3.admin.site.${section}`) : undefined}
     onSelect={value => select(value)} onBack={() => select(tab === "settings" && section ? "settings" : undefined)}>
     <section className="page-stack admin-page">
     {note && <p role={failed ? "alert" : "status"} className={failed ? "notice error" : "notice"}>{note}</p>}
