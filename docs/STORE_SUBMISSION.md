@@ -1,19 +1,19 @@
-# TransStack V7 三商店提交材料与检查清单
+# TransStack 三商店提交材料与检查清单
 
-本文件是 **未提交的候选资料草稿**。当前扩展 `0.6.6` 已完成本地构建、三浏览器实机验收和候选包目录生成，但没有向 Chrome Web Store、Microsoft Edge Add-ons 或 Firefox AMO 提交、签名或公开发布。以下内容供所有者核对后补全外部材料再提交；实际字段、字符限制和素材规格以提交当天各商店开发者后台为准。
+本文件是 **未提交的候选资料草稿**。当前扩展 `0.6.7` 已完成本地构建、三浏览器实机验证和候选包目录生成，但没有向 Chrome Web Store、Microsoft Edge Add-ons 或 Firefox AMO 提交、签名或公开发布。以下内容供所有者核对后补全外部材料再提交；实际字段、字符限制和素材规格以提交当天各商店开发者后台为准。
 
 ## 当前状态
 
 | 目标 | 本地候选包 | 官方提交状态 | 提交前仍缺 |
 | --- | --- | --- | --- |
-| Chrome Web Store（桌面 Chrome 116+） | `dist-extensions/candidates/chrome-web-store/transstack-0.6.6-chrome-web-store.zip` | 未提交 | 公开 HTTPS 隐私政策 URL、商店后台账号与开发者资料、符合规格的实机截图/图标、可访问的审核测试实例与说明、数据使用披露确认 |
-| Microsoft Edge Add-ons（桌面 Edge 116+） | `dist-extensions/candidates/microsoft-edge/transstack-0.6.6-microsoft-edge.zip` | 未提交 | Partner Center 账号、独立商店资料、公开 HTTPS 隐私政策 URL、截图、审核测试实例与声明 |
-| Firefox AMO（桌面 Firefox 140+） | `dist-extensions/candidates/firefox-amo/transstack-0.6.6-firefox-amo.zip` | 未提交、未签名 | AMO 开发者账号、公开 HTTPS 隐私政策/支持页面、审核测试实例、截图、确定公开上架或 unlisted XPI 的签名路径；未签名 ZIP 目前只能临时加载 |
+| Chrome Web Store（桌面 Chrome 116+） | `dist-extensions/candidates/chrome-web-store/transstack-0.6.7-chrome-web-store.zip` | 未提交 | 公开 HTTPS 隐私政策 URL、商店后台账号与开发者资料、符合规格的实机截图/图标、可访问的审核测试实例与说明、数据使用披露确认 |
+| Microsoft Edge Add-ons（桌面 Edge 116+） | `dist-extensions/candidates/microsoft-edge/transstack-0.6.7-microsoft-edge.zip` | 未提交 | Partner Center 账号、独立商店资料、公开 HTTPS 隐私政策 URL、截图、审核测试实例与声明 |
+| Firefox AMO（桌面 Firefox 140+） | `dist-extensions/candidates/firefox-amo/transstack-0.6.7-firefox-amo.zip` | 未提交、未签名 | AMO 开发者账号、公开 HTTPS 隐私政策/支持页面、审核测试实例、截图、确定公开上架或 unlisted XPI 的签名路径；未签名 ZIP 目前只能临时加载 |
 
 候选包 SHA-256：
 
-- Chromium（Chrome/Edge 共用）：`9375dcde6c473aeeef26a4b8893c03ee5eef1db205f84bde751f741c9d48cb9b`
-- Firefox：`5e799c97a1daa4264fd6297456ad127fe04223996fca0cb39ef63d444d434e10`
+- Chromium（Chrome/Edge 共用）：`00c37961cf24944f36ec4e2d24751a5a6015edcbf9f530481957122427ce6ccf`
+- Firefox：`aec596767b43cf219aca36789136e54f6a6adec9804318909a99fc52194f9e40`
 
 目标浏览器为桌面 Chrome、Microsoft Edge、桌面 Firefox；Safari/iOS 扩展不在本轮范围。Chrome 上架对应 Chrome Web Store，不是 Google Play。
 
@@ -100,7 +100,7 @@ A paired TransStack server is required. The extension contains no model-provider
 
 ## 截图与商店素材清单
 
-现有实机验收截图位于 `artifacts/v7/screenshots/`，覆盖手动输入、划词翻译、正文双语、PDF 工作台，但尺寸为各浏览器窗口实拍（约 1473–1500 px 宽），**不是可直接提交的商店规格素材**。上架前需用正式/生产同构候选包、合成内容、无敏感地址/测试标识的干净浏览器窗口重拍，并统一输出：
+本地实机验证截图覆盖手动输入、划词翻译、正文双语、PDF 工作台，但尺寸为各浏览器窗口实拍（约 1473–1500 px 宽），**不是可直接提交的商店规格素材**。上架前需用正式/生产同构候选包、合成内容、无敏感地址/测试标识的干净浏览器窗口重拍，并统一输出：
 
 | 素材 | 建议画面 | 共同规格（以各后台当前要求复核） |
 | --- | --- | --- |
@@ -115,7 +115,7 @@ A paired TransStack server is required. The extension contains no model-provider
 ## 提交前检查清单
 
 - [ ] 所有者确认可提交，并明确 Chrome Web Store、Edge Partner Center、Firefox AMO 各自的账号与上架主体。
-- [ ] 冻结版本号 `0.6.6`，重新执行构建、lint、单测、集成、端到端与三浏览器候选包验收，核对 ZIP SHA-256。
+- [ ] 冻结版本号 `0.6.7`，重新执行构建、lint、单测、集成、端到端与三浏览器候选包验证，核对 ZIP SHA-256。
 - [ ] 完成并托管公开 HTTPS 隐私政策、支持联系页；如商店要求，补充主页/许可信息。
 - [ ] 准备并验收隔离的 HTTPS 审核实例、合成测试账号与审核步骤；不把生产密钥或真实数据放入扩展或审核备注。
 - [ ] 重拍并检查三张及以上 1280 × 800 实拍图、图标与文案，逐项校对中英文拼写与权限说明。

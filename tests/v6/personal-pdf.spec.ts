@@ -181,7 +181,15 @@ test("personal dedicated OCR persists in the browser and tests Google and Paddle
   await page.goto(local + "/settings?section=ocr");
   await expect(page.getByRole("heading", { name: "OCR services", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "OCR services", exact: true })).toHaveAttribute("aria-current", "page");
-  await expect(page.getByRole("combobox", { name: "OCR provider", exact: true }).locator("option")).toHaveCount(6);
+  await expect(page.getByRole("combobox", { name: "OCR provider", exact: true }).locator("option")).toHaveCount(11);
+
+  await page.getByRole("combobox", { name: "OCR provider", exact: true }).selectOption("mathpix");
+  await expect(page.getByLabel("app_id", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("app_key", { exact: true })).toBeVisible();
+  await page.getByRole("combobox", { name: "OCR provider", exact: true }).selectOption("custom");
+  await expect(page.getByLabel("Chat Completions URL", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("Model ID", { exact: true })).toBeVisible();
+  await page.getByRole("combobox", { name: "OCR provider", exact: true }).selectOption("google");
 
   await page.getByLabel("Google Cloud Vision API key", { exact: true }).fill("synthetic-google-key");
   await page.getByRole("button", { name: "Test connection", exact: true }).click();

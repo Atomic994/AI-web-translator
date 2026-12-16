@@ -2,7 +2,9 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Archive, AudioLines, Database, ExternalLink, Info, Languages, LockKeyhole, ScanText, Settings, ShieldCheck, SlidersHorizontal } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router-dom";
-import SettingsLayout, { SettingsHelp } from "@/components/common/SettingsLayout";
+import { label } from "@/i18n/ui";
+import SettingsLayout from "@/components/common/SettingsLayout";
+import { HelpHint } from "@/components/common/HelpHint";
 import { useSession } from "./session";
 import AppearanceSettings from "./AppearanceSettings";
 import SpeechPreview from "./SpeechPreview";
@@ -17,6 +19,7 @@ import PersonalDataSettings from "./PersonalDataSettings";
 import LocalModels from "./LocalModels";
 import LocalOcrSettings from "./LocalOcrSettings";
 import AdminOcrSettings from "@/features/admin/AdminOcrSettings";
+import DomainTemplatesPanel from "@/features/admin/DomainTemplatesPanel";
 import PromptTemplatesPanel from "@/features/learning/PromptTemplatesPanel";
 
 const legacyStorage = ["poixe_translate_preferences", "poixe_translate_pinned_models"];
@@ -58,7 +61,7 @@ export default function SettingsPage() {
     && (!localEdition || requested !== "account");
   const section: Group = detail ? requested as Group : "appearance";
   const items = (Object.keys(groups) as Group[]).filter(id => (id !== "legacy" || legacy) && (!localEdition || id !== "account"))
-    .map(id => ({ id, name: id === "data" ? (zh ? "资料管理" : "Personal data") : t(`v3.settings.groups.${id}`), icon: groups[id] }));
+    .map(id => ({ id, name: id === "data" ? label("资料管理", "Personal data") : t(`v3.settings.groups.${id}`), icon: groups[id] }));
 
   useEffect(() => {
     const request = new AbortController();
@@ -142,7 +145,7 @@ export default function SettingsPage() {
   }
   const a = (key: string) => t(`v3.settings.${key}`);
   const old = (key: string) => t(`v3.legacy.${key}`);
-  return <SettingsLayout title={localEdition ? (zh ? "个人设置" : "Personal settings") : a("title")} area="personal" icon={Settings} items={items} current={section} detail={detail}
+  return <SettingsLayout title={localEdition ? label("个人设置", "Personal settings") : a("title")} area="personal" icon={Settings} items={items} current={section} detail={detail}
     onSelect={id => setQuery({ section: id })} onBack={() => setQuery({})}>
     {message && <p className={message.failed ? "notice error" : "settings-status"} role={message.failed ? "alert" : "status"}>{message.text}</p>}
     {section === "appearance" && <>
@@ -166,43 +169,74 @@ export default function SettingsPage() {
         {models.map(model => <label className="check" key={model.id}><input type="checkbox" checked={values.pinned.includes(model.id)}
           onChange={event => void update({ pinned: event.target.checked ? [...values.pinned, model.id] : values.pinned.filter(id => id !== model.id) })} />{model.displayName}</label>)}
       </fieldset>}
-      <label className="check"><input type="checkbox" checked={values.autoTranslate} onChange={event => void update({ autoTranslate: event.target.checked })} />{a("autoTranslate")}</label>
-      {!localEdition && <SettingsHelp label={a("usageHelp")}><p>{a("usage")}</p></SettingsHelp>}
+      <div className="check-row">
+        <label className="check"><input type="checkbox" checked={values.autoTranslate} onChange={event => void update({ autoTranslate: event.target.checked })} />{a("autoTranslate")}</label>
+        <HelpHint
+          label={a("usageHelp")}
+          summary={label("停止输入约 1 秒后自动发起翻译，请求计入额度。", "Sends a translation about one second after typing stops, using quota.")}>
+          <p>{label("仅作用于文本翻译工作台，使用当前语言、模型、领域和提示词模板；同一内容不会重复发送。", "Only applies to the text translation workspace, using the current languages, model, domain and prompt template; identical content is not sent twice.")}</p>
+          <p>{!localEdition ? a("usage") : label("本地版不限制额度；关闭后可用按钮或 Ctrl+Enter 手动翻译。", "The personal edition has no quota limit. When off, translate manually with the button or Ctrl+Enter.")}</p>
+          <p>{label("管理员关闭“允许输入后自动翻译”时，此选项不会触发自动请求。", "If an administrator disables automatic translation, this option will not trigger automatic requests.")}</p>
+        </HelpHint>
+      </div>
     </section>
     <PromptTemplatesPanel />
+    {!localEdition && user.role === "admin" && <DomainTemplatesPanel />}
     </>}
     {section === "ocr" && (localEdition ? <LocalOcrSettings />
       : user.role === "admin" ? <AdminOcrSettings showHeading={false} />
         : <section className="surface settings-card form-stack">
-          <h3>{zh ? "全站 OCR 服务" : "Site-wide OCR service"}</h3>
-          <p className="muted">{zh
-            ? "OCR 服务由站点管理员在「设置 → OCR 服务」中统一配置。管理员启用一个 OCR 服务商后，图片识别、PDF 扫描页和其他需要 OCR 的功能都会统一使用它；未配置时可以使用可用的 AI 视觉模型。接口密钥不会下发给普通用户。"
-            : "OCR services are configured centrally by a site administrator under Settings → OCR services. Once one OCR provider is enabled, image OCR, scanned PDF pages and other OCR features all use it; when none is configured, an available vision AI model can be used. API keys are never sent to regular users."}</p>
+          <div className="heading-with-help">
+            <h3>{label("全站 OCR 服务", "Site-wide OCR service")}</h3>
+            <HelpHint
+              label={label("查看全站 OCR 说明", "About site-wide OCR")}
+              summary={label("OCR 由管理员统一配置，密钥不会下发给普通用户。", "Administrators configure OCR centrally; API keys are never sent to regular users.")}>
+              <p>{label("管理员在「设置 → OCR 服务」中启用一个服务商后，图片识别、PDF 扫描页和其他需要 OCR 的功能都会统一使用它；未配置时可以使用可用的 AI 视觉模型。", "Once an administrator enables one provider under Settings → OCR services, image OCR, scanned PDF pages and other OCR features all use it. When none is configured, an available vision AI model can be used.")}</p>
+            </HelpHint>
+          </div>
         </section>)}
     {section === "voice" && <section className="surface settings-card form-stack">
-      <label>{a("voice")}<select value={values.speechVoice} onChange={event => void update({ speechVoice: event.target.value })}>
-        <option value="">{a("autoVoice")}</option>
-        {values.speechVoice && !voices.some(voice => voice.voiceURI === values.speechVoice) &&
-          <option value={values.speechVoice}>{t("v3.speechPreview.savedVoiceUnavailable")}</option>}
-        {voices.map(voice => <option key={voice.voiceURI} value={voice.voiceURI}>{voice.name} · {voice.lang}</option>)}
-      </select></label>
+      <div className="field-block">
+        <div className="field-head">
+          <label htmlFor="speech-voice">{a("voice")}</label>
+          <HelpHint
+            label={label("查看语音隐私说明", "About speech privacy")}
+            summary={label("浏览器朗读可能使用网络语音服务。", "Browser speech playback may use an online voice service.")}>
+            <p>{a("speechPrivacy")} {label("文本会交给浏览器或系统选择的语音合成服务处理。", "Text is handled by the speech synthesis service selected by your browser or operating system.")}</p>
+          </HelpHint>
+        </div>
+        <select id="speech-voice" value={values.speechVoice} onChange={event => void update({ speechVoice: event.target.value })}>
+          <option value="">{a("autoVoice")}</option>
+          {values.speechVoice && !voices.some(voice => voice.voiceURI === values.speechVoice) &&
+            <option value={values.speechVoice}>{t("v3.speechPreview.savedVoiceUnavailable")}</option>}
+          {voices.map(voice => <option key={voice.voiceURI} value={voice.voiceURI}>{voice.name} · {voice.lang}</option>)}
+        </select>
+      </div>
       {!voices.length && <p className="muted">{a("noVoices")}</p>}
       <label>{a("speechRate")}<select value={values.speechRate} onChange={event => void update({ speechRate: Number(event.target.value) })}>
         {[0.5, 0.75, 1, 1.25, 1.5, 2].map(speed => <option key={speed}>{speed}</option>)}
       </select></label>
       <SpeechPreview key={user.id} voices={voices} voiceId={values.speechVoice} rate={values.speechRate} />
-      <p className="muted">{a("speechPrivacy")}</p>
     </section>}
     {section === "privacy" && <section className="surface settings-card form-stack">
-      <label className="check"><input type="checkbox" checked={values.historyEnabled} onChange={event => {
-        if (!event.target.checked || window.confirm(localEdition
-          ? (zh ? "将翻译原文和译文保存在此浏览器？" : "Save source texts and translations in this browser?") : a("historyConfirm"))) {
-          void update({ historyEnabled: event.target.checked });
-        }
-      }} />{localEdition ? (zh ? "保存本地翻译历史" : "Save local translation history") : a("history")}</label>
-      {localEdition ? <p className="muted">{zh ? "历史和收藏留在此浏览器。翻译时，提交给模型的文字会发送到你配置的供应商。"
-        : "History and favorites stay in this browser. Translation sends your submitted text to the configured provider."}</p>
-        : <><p className="muted">{a("historyHelp")}</p><p className="muted">{t("v3.translationPrivacy")}</p></>}
+      <div className="check-row">
+        <label className="check"><input type="checkbox" checked={values.historyEnabled} onChange={event => {
+          if (!event.target.checked || window.confirm(localEdition
+            ? label("将翻译原文和译文保存在此浏览器？", "Save source texts and translations in this browser?") : a("historyConfirm"))) {
+            void update({ historyEnabled: event.target.checked });
+          }
+        }} />{localEdition ? label("保存本地翻译历史", "Save local translation history") : a("history")}</label>
+        {localEdition ? <HelpHint
+          label={label("查看本地历史说明", "About local history")}
+          summary={label("历史和收藏只保存在此浏览器。", "History and favorites stay in this browser.")}>
+          <p>{label("翻译时，提交给模型的文字会发送到你配置的供应商。", "Translation sends your submitted text to the provider you configured.")}</p>
+        </HelpHint>
+          : <HelpHint
+            label={label("查看历史与隐私说明", "About history and privacy")}
+            summary={label("开启后才保存云端历史；主动收藏仍会保存原文和译文。", "Cloud history is saved only when enabled; favorites still save source and translation.")}>
+            <p>{a("historyHelp")}</p><p>{t("v3.translationPrivacy")}</p>
+          </HelpHint>}
+      </div>
     </section>}
     {section === "data" && <PersonalDataSettings key={user.id} />}
     {section === "account" && <>
@@ -251,7 +285,7 @@ export default function SettingsPage() {
     {section === "about" && <section className="surface settings-card about-card">
       <div className="about-project">
         <span className="about-project-icon" aria-hidden="true"><Languages size={24} /></span>
-        <div><h3>{brand.chinese}</h3><p className="muted">{brand.chineseSubtitle}</p></div>
+        <div><h3>{label(brand.chinese, brand.english)}</h3><p className="muted">{label(brand.chineseSubtitle, brand.englishSubtitle)}</p></div>
       </div>
       <p>{a("aboutDescription")}</p>
       <dl className="about-details">

@@ -1,0 +1,47 @@
+{
+  "camera": {
+    "take": "Tirar foto",
+    "gallery": "Escolher foto",
+    "preview": "Pré-visualização da foto",
+    "remove": "Remover foto",
+    "decoding": "Abrindo foto neste dispositivo…",
+    "rotate": "Girar 90°",
+    "crop": "Recortar",
+    "reset": "Usar foto inteira",
+    "adjust": "Ajustar as bordas do recorte",
+    "left": "Esquerda",
+    "right": "Certo",
+    "top": "Principal",
+    "bottom": "Fundo",
+    "language": "Idioma do OCR",
+    "read": "Reconhecer texto",
+    "loading": "Carregando recursos de OCR…",
+    "stop": "Parar o reconhecimento",
+    "recognizing": "Reconhecendo texto… {{percent}}%",
+    "proofread": "Verifique e edite o texto fonte antes de traduzir.",
+    "lowConfidence": "Algum texto pode estar impreciso. Verifique o resultado ou tire uma foto mais nítida.",
+    "errors": {
+      "file_size": "Escolha uma foto entre 1 byte e 8 MiB.",
+      "image_dimensions": "Escolha uma foto com menos de 12 megapixels e no máximo 6.000 pixels em cada borda.",
+      "invalid_image": "Não foi possível abrir esta imagem. Experimente um JPG, PNG ou WebP estático.",
+      "preview_failed": "Não foi possível exibir a visualização. Experimente uma foto menor ou digite o texto manualmente.",
+      "photo_prepare_failed": "Não foi possível preparar esta imagem para reconhecimento. Corte-o em uma área menor ou insira o texto manualmente.",
+      "open_timeout": "A abertura da foto expirou. Experimente uma foto menor ou reabra-a na sua biblioteca de fotos.",
+      "animated_image": "Escolha uma imagem estática ou faça uma captura de tela do quadro.",
+      "heic_image": "HEIC ou HEIF não puderam ser abertos. Escolha um JPG, PNG ou WebP ou tente uma captura de tela.",
+      "no_file_text": "Nenhum texto legível foi encontrado. Experimente uma foto mais nítida, outro idioma de OCR ou insira o texto manualmente.",
+      "document_too_long": "Muito texto foi encontrado. Selecione um corte menor.",
+      "timeout": "O reconhecimento de texto local expirou. Experimente um corte menor ou reconecte para carregar recursos de OCR.",
+      "ocr_language_assets": "Não foi possível carregar os dados do idioma do OCR. Verifique sua conexão, tente outro idioma ou digite o texto manualmente.",
+      "ocr_assets": "OCR não pôde ser iniciado ou finalizado. Verifique sua conexão, tente novamente ou digite o texto manualmente.",
+      "stopped": "O reconhecimento de texto parou."
+    }
+  },
+  "copy": {
+    "translation": "Copiar tradução",
+    "source": "Copiar origem",
+    "done": "Copiado",
+    "failed": "Não foi possível copiar. Selecione o texto e use o comando de cópia do seu dispositivo."
+  },
+  "retranslate": "Traduzir novamente"
+}

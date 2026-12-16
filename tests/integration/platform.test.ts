@@ -71,7 +71,7 @@ test("SQLite shared application: invites, auth, shared models, history, privacy 
   const expired = await invite();
   await db.run("UPDATE invites SET expires_at=? WHERE id=?", Date.now() - 1, expired.id);
   assert.equal((await call("/auth/register", "POST", register("expired", expired.code))).status, 400);
-  for (const path of ["users", "invites", "settings", "providers", "models", "usage", "audit", "domains"]) {
+  for (const path of ["users", "invites", "settings", "providers", "models", "usage", "audit", "domains", "login-attempts"]) {
     assert.equal((await call("/admin/" + path, "GET", undefined, a)).status, 403);
   }
 

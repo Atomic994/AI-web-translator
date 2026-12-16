@@ -83,14 +83,16 @@ test("workerd + D1 upgrades legacy favorites, hashes passwords, serializes invit
   const db = await worker.getD1Database("DB", "translator");
   const migrations = readdirSync("migrations").sort();
   const personalMigration = migrations.indexOf("0009_personal_data.sql");
+  const loginSecurityMigration = migrations.indexOf("0014_login_security.sql");
   assert.ok(personalMigration > 0);
+  assert.ok(loginSecurityMigration > personalMigration);
   async function migrate(names: string[]) {
     for (const name of names) {
       const sql = readFileSync("migrations/" + name, "utf8");
       await db.batch(unstable_splitSqlQuery(sql).map(query => db.prepare(query)));
     }
   }
-  await migrate(migrations.slice(0, personalMigration));
+  await migrate([...migrations.slice(0, personalMigration), migrations[loginSecurityMigration]]);
   async function dispatch(path: string, method = "GET", body?: unknown, session = "", bearer?: string, owner?: string) {
     return worker.dispatchFetch(origin + path, {
       method, headers: { Origin: origin, Cookie: session, "Content-Type": "application/json",
@@ -109,6 +111,12 @@ test("workerd + D1 upgrades legacy favorites, hashes passwords, serializes invit
   const admin = session(login);
   const owner = await login.json() as { id: string; adminSetup: string };
   assert.equal(owner.adminSetup, "profile");
+  assert.equal((await dispatch("/api/auth/login", "POST", { username: "ghost-worker", password: "wrong password" })).status, 401);
+  const failedLogin = await db.prepare("SELECT username,ip,success FROM login_attempts WHERE success=0")
+    .first<{ username: string; ip: string; success: number }>();
+  assert.equal(failedLogin?.username, "ghost-worker");
+  assert.equal(failedLogin?.success, 0);
+  assert.ok(failedLogin?.ip);
   assert.equal((await dispatch("/api/admin/invites", "GET", undefined, admin)).status, 403);
   const complete = await dispatch("/api/auth/admin-setup", "POST", { username: "owner" }, admin);
   assert.equal(complete.status, 200);
@@ -139,7 +147,7 @@ test("workerd + D1 upgrades legacy favorites, hashes passwords, serializes invit
       legacyFavorite.created_at, legacyExpiry, legacyFavorite.format, legacyFavorite.saved_automatically,
     ),
   ]);
-  await migrate(migrations.slice(personalMigration));
+  await migrate(migrations.slice(personalMigration).filter(name => name !== migrations[loginSecurityMigration]));
   const existingSession = await dispatch("/api/auth/me", "GET", undefined, admin);
   assert.equal(existingSession.status, 200);
   assert.deepEqual(await existingSession.json(), { id: owner.id, username: "owner", role: "admin" });

@@ -6,7 +6,9 @@
 
 <p align="center">面向个人与团队的多模型 AI 翻译工作台</p>
 
-<p align="center">简体中文 · <a href="README_EN.md">English</a></p>
+<p align="center">
+  <a href="README.md">简体中文</a> · <a href="README_EN.md">English</a> · <a href="README_ES.md">Español</a> · <a href="README_PT_BR.md">Português (Brasil)</a> · <a href="README_FR.md">Français</a> · <a href="README_DE.md">Deutsch</a> · <a href="README_JA.md">日本語</a> · <a href="README_KO.md">한국어</a> · <a href="README_ID.md">Bahasa Indonesia</a> · <a href="README_HI.md">हिन्दी</a> · <a href="README_AR.md">العربية الفصحى الحديثة</a> · <a href="README_IT.md">Italiano</a> · <a href="README_NL.md">Nederlands</a> · <a href="README_RU.md">Русский</a> · <a href="README_ZH_TW.md">繁體中文（台灣）</a> · <a href="README_ZH_HK.md">繁體中文（港澳）</a>
+</p>
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue?style=flat-square" alt="License: MIT" /></a>
@@ -30,6 +32,8 @@
 
 译桌是一个多模型 AI 翻译工作台，参考 Poixe Translate 并由 Atomic994 维护。服务器版由管理员统一配置模型、密钥和额度，再通过邀请码给成员使用；个人版无需登录，模型和资料都保存在浏览器中。
 
+README 提供 16 种语言版本，可在页首语言栏切换。
+
 ## 部署方式
 
 | 平台 | 个人版 Local（免登录） | 服务器版 Server（账号与邀请码） |
@@ -39,13 +43,13 @@
 | Vercel | 构建 `npm run build:local`，输出 `dist-local` | 需外接 Docker 或 Cloudflare，并通过同源 `/api` 转发 |
 | GitHub Pages | 通过 Actions 手动发布个人版演示 | 不支持账号与扩展，可使用 Docker 或 Cloudflare |
 
-两版都支持「设置 → 资料管理」中的 JSON 导出、预览和合并。完整说明见 [部署手册](docs/DEPLOYMENT.md)、[迁移指南](docs/MIGRATION.md) 和 [V7 验收记录](docs/V7_EXTENSION_ACCEPTANCE.md)。
+两版都支持「设置 → 资料管理」中的 JSON 导出、预览和合并。完整说明见 [部署手册](docs/DEPLOYMENT.md) 和 [迁移指南](docs/MIGRATION.md)。
 
 ### 个人版与服务器版
 
 | 功能 | 个人版 Local | 服务器版 Server |
 | --- | --- | --- |
-| 登录、邀请码、密码重置 | 不提供，打开即用 | 支持 |
+| 登录、邀请码、密码重置 | 不提供，打开即用 | 支持；失败登录临时封禁并记录来源 IP |
 | 管理员后台、角色、额度 | 不提供 | 支持用户、邀请码、模型、额度和站点设置 |
 | 模型配置 | 每位用户填写浏览器可直连的接口和会话 Key | 管理员统一配置供应商与加密 Key |
 | 历史、收藏、生词本、术语表 | 保存在当前浏览器 IndexedDB | 保存在 SQLite 或 D1，可跨设备同步 |
@@ -60,7 +64,7 @@
 
 支持 OpenAI Chat Completions、OpenAI Responses、Anthropic Messages 和 Google Gemini 四种协议，也可接入兼容网关。工作台可保存历史、收藏、生词本和私人术语表，支持 2–3 个模型并排对照、AI 词典、词汇复习、记忆文章和 Markdown/LaTeX 公式。
 
-自定义提示词模板位于「设置 → 翻译偏好」，可从翻译页直接选择。模板模型不是必填项：不固定时跟随翻译页当前模型，只有选中具体模型时才固定。界面提供九套主题，语言列表包含中文简繁体和近代/现代白话文等选项。详细配置见 [API 与模型说明](docs/API.md)。
+自定义提示词模板位于「设置 → 翻译偏好」，可从翻译页直接选择；管理员也在同一页维护领域模板。模板模型不是必填项：不固定时跟随翻译页当前模型，只有选中具体模型时才固定。界面提供九套主题，语言列表包含中文（简体）、中文（繁体，台湾用字习惯）、中文（粤语，地道书面粤语语法）、近代/现代白话文等选项；阿拉伯语按现代标准阿拉伯语（MSA）翻译。详细配置见 [API 与模型说明](docs/API.md)。
 
 ### 图片、PDF 与统一 OCR
 
@@ -74,16 +78,21 @@
 | --- | --- |
 | Google Cloud Vision | API Key |
 | 百度 OCR | 百度智能云千帆 Bearer API Key（与开源的 PaddleOCR 不是同一产品） |
-| PaddleOCR | 自建 PaddleX 兼容 `/ocr` 地址，可选 Bearer Key |
+| PaddleOCR | PaddleX 兼容接口，可接百度云/飞桨托管或自建服务，可选 Bearer Key |
+| 腾讯云通用 OCR | SecretId + SecretKey |
+| 阿里云 OCR | AccessKey ID + AccessKey Secret |
+| TextIn | `x-ti-app-id` + `x-ti-secret-code` |
+| Mathpix | `app_id` + `app_key` |
 | Azure AI Vision | 资源终结点 + 订阅密钥，使用 Read API |
 | OCR.Space | API Key，Engine 3 |
 | Mistral OCR | API Key，按页返回 Markdown 风格文本 |
+| 自建服务 | OpenAI 兼容地址 + 模型 ID，可接 LM Studio、Ollama，Key 可选 |
 
-识别策略有三种：仅 OCR API、OCR API 优先并由 AI 兜底、OCR API 与 AI 双识别复核。未配置 OCR API 时先用视觉 AI，两者都不可用时才退回本机 Tesseract。Server 管理员可保存加密密钥、限制开放范围和额度；Local 的配置与 Key 只保存在当前浏览器 IndexedDB，并可测试连接。
+识别策略有三种：仅 OCR API、OCR API 优先并由 AI 兜底、OCR API 与 AI 双识别复核。未配置 OCR API 时先用视觉 AI，两者都不可用时才退回本机 Tesseract。Server 管理员可保存加密密钥、限制开放范围和额度，并可测试连接；Local 的配置与 Key 只保存在当前浏览器 IndexedDB。
 
 ### 浏览器扩展
 
-浏览器扩展当前版本为 `0.6.6`，与服务器版本一致。支持手动输入翻译、划词/右键/快捷键、按标签页开启的划词按钮、查词和保存生词本、正文逐段双语、站点偏好，以及打开网站 PDF 工作台的固定入口。扩展翻译不写入云端历史，仅支持 Server 版配对。
+浏览器扩展当前版本为 `0.6.7`，与服务器版本一致。支持手动输入翻译、划词/右键/快捷键、按标签页开启的划词按钮、查词和保存生词本、正文逐段双语、站点偏好，以及打开网站 PDF 工作台的固定入口。扩展翻译不写入云端历史，仅支持 Server 版配对。
 
 支持桌面 Chrome、Edge 和 Firefox：
 
@@ -91,7 +100,7 @@
 npm run build:extension
 ```
 
-产物位于 `dist-extensions/`，其中包含 Chromium、Firefox 和三商店候选目录。商店上架材料与仍缺项见 [V7 商店提交材料](docs/V7_STORE_SUBMISSION.md)，安装、权限和隐私说明见 [扩展文档](docs/EXTENSION.md)。
+产物位于 `dist-extensions/`，其中包含 Chromium、Firefox 和三商店候选目录。商店上架材料与仍缺项见 [商店提交材料](docs/STORE_SUBMISSION.md)，安装、权限和隐私说明见 [扩展文档](docs/EXTENSION.md)。
 
 ### 本地预览
 
@@ -118,8 +127,8 @@ npm run preview:local
 
 镜像支持 Linux `amd64` 和 `arm64`，默认端口为 `8687`。每次发布同步更新 `latest` 和对应版本号：
 
-- 服务器版：`ghcr.io/atomic994/transstack:0.6.6`
-- 个人版：`ghcr.io/atomic994/transstack-local:0.6.6`
+- 服务器版：`ghcr.io/atomic994/transstack:0.6.7`
+- 个人版：`ghcr.io/atomic994/transstack-local:0.6.7`
 
 ### 个人版
 
@@ -164,7 +173,7 @@ sudo chown 1000 secrets/provider_master_key
 
 | 变量 | 默认值与用途 |
 | --- | --- |
-| `TRANSSTACK_VERSION` | `latest`，可改为 `0.6.6` 固定版本 |
+| `TRANSSTACK_VERSION` | `latest`，可改为 `0.6.7` 固定版本 |
 | `PUBLIC_ORIGIN` | `http://localhost:8687`，填写浏览器实际访问的完整地址 |
 | `WEB_LISTEN` / `WEB_PORT` | `127.0.0.1` / `8687` |
 | `PROVIDER_MASTER_KEY_PATH` | `./secrets/provider_master_key`，用于加密模型和 OCR 密钥 |
@@ -195,7 +204,7 @@ docker run -d --name transstack --restart unless-stopped \
 docker exec transstack npm --silent run admin:initial-password
 ```
 
-公网或局域网访问应配置 HTTPS，并把 `PUBLIC_ORIGIN` 改成实际访问地址。升级前备份 SQLite 和主密钥，沿用原 Compose 项目名、数据卷和主密钥，更新版本后执行 `docker compose pull && docker compose up -d --wait`。本版包含 `0010`–`0012` 数据库迁移，启动时自动应用。
+公网或局域网访问应配置 HTTPS，并把 `PUBLIC_ORIGIN` 改成实际访问地址。升级前备份 SQLite 和主密钥，沿用原 Compose 项目名、数据卷和主密钥，更新版本后执行 `docker compose pull && docker compose up -d --wait`。本版包含 `0010`–`0014` 数据库迁移，启动时自动应用。
 
 ## Cloudflare Workers
 

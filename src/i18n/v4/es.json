@@ -1,0 +1,47 @@
+{
+  "camera": {
+    "take": "Tomar foto",
+    "gallery": "Elegir foto",
+    "preview": "Vista previa de la foto",
+    "remove": "Quitar foto",
+    "decoding": "Abriendo foto en este dispositivo...",
+    "rotate": "Girar 90°",
+    "crop": "Recortar",
+    "reset": "Usar foto completa",
+    "adjust": "Ajustar los bordes del recorte",
+    "left": "Izquierda",
+    "right": "Bien",
+    "top": "Arriba",
+    "bottom": "Abajo",
+    "language": "Idioma de OCR",
+    "read": "Reconocer texto",
+    "loading": "Cargando recursos de OCR...",
+    "stop": "Detener el reconocimiento",
+    "recognizing": "Reconociendo texto… {{percent}}%",
+    "proofread": "Verifique y edite el texto fuente antes de traducir.",
+    "lowConfidence": "Algunos textos pueden ser inexactos. Comprueba el resultado o toma una foto más nítida.",
+    "errors": {
+      "file_size": "Elija una foto entre 1 byte y 8 MiB.",
+      "image_dimensions": "Elija una foto de menos de 12 megapíxeles y como máximo 6000 píxeles en cada borde.",
+      "invalid_image": "No se pudo abrir esta imagen. Pruebe con un JPG, PNG o WebP fijo.",
+      "preview_failed": "No se pudo mostrar la vista previa. Pruebe con una foto más pequeña o ingrese el texto manualmente.",
+      "photo_prepare_failed": "No se pudo preparar esta imagen para el reconocimiento. Recórtelo en un área más pequeña o ingrese el texto manualmente.",
+      "open_timeout": "Se agotó el tiempo de apertura de la foto. Pruebe con una foto más pequeña o vuelva a abrirla desde su biblioteca de fotos.",
+      "animated_image": "Elija una imagen fija o tome una captura de pantalla del marco.",
+      "heic_image": "No se pudo abrir HEIC o HEIF. Elija un JPG, PNG o WebP, o pruebe con una captura de pantalla.",
+      "no_file_text": "No se encontró ningún texto legible. Pruebe con una foto más nítida, otro idioma de OCR o ingrese el texto manualmente.",
+      "document_too_long": "Se encontró demasiado texto. Seleccione un cultivo más pequeño.",
+      "timeout": "Se agotó el tiempo de tiempo de reconocimiento de texto local. Pruebe con un cultivo más pequeño o vuelva a conectarse para cargar recursos de OCR.",
+      "ocr_language_assets": "No se pudieron cargar los datos de idioma de OCR. Verifique su conexión, pruebe con otro idioma o ingrese el texto manualmente.",
+      "ocr_assets": "OCR no pudo iniciar ni finalizar. Verifique su conexión, vuelva a intentarlo o ingrese el texto manualmente.",
+      "stopped": "El reconocimiento de texto se detuvo."
+    }
+  },
+  "copy": {
+    "translation": "Copiar traducción",
+    "source": "Copiar origen",
+    "done": "Copiado",
+    "failed": "No se pudo copiar. Seleccione el texto y use el comando de copia de su dispositivo."
+  },
+  "retranslate": "Traducir de nuevo"
+}

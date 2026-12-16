@@ -7,9 +7,37 @@ import { first, type Database, type Query } from "./db/index.ts";
 import { digest, hashPassword, token, verifyPassword } from "./security.ts";
 
 const hour = 3_600_000;
+const minute = 60_000;
 const windowMs = 15 * 60_000;
 const sessionCookie = (c: Ctx) => c.env.origin.startsWith("https:") ? "__Host-translator" : "translator";
 const cookieOptions = (c: Ctx) => ({ path: "/", httpOnly: true, sameSite: "Lax" as const, secure: c.env.origin.startsWith("https:") });
+
+function requestIp(c: Ctx) {
+  const raw = c.env.clientIp(c.req.raw).trim();
+  const normalized = raw.startsWith("::ffff:") ? raw.slice(7) : raw;
+  return normalized.slice(0, 64) || "unknown";
+}
+
+async function activeLoginLock(c: Ctx, ip: string, account: string, now: number) {
+  return first<{ locked_until: number }>(c.env.db, `SELECT locked_until FROM login_locks
+    WHERE locked_until>? AND ((scope='ip' AND subject=?) OR (scope='account' AND subject=?))
+    ORDER BY locked_until DESC LIMIT 1`, now, ip, account);
+}
+
+async function recordLoginFailure(c: Ctx, scope: "ip" | "account", subject: string, config: Awaited<ReturnType<typeof settings>>, now: number) {
+  const cutoff = now - config.loginFailureWindowMinutes * minute;
+  const row = await first<{ locked_until: number }>(c.env.db, `
+    INSERT INTO login_locks(scope,subject,failures,window_started_at,locked_until,updated_at)
+    VALUES (?,?,1,?,0,?)
+    ON CONFLICT(scope,subject) DO UPDATE SET
+      failures=CASE WHEN window_started_at<=? THEN 1 ELSE failures+1 END,
+      window_started_at=CASE WHEN window_started_at<=? THEN excluded.window_started_at ELSE window_started_at END,
+      locked_until=CASE WHEN (CASE WHEN window_started_at<=? THEN 1 ELSE failures+1 END)>=? THEN ? ELSE 0 END,
+      updated_at=excluded.updated_at
+    RETURNING locked_until`, scope, subject, now, now, cutoff, cutoff, cutoff,
+  config.loginFailureLimit, now + config.loginBlockMinutes * minute);
+  return row?.locked_until ?? 0;
+}
 
 export async function limit(c: Ctx, buckets: [string, number][]) {
   const now = Date.now();
@@ -32,19 +60,26 @@ async function sessionHash(c: Ctx) {
   return raw && /^[\w-]{43}$/.test(raw) ? digest(raw) : undefined;
 }
 
-async function startSession(c: Ctx, user: IdentityWithHash) {
+async function startSession(c: Ctx, user: IdentityWithHash, recordLogin = false) {
   const config = await settings(c.env.db);
   const now = Date.now();
+  const ip = requestIp(c);
   const prior = await sessionHash(c);
   const raw = token();
   const hash = await digest(raw);
   const db = c.env.db;
-  const changes = await db.batch([
+  const operations: Query[] = [
     ["DELETE FROM sessions WHERE token_hash=?", prior ?? ""],
     [`INSERT INTO sessions SELECT ?,id,?,?,? FROM users WHERE id=? AND enabled=1 AND password_hash=? AND username=?`,
       hash, now, now, now + config.absoluteHours * hour, user.id, user.password_hash, user.username],
-    ["UPDATE users SET last_login_at=? WHERE id=? AND EXISTS(SELECT 1 FROM sessions WHERE token_hash=?)", now, user.id, hash],
-  ]);
+    ["UPDATE users SET last_login_at=?,last_login_ip=? WHERE id=? AND EXISTS(SELECT 1 FROM sessions WHERE token_hash=?)",
+      now, ip, user.id, hash],
+  ];
+  if (recordLogin) operations.push(
+    ["INSERT INTO login_attempts(id,username,ip,success,created_at) VALUES (?,?,?,?,?)",
+      crypto.randomUUID(), user.username, ip, 1, now],
+  );
+  const changes = await db.batch(operations);
   if (!changes[1]) throw new Fault(401, "invalid_credentials");
   setCookie(c, sessionCookie(c), raw, { ...cookieOptions(c), maxAge: config.absoluteHours * 3600 });
 }
@@ -102,16 +137,34 @@ auth.post("/register", async c => {
 
 auth.post("/login", async c => {
   const input = await json(c, credentials);
-  const ip = c.env.clientIp(c.req.raw);
-  await limit(c, [[`login-ip:${ip}`, 30], [`login-account:${input.username}`, 5]]);
+  const ip = requestIp(c);
+  const now = Date.now();
+  const locked = await activeLoginLock(c, ip, input.username, now);
+  if (locked) {
+    c.header("Retry-After", String(Math.max(1, Math.ceil((locked.locked_until - now) / 1000))));
+    throw new Fault(429, "login_locked");
+  }
+  await limit(c, [[`login-ip:${ip}`, 100]]);
   if (c.env.initialAdmin) await initializeAdmin(c.env.db, c.env.initialAdmin.username, c.env.initialAdmin);
   const user = await first<User>(c.env.db, "SELECT * FROM users WHERE username=?", input.username);
   if (!(await verifyPassword(input.password, user?.password_hash)) || !user?.enabled) {
-    await c.env.db.run(...audit(null, "login_failed"));
+    const config = await settings(c.env.db);
+    const ipLockedUntil = await recordLoginFailure(c, "ip", ip, config, now);
+    const accountLockedUntil = await recordLoginFailure(c, "account", input.username, config, now);
+    await c.env.db.batch([
+      audit(null, "login_failed"),
+      ["INSERT INTO login_attempts(id,username,ip,success,created_at) VALUES (?,?,?,?,?)",
+        crypto.randomUUID(), input.username, ip, 0, now],
+    ]);
+    const lockedUntil = Math.max(ipLockedUntil, accountLockedUntil);
+    if (lockedUntil > now) {
+      c.header("Retry-After", String(Math.max(1, Math.ceil((lockedUntil - now) / 1000))));
+      throw new Fault(429, "login_locked");
+    }
     throw new Fault(401, "invalid_credentials");
   }
-  await startSession(c, user);
-  await c.env.db.run("DELETE FROM rate_limits WHERE bucket=?", await digest(`login-account:${input.username}`));
+  await startSession(c, user, true);
+  await c.env.db.run("DELETE FROM login_locks WHERE scope='account' AND subject=?", input.username);
   return c.json(publicIdentity(user));
 });
 

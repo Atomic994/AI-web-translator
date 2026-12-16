@@ -11,6 +11,7 @@ import { WorkspaceHeader, WorkspaceSectionNav } from "./WorkspaceNavigation";
 import type { Identity, Preferences } from "../../../shared/contracts";
 import type { PublicSite } from "../../../shared/loginBackground";
 import { brand, siteTitle } from "../../../shared/brand";
+import { label } from "@/i18n/ui";
 
 interface Session { user: Identity; prefs: Preferences | null }
 interface Owner { id: string; confirmedMode: Preferences["theme"]; themeExplicit?: boolean; themeVersion: number }
@@ -125,7 +126,7 @@ export default function AppLayout() {
     document.documentElement.lang = i18n.language;
     document.documentElement.dir = i18n.dir();
     document.title = title;
-    document.querySelector('meta[name="description"]')?.setAttribute("content", zh ? brand.chineseSubtitle : brand.englishSubtitle);
+    document.querySelector('meta[name="description"]')?.setAttribute("content", label(brand.chineseSubtitle, brand.englishSubtitle));
   }, [i18n, i18n.language, title, zh]);
 
   function save(update: Partial<Preferences>, palette?: Palette) {
@@ -178,7 +179,7 @@ export default function AppLayout() {
   const settingsRoute = path === "/settings" || (adminPath && !adminDenied);
   const workspace = ["/", "/image", "/document", "/extensions", "/compare"].includes(path);
   const displayError = error != null && <p role="alert" className="notice error">{!session
-    ? (zh ? "服务器暂时不可用，请重试。" : "The server is unavailable. Try again.")
+    ? label("服务器暂时不可用，请重试。", "The server is unavailable. Try again.")
     : humanError(error, zh)} <button onClick={() => {
     setError(undefined); setRefresh(value => value + 1);
   }}>{t("v3.navigation.retry")}</button></p>;

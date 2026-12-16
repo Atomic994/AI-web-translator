@@ -95,12 +95,33 @@
 .about-details dd { min-width: 0; margin: 0; }
 .about-details a { display: inline-flex; align-items: center; gap: 6px; color: var(--primary); overflow-wrap: anywhere; }
 .about-details a svg { flex: none; }
-.site-settings { display: grid; gap: 16px; }
+.site-settings { display: grid; gap: 16px; max-width: 980px; min-width: 0; }
 .site-settings-nav { display: flex; flex-wrap: wrap; gap: 6px; }
 .site-settings-nav button { text-align: start; }
 .site-settings-content form[hidden], .site-settings-content fieldset[hidden] { display: none !important; }
 .site-settings-content fieldset legend { color: var(--foreground); }
-.settings-save-line { gap: 14px; }
+.site-settings-name-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 10px;
+  min-width: 0;
+}
+.site-settings-name-row .settings-editor-grid { grid-template-columns: minmax(0, 1fr); }
+.settings-content .site-settings-name-row label { margin-block: 0; }
+.settings-content .site-settings-name-row button { min-height: 44px; white-space: nowrap; }
+.settings-group-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 12px;
+  min-width: 0;
+  padding-block-start: 16px;
+  border-block-start: 1px solid color-mix(in srgb, var(--primary) 14%, var(--border));
+}
+.settings-group-actions p { margin: 0; }
+.settings-group-actions button { min-width: 112px; }
 .settings-title-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
 .status-chip { font-size: .78rem; border: 1px solid var(--border); padding: 4px 8px; border-radius: 999px; color: var(--success); }
 .unsplash-fields, .unsplash-photos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap: 10px; }
@@ -137,4 +158,187 @@
 }
 @media (max-width: 480px) {
   .about-details > div { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+}
+
+.settings-editor {
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid color-mix(in srgb, var(--primary) 26%, var(--border));
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--primary) 4%, var(--card));
+  box-shadow: 0 10px 28px color-mix(in srgb, var(--foreground) 7%, transparent);
+}
+.settings-content .settings-editor { padding: 18px; border-radius: 14px; }
+.settings-editor-inset {
+  background: color-mix(in srgb, var(--primary) 5%, var(--background));
+  box-shadow: 0 8px 22px color-mix(in srgb, var(--foreground) 6%, transparent);
+}
+.settings-editor-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding-block-end: 14px;
+  border-block-end: 1px solid color-mix(in srgb, var(--primary) 16%, var(--border));
+}
+.settings-editor-icon {
+  display: grid;
+  place-items: center;
+  inline-size: 36px;
+  block-size: 36px;
+  flex: none;
+  border: 1px solid color-mix(in srgb, var(--primary) 22%, var(--border));
+  border-radius: 10px;
+  color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 14%, var(--card));
+}
+.settings-editor-heading { min-width: 0; }
+.settings-content .settings-editor-heading h3 {
+  margin: 0;
+  color: var(--foreground);
+  font-size: 1rem;
+  font-weight: 680;
+  line-height: 1.35;
+  letter-spacing: -.01em;
+  overflow-wrap: anywhere;
+}
+.settings-editor-heading p {
+  margin: 3px 0 0;
+  color: var(--soft);
+  font-size: .84rem;
+  line-height: 1.45;
+}
+.settings-content .settings-group-card { display: grid; gap: 18px; min-width: 0; padding: 20px; }
+.settings-editor-body { display: grid; gap: 14px; min-width: 0; }
+.settings-editor-grid,
+.settings-editor-grid-3,
+.prompt-template-editor-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 14px 16px;
+  min-width: 0;
+}
+.settings-editor-grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.prompt-template-editor-grid { grid-template-columns: minmax(0, 1.35fr) minmax(150px, .65fr); }
+.settings-editor-wide { grid-column: 1 / -1; min-width: 0; }
+.settings-editor-grid > label:not(.check) {
+  display: grid;
+  align-content: start;
+  gap: 7px;
+  min-width: 0;
+  color: var(--foreground);
+  font-size: .86rem;
+  font-weight: 620;
+  line-height: 1.35;
+}
+.settings-editor-grid .field-head { gap: 3px; }
+.settings-editor-grid .field-head label { color: var(--foreground); font-size: .86rem; font-weight: 620; }
+.settings-editor-grid label:not(.check) :is(input, select, textarea),
+.settings-editor-grid .field-block :is(input, select, textarea) { font-weight: 400; }
+.settings-editor textarea { min-height: 118px; resize: vertical; line-height: 1.55; }
+.settings-editor-grid > label.check {
+  display: flex;
+  align-items: center;
+  align-self: end;
+  gap: 9px;
+  min-height: 44px;
+  margin: 0;
+  font-size: .9rem;
+  font-weight: 560;
+  cursor: pointer;
+}
+.settings-editor-check-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: 8px;
+  min-width: 0;
+}
+.settings-editor-check-grid.site-settings-flags { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.settings-editor-check-grid .check {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  min-height: 42px;
+  margin: 0;
+  padding: 8px 11px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--foreground);
+  background: var(--card);
+  font-size: .87rem;
+  font-weight: 560;
+  line-height: 1.35;
+  cursor: pointer;
+  transition: border-color 150ms ease, background-color 150ms ease;
+}
+.settings-editor-check-grid .check:hover {
+  border-color: color-mix(in srgb, var(--primary) 36%, var(--border));
+}
+.settings-editor-check-grid .check:has(input:checked) {
+  border-color: color-mix(in srgb, var(--primary) 42%, var(--border));
+  background: color-mix(in srgb, var(--primary) 8%, var(--card));
+}
+.settings-editor-check-grid input { flex: none; margin: 0; }
+.settings-editor-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  min-width: 0;
+}
+.settings-editor-actions button { min-width: 92px; padding-inline: 18px; }
+.settings-editor-actions button.primary { min-width: 112px; }
+.admin-record.is-editing {
+  border-color: color-mix(in srgb, var(--primary) 42%, var(--border));
+  background: color-mix(in srgb, var(--primary) 5%, var(--card));
+}
+.admin-record .record-actions {
+  justify-content: flex-end;
+  margin-inline-start: auto;
+  gap: 8px;
+}
+.admin-record .record-actions button[aria-expanded=true] {
+  border-color: color-mix(in srgb, var(--primary) 36%, var(--border));
+  color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 14%, var(--card));
+}
+.admin-record .record-actions button[aria-expanded=true]:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--primary) 18%, var(--card));
+}
+.main-content button.danger {
+  border-color: color-mix(in srgb, var(--destructive) 34%, var(--border));
+  color: var(--destructive);
+}
+.main-content button.danger:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--destructive) 52%, var(--border));
+  background: color-mix(in srgb, var(--destructive) 8%, var(--panel));
+}
+@media (max-width: 900px) {
+  .settings-editor-grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 680px) {
+  .settings-editor-grid,
+  .settings-editor-grid-3,
+  .prompt-template-editor-grid { grid-template-columns: minmax(0, 1fr); }
+  .settings-editor-wide { grid-column: auto; }
+  .settings-editor-check-grid,
+  .settings-editor-check-grid.site-settings-flags { grid-template-columns: minmax(0, 1fr); }
+  .settings-content .settings-group-card { padding: 16px; }
+  .settings-editor-grid > label.check { align-self: start; min-height: 32px; }
+}
+@media (max-width: 560px) {
+  .site-settings-name-row { grid-template-columns: minmax(0, 1fr); }
+  .site-settings-name-row button { inline-size: 100%; }
+}
+@media (max-width: 520px) {
+  .settings-content .settings-editor { gap: 15px; padding: 14px; }
+  .settings-editor-head { align-items: flex-start; }
+  .settings-editor-icon { inline-size: 32px; block-size: 32px; }
+  .settings-editor-actions { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .settings-editor-actions .primary { grid-row: 1; }
+  .settings-editor-actions button { inline-size: 100%; min-width: 0; }
 }

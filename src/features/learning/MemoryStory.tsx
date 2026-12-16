@@ -1,6 +1,8 @@
 import { lazy, Suspense, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { label } from "@/i18n/ui";
 import { localEdition } from "@/deployment";
+import { HelpHint } from "@/components/common/HelpHint";
 import { useSession } from "@/features/auth/session";
 import { humanError } from "@/lib/api";
 import { createRequestId } from "@/lib/requestId";
@@ -13,7 +15,7 @@ const SafeMarkdown = lazy(() => import("./SafeMarkdown"));
 export default function MemoryStory({ words }: { words: { word: string; language: string }[] }) {
   const { i18n } = useTranslation();
   const zh = i18n.language?.startsWith("zh") ?? false;
-  const l = (cn: string, en: string) => zh ? cn : en;
+  const l = label;
   const { prefs } = useSession();
   const { catalog, failure, refresh } = useCatalog(zh);
   const [target, setTarget] = useState(words[0]?.language || prefs.targetLanguage);
@@ -27,10 +29,16 @@ export default function MemoryStory({ words }: { words: { word: string; language
   const exceedsLimit = [...text].length > Math.min(model?.maxInput ?? 1500, catalog?.site.maxInput ?? 1500, 1500);
 
   return <article className="surface settings-card page-stack">
-    <h2>{l("生词记忆文章", "Vocabulary story")}</h2>
-    <p className="muted">{localEdition
-      ? l("将选中的词发送给你配置的模型，生成一篇记忆短文。", "Send the selected words to your configured model to write a practice story.")
-      : l("将选中的词发送给所选模型，生成一篇 AI 记忆短文。每次生成计入一次请求。", "Send the selected words to an AI model to write a short practice story. Each generation uses one request.")}</p>
+    <div className="heading-with-help">
+      <h2>{l("生词记忆文章", "Vocabulary story")}</h2>
+      <HelpHint
+        label={l("查看记忆文章说明", "About vocabulary stories")}
+        summary={l("用选中生词生成一篇记忆短文。", "Generate a short practice story from the selected words.")}>
+        <p>{localEdition
+          ? l("选中的词会发送给你配置的模型。", "The selected words are sent to your configured model.")
+          : l("选中的词会发送给所选 AI 模型；每次生成计入一次请求。", "The selected words are sent to the selected AI model; each generation uses one request.")}</p>
+      </HelpHint>
+    </div>
     <p dir="auto">{words.map(item => item.word).join(" · ")}</p>
     <fieldset className="control-row" disabled={busy}>
       <LanguageField label={l("文章语言", "Story language")} value={target} onChange={value => { setTarget(value); clear(); }} />

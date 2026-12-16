@@ -52,8 +52,8 @@ export function WorkspaceHeader({ name, user, path, onLogout }: { name: string; 
         </Dialog.Root>
         <Link to="/" className="wordmark" aria-label={name}>
           <BrandMark size={28} />
-          <span className="workspace-brand-name">{name === brand.chinese ? <>
-            <span>{brand.chineseName}</span>
+          <span className="workspace-brand-name">{name === brand.chinese || name === brand.traditional ? <>
+            <span>{name === brand.traditional ? brand.traditionalName : brand.chineseName}</span>
             <span className="workspace-brand-separator"> · </span>
             <span className="workspace-brand-english" lang="en">{brand.english}</span>
           </> : name}</span>

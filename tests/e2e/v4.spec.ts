@@ -146,7 +146,7 @@ test("the bilingual workspace header keeps the same layout when switching to the
   }
 });
 
-test("menus open without activating a field and the account menu matches its trigger", async ({ page, baseURL }) => {
+test("menus open without activating a field and the account menu stays anchored to its trigger", async ({ page, baseURL }) => {
   await page.context().addCookies([{ name: "translator", value: browserAdminSession, url: baseURL! }]);
   await page.setViewportSize({ width: 390, height: 790 });
   await page.goto("/");
@@ -171,8 +171,12 @@ test("menus open without activating a field and the account menu matches its tri
     await expect(menu.getByRole("menuitem", { name: "Sign out" })).toBeVisible();
     const trigger = (await page.locator(".account-trigger").boundingBox())!;
     const dropdown = (await menu.boundingBox())!;
-    expect(Math.abs(trigger.x - dropdown.x)).toBeLessThan(1);
-    expect(Math.abs(trigger.width - dropdown.width)).toBeLessThan(1);
+    const menuRight = dropdown.x + dropdown.width;
+    expect(Math.abs((trigger.x + trigger.width) - menuRight)).toBeLessThan(1);
+    expect(dropdown.width).toBeGreaterThanOrEqual(trigger.width - 1);
+    expect(dropdown.width).toBeLessThanOrEqual(Math.min(320, width - 20) + 1);
+    expect(dropdown.x).toBeGreaterThanOrEqual(0);
+    expect(menuRight).toBeLessThanOrEqual(width);
     await page.keyboard.press("Escape");
   }
 });

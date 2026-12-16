@@ -24,11 +24,11 @@
     "cs": "Ceco",
     "zh-CN": "Cinese (semplificato)",
     "zh-TW": "Cinese (tradizionale)",
-    "yue": "Cantonese",
+    "yue": "Cinese (cantonese)",
     "lzh": "Cinese letterario",
     "ja": "Giapponese",
     "ko": "Coreano",
-    "ar": "Arabo standard",
+    "ar": "Arabo standard moderno",
     "ar-EG": "Arabo egiziano",
     "apc": "Arabo levantino settentrionale",
     "apd": "Arabo sudanese",
@@ -195,7 +195,9 @@
     "x-emoji": "Emoji",
     "x-morse": "Codice Morse",
     "x-yoda": "Yoda",
-    "x-binary": "Binario"
+    "x-binary": "Binario",
+    "zh-x-early-modern": "Cinese vernacolare della prima età moderna",
+    "zh-x-modern-vernacular": "Cinese vernacolare moderno"
   },
   "common": {
     "test": "Questa è una stringa di test.",

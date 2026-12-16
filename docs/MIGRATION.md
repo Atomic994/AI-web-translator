@@ -12,7 +12,7 @@ docker compose cp transstack:/data/snapshot-2026-12-11.sqlite ./backups/
 
 记录 Git 提交、迁移版本、备份时间、数据库校验和及主密钥版本。数据库可能含历史、收藏和密码哈希，需要加密备份与访问限制。供应商主密钥通过独立 Secret 备份。
 
-v3 的 `0005_login_background.sql` 追加 Unsplash 配置和发布尝试表。SQLite 与 D1 备份可包含加密的 Access Key。跨平台恢复需要原本配对的 `PROVIDER_MASTER_KEY`。应用回滚先切回本地背景，保留这次追加的 schema 与迁移记录。[v3 回滚顺序](V3_ACCEPTANCE.md#回滚顺序)
+v3 的 `0005_login_background.sql` 追加 Unsplash 配置和发布尝试表。SQLite 与 D1 备份可包含加密的 Access Key。跨平台恢复需要原本配对的 `PROVIDER_MASTER_KEY`。应用回滚先切回本地背景，保留这次追加的 schema 与迁移记录。
 
 还原先在新的 Compose project 验证。使用同一版本镜像、独立端口和独立命名卷。将快照作为完整数据库复制进入空的 `/data` 卷，确保 UID 1000 可写。若要覆盖现有库，先停止服务，完整备份旧数据库及伴随的 `-wal`、`-shm` 文件，再用停机快照替换三者。避免旧 WAL 附到新数据库。
 
@@ -36,11 +36,11 @@ WEB_PORT=8081 PUBLIC_ORIGIN=http://localhost:8081 docker compose -p translator-r
 3. 切换到 `0.5.2` 的配置，将 `.env` 的 `TRANSSTACK_VERSION` 更新为 `0.5.2`。用 `docker compose -p <原项目名> pull` 和 `docker compose -p <原项目名> up -d --wait` 启动。沿用原主密钥和对外 URL。核对新容器的 `/data` 挂载及管理员登录、历史和模型。
 4. 如需回滚，先停 `transstack`，再以原项目名、原 Compose 文件和原镜像恢复 `api` 与 `web`。`0.5.2` 本身没有新增数据库迁移。从 `0.5.0` 跨过管理员初始化迁移时，按照升级前数据库快照和对应主密钥恢复。
 
-### 从 `0.5.2` 升级到 V6
+### 从 `0.5.2` 升级到 `0.6.x`
 
 1. 用原服务器 Compose 项目生成 SQLite 快照并复制到宿主机。另存当时的主密钥，记录镜像标签、Compose 项目名、数据卷和 `PUBLIC_ORIGIN`。
 2. 沿用原项目名、数据卷、主密钥和站点地址，将 `.env` 的 `TRANSSTACK_VERSION` 改为目标版本。执行 `docker compose pull` 和 `docker compose up -d --wait`。启动后检查管理员、已有收藏、邀请码和供应商连接。
-3. 需要回退时，先备份升级后的资料。把升级前快照恢复到一个新卷，配合原 `0.5.2` 镜像和同一把主密钥，在独立 Compose 项目中启动并验证。旧实例使用快照时点的数据。升级后新增的资料仍留在升级卷中，确认回退结果后再切换流量。 [V6 隔离升级与回滚验收](V6_ACCEPTANCE.md#升级与回滚)
+3. 需要回退时，先备份升级后的资料。把升级前快照恢复到一个新卷，配合原 `0.5.2` 镜像和同一把主密钥，在独立 Compose 项目中启动并验证。旧实例使用快照时点的数据。升级后新增的资料仍留在升级卷中，确认回退结果后再切换流量。
 
 ## D1
 
@@ -55,7 +55,7 @@ npx wrangler d1 execute DB --config wrangler.restore.jsonc --remote --file=backu
 
 Time Travel 的保留期限与实时方式以平台和计划为准。迁移前保存导出文件和 bookmark。Worker 代码版本回滚不会回退 D1 迁移。用于正式恢复的 time-travel 操作会修改数据库，需单独批准。导出导入时先检查目标为空，再检查数据表、外键、邀请码兑换数、哈希、加密字段版本及默认模型。[D1 导入导出](https://developers.cloudflare.com/d1/best-practices/import-export-data/) · [D1 Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/)
 
-`0.5.2` 升到 V6 时，先在原库保留 `0008` 状态的备份及对应主密钥。用隔离库验证 `0009` 迁移，再检查现有登录、历史收藏、个人资料导出和供应商凭据。需要回退时，先把升级前备份恢复到独立 D1 库，用 `0.5.2` Worker 绑定该库验收。保留升级后的 D1 和备份，便于核对切换窗口内新增的资料。生产部署的绑定、迁移与 Secret 配置见 [部署手册](DEPLOYMENT.md#workersd1-与-static-assets)。
+`0.5.2` 升到 `0.6.x` 时，先在原库保留 `0008` 状态的备份及对应主密钥。用隔离库验证 `0009` 迁移，再检查现有登录、历史收藏、个人资料导出和供应商凭据。需要回退时，先把升级前备份恢复到独立 D1 库，用 `0.5.2` Worker 绑定该库验收。保留升级后的 D1 和备份，便于核对切换窗口内新增的资料。生产部署的绑定、迁移与 Secret 配置见 [部署手册](DEPLOYMENT.md#workersd1-与-static-assets)。
 
 ## 跨平台移动
 

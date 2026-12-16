@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { label } from "@/i18n/ui";
+import { HelpHint } from "@/components/common/HelpHint";
 import { api, ApiError } from "@/lib/api";
 import { createRequestId } from "@/lib/requestId";
 import { PhotoCredit } from "@/features/auth/LoginBackdrop";
@@ -30,10 +32,18 @@ function PhotoPreview({ photo }: { photo: LoginPhoto }) {
 
 function LocalCoverGallery() {
   const { t } = useTranslation();
+  const l = label;
   const [preview, setPreview] = useState<LocalLoginCover>();
   return <section className="surface settings-card form-stack">
-    <h3>{t("v3.localCovers.title")}</h3>
-    <p className="muted">{t("v3.localCovers.description")}</p>
+    <div className="heading-with-help">
+      <h3>{t("v3.localCovers.title")}</h3>
+      <HelpHint
+        label={l("查看内置背景说明", "About built-in backgrounds")}
+        summary={t("v3.localCovers.summary")}>
+        <p>{t("v3.localCovers.description")}</p>
+        <p>{t("v3.unsplash.mobileNote")}</p>
+      </HelpHint>
+    </div>
     <div className="unsplash-photos local-cover-gallery" role="group" aria-label={t("v3.localCovers.title")}>
       {localLoginCovers.map(cover => {
         const name = t(`v3.localCovers.${cover}`);
@@ -48,12 +58,12 @@ function LocalCoverGallery() {
       <h4>{t("v3.localCovers.previewTitle")}</h4>
       <CropPreview image={<img src={localLoginSrc(preview)} alt="" />} caption={t(`v3.localCovers.${preview}`)} />
     </div>}
-    <p className="muted">{t("v3.unsplash.mobileNote")}</p>
   </section>;
 }
 
 export default function LoginBackgroundSettingsPanel() {
   const { t } = useTranslation();
+  const l = label;
   const s = (key: string) => t(`v3.unsplash.${key}`);
   const [saved, setSaved] = useState<LoginBackgroundSettings>();
   const [enabled, setEnabled] = useState(false);
@@ -134,19 +144,33 @@ export default function LoginBackgroundSettingsPanel() {
     {notice}
     {!saved && !notice && <p role="status">{t("v3.navigation.loading")}</p>}
     {saved && <form className="surface settings-card form-stack unsplash-settings" onSubmit={event => void save(event, "apply")}>
-      <div className="settings-title-row"><h3>Unsplash</h3><span className="status-chip">{s(saved.enabled ? "remotePublished" : "localPublished")}</span></div>
-      <p className="muted">{s("scope")}</p>
+      <div className="settings-title-row">
+        <div className="heading-with-help">
+          <h3>Unsplash</h3>
+          <HelpHint label={l("查看 Unsplash 桌面预览说明", "About the Unsplash desktop preview")} summary={s("scopeSummary")}>
+            <p>{s("scope")}</p>
+          </HelpHint>
+        </div>
+        <span className="status-chip">{s(saved.enabled ? "remotePublished" : "localPublished")}</span>
+      </div>
       <label className="check"><input type="checkbox" checked={enabled} disabled={busy}
         onChange={event => setEnabled(event.target.checked)} />{s("prefer")}</label>
       {enabled && <>
         <div className="unsplash-fields">
-          <label>{s("key")}<input value={accessKey} type="password" name="unsplashAccessKey" autoComplete="new-password" autoCapitalize="off"
-            spellCheck={false} maxLength={180} placeholder={s(saved.configured ? "keyConfigured" : "keyPlaceholder")}
-            onChange={event => { setAccessKey(event.target.value); setPhotos(undefined); setSelected(undefined); }} disabled={busy} /></label>
+          <div className="field-block">
+            <div className="field-head">
+              <label htmlFor="unsplash-access-key">{s("key")}</label>
+              <HelpHint label={l("查看 Unsplash Access Key 说明", "About the Unsplash Access Key")} summary={<a href="https://unsplash.com/oauth/applications" target="_blank" rel="noopener noreferrer">{s("developerApp")}</a>}>
+                <p>{s("keyHelp")}</p>
+              </HelpHint>
+            </div>
+            <input id="unsplash-access-key" value={accessKey} type="password" name="unsplashAccessKey" autoComplete="new-password" autoCapitalize="off"
+              spellCheck={false} maxLength={180} placeholder={s(saved.configured ? "keyConfigured" : "keyPlaceholder")}
+              onChange={event => { setAccessKey(event.target.value); setPhotos(undefined); setSelected(undefined); }} disabled={busy} />
+          </div>
           <label>{s("collection")}<input value={collectionId} maxLength={80} spellCheck={false} autoCapitalize="off" disabled={busy}
             pattern={"[A-Za-z0-9_\\-]+"} onChange={event => { setCollectionId(event.target.value); setPhotos(undefined); setSelected(undefined); }} /></label>
         </div>
-        <p className="muted"><a href="https://unsplash.com/oauth/applications" target="_blank" rel="noopener noreferrer">{s("developerApp")}</a> · {s("keyHelp")}</p>
         <button className="self-start" type="button" disabled={busy || !collectionId.trim() || (!accessKey && !saved.configured)}
           onClick={() => void testConnection()}>{s("test")}</button>
         {!!photos?.length && <div className="unsplash-photos" role="group" aria-label={s("candidates")}>

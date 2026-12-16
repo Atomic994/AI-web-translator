@@ -96,7 +96,7 @@ test("language menus search both sides and stay usable on a narrow screen", asyn
   expect(await sourceMenu.getByRole("button").count()).toBeGreaterThan(100);
   await expect(search).toBeFocused();
   await expect(sourceMenu.locator(".language-options-group").getByRole("button")).toHaveText([
-    "Chinese (Simplified)", "Traditional Chinese", "Early Modern Vernacular Chinese",
+    "Chinese (Simplified)", "Traditional Chinese", "Chinese (Cantonese)", "Early Modern Vernacular Chinese",
     "Modern Vernacular Chinese", "Classical Chinese",
   ]);
   await search.fill("繁体中文");
@@ -277,6 +277,12 @@ test("domain labels follow the interface language while custom names and request
   expect((await request).postDataJSON()).toMatchObject({ domainId: "medical" });
   await expect(page.getByRole("textbox", { name: "译文", exact: true })).toHaveValue(mockText);
   await page.goto("/admin?tab=domains");
+  await expect(page).toHaveURL(/\/settings\?section=translation$/);
+  await expect(page.getByRole("heading", { name: "领域模板", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: /展开领域模板列表/ })).toHaveAttribute("aria-expanded", "false");
+  await expect(page.getByText("教育", { exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: /展开领域模板列表/ }).click();
+  await expect(page.getByRole("button", { name: /收起领域模板列表/ })).toHaveAttribute("aria-expanded", "true");
   await expect(page.getByText("教育", { exact: true })).toBeVisible();
   await expect(page.getByText("医疗", { exact: true })).toBeVisible();
 });

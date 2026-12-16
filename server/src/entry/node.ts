@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { isIP } from "node:net";
 import { serve } from "@hono/node-server";
 import { api } from "../app.ts";
 import { initializeAdmin } from "../admin-bootstrap.ts";
@@ -21,14 +22,22 @@ if (process.env.ADMIN_BOOTSTRAP === "1") {
     file ? { password: readFileSync(file, "utf8").replace(/\r?\n$/, "") } : { masterKey: key });
 }
 const egress = nodeEgress(process.env.ALLOWED_PRIVATE_UPSTREAMS);
+function normalizeIp(value: string | null | undefined) {
+  const raw = value?.trim();
+  if (!raw || raw.includes(",")) return undefined;
+  const mapped = raw.startsWith("::ffff:") && isIP(raw.slice(7)) === 4 ? raw.slice(7) : raw;
+  return isIP(mapped) ? mapped : undefined;
+}
+const trustedProxy = normalizeIp(process.env.TRUST_PROXY_IP);
 const assets = process.env.STATIC_ROOT;
 const app = assets ? nodeSite(assets) : api;
 const server = serve({
   fetch: (request, node) => {
     const address = node.incoming.socket.remoteAddress ?? "local";
-    const trustedProxy = process.env.TRUST_PROXY_IP;
+    const peer = normalizeIp(address) ?? address;
     const runtime: Runtime = { db, origin, masterKey: key, ...egress,
-      clientIp: () => trustedProxy && address === trustedProxy ? request.headers.get("X-Real-IP") ?? address : address };
+      clientIp: () => trustedProxy && peer === trustedProxy
+        ? normalizeIp(request.headers.get("X-Real-IP")) ?? peer : peer };
     return app.fetch(request, runtime);
   },
   port,

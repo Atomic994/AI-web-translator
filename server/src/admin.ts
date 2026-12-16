@@ -7,6 +7,7 @@ import { digest, encryptSecret, token } from "./security.ts";
 import { limit } from "./auth.ts";
 
 export const admin = new Hono<App>();
+const hour = 3_600_000;
 const userQuota = { requestLimit: int(1, 100_000).nullable(), charLimit: int(1, 100_000_000).nullable(),
   concurrentLimit: int(1, 50).nullable() };
 const inviteSelect = `SELECT i.id,i.prefix,i.max_uses,i.used_count,i.expires_at,i.revoked_at,i.note,i.created_at,
@@ -55,7 +56,7 @@ admin.post("/invites/:id/revoke", async c => {
 admin.get("/users", async c => {
   const { limit, offset } = page(c);
   const query = (c.req.query("q") ?? "").slice(0, 32).toLowerCase();
-  return c.json(await c.env.db.all(`SELECT u.id,u.username,u.role,u.enabled,u.created_at,u.last_login_at,
+  return c.json(await c.env.db.all(`SELECT u.id,u.username,u.role,u.enabled,u.created_at,u.last_login_at,u.last_login_ip,
     u.request_limit,u.char_limit,u.concurrent_limit,COALESCE(d.requests,0) AS today_requests,COALESCE(d.chars,0) AS today_chars
     FROM users u LEFT JOIN usage_daily d ON d.scope=u.id AND d.day=? WHERE instr(u.username,?)>0 OR ?=''
     ORDER BY u.created_at DESC, u.id LIMIT ? OFFSET ?`, Math.floor(Date.now() / DAY), query, query, limit, offset));
@@ -188,9 +189,13 @@ admin.delete("/models/:id", async c => {
 admin.get("/settings", async c => c.json(await settings(c.env.db)));
 admin.patch("/settings", async c => {
   const input = await json(c, siteSchema);
-  input.extensionEnabled ??= (await settings(c.env.db)).extensionEnabled;
-  await mutate(c, ["INSERT INTO site_settings VALUES ('site',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-    JSON.stringify(input)], "settings_updated", "site");
+  const config = await settings(c.env.db);
+  input.extensionEnabled ??= config.extensionEnabled;
+  await c.env.db.batch([
+    ["INSERT INTO site_settings VALUES ('site',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", JSON.stringify(input)],
+    audit(actor(c), "settings_updated", "site"),
+    ["UPDATE sessions SET expires_at=created_at+? WHERE expires_at>created_at+?", input.absoluteHours * hour, input.absoluteHours * hour],
+  ]);
   return c.json(input);
 });
 const domain = z.strictObject({ name: text(100), instruction: text(2000) });
@@ -241,4 +246,9 @@ admin.get("/audit", async c => {
   const { limit, offset } = page(c);
   return c.json(await c.env.db.all(`SELECT a.id,u.username,a.event,a.target,a.created_at FROM audit a
     LEFT JOIN users u ON u.id=a.actor_id ORDER BY a.created_at DESC,a.id DESC LIMIT ? OFFSET ?`, limit, offset));
+});
+admin.get("/login-attempts", async c => {
+  const { limit, offset } = page(c);
+  return c.json(await c.env.db.all(`SELECT id,username,ip,success,created_at FROM login_attempts
+    ORDER BY created_at DESC,id DESC LIMIT ? OFFSET ?`, limit, offset));
 });

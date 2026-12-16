@@ -20,8 +20,9 @@
 | `/api/admin/providers`、`/api/admin/models`、`/api/admin/domains` | GET、POST、PATCH、DELETE，更新与删除使用 `/:id` |
 | `/api/admin/providers/:id/test`、`/api/admin/providers/:id/refresh-models` | POST，检查模型列表 API |
 | `/api/admin/settings`、`/api/admin/usage`、`/api/admin/audit` | GET 列表与统计，PATCH 站点设置 |
+| `/api/admin/login-attempts` | GET，最近 30 天的成功与失败登录记录（用户名、来源 IP、时间）；仅管理员可访问 |
 
-服务端 Session Cookie 为 HTTP-only、SameSite=Lax，HTTPS 时启用 Secure 并使用 `__Host-` 前缀。库内只保存会话和邀请码哈希。注册在单个事务写入用户和核销记录，触发器校验最后一次使用。服务端按部署 origin 校验写请求。管理员接口校验当前角色。管理员查询接口不返回用户正文。
+服务端 Session Cookie 为 HTTP-only、SameSite=Lax，HTTPS 时启用 Secure 并使用 `__Host-` 前缀。库内只保存会话和邀请码哈希。默认最长登录时长为 168 小时，连续无操作 24 小时后自动失效，任一到期都需重新登录。失败登录在统计窗口内达到阈值后会临时封禁来源 IP 和账号；成功/失败尝试记录用户名与来源 IP，保留 30 天后清理，不保存密码。注册在单个事务写入用户和核销记录，触发器校验最后一次使用。服务端按部署 origin 校验写请求。管理员接口校验当前角色。管理员查询接口不返回用户正文。
 
 已知错误返回 `{ "error": { "code": "...", "message": "...", "requestId": "..." } }`。HTTP 400 表示输入错误，401 表示需要会话，403 表示角色或 Origin 未获授权，404 表示资源不可用，409 表示冲突，413 表示超限，429 表示配额或频率限制，502/503 表示上游或服务异常。私有 API 使用 `Cache-Control: no-store`。
 
@@ -37,7 +38,7 @@
 
 也可指定 `modelId`、`actionId`、`domainId`。SSE 通过 fetch POST 读取，包含 `meta`、`delta`、`usage`，以 `done`、`error`、`cancelled` 或 `truncated` 之一结束。使用 UTC 日额度。已发往上游的请求计入次数与输入字符，即使失败或取消。服务端租约可以回收崩溃请求的并发名额。Token 未知时保持空值。
 
-`GET/PATCH /api/me/preferences` 只操作当前账户。历史默认关闭。仅保存完成的结果，主动收藏单独保存。使用 `GET /api/history` 查询，支持 `q`、`source`、`target`、`model`、`action`、`favorite=1` 和分页。用 `GET/PATCH/DELETE /api/history/:id` 读、收藏与删除，`POST /api/history/favorite` 主动保存已完成请求。导出 `GET /api/history/export` 限最近 100 条匹配记录。清空用 `DELETE /api/history`，传 `{ "scope": "history", "confirm": true }` 或 `scope: "favorites"`。Cron 或 Node 定时维护分批清理过期记录及租约。
+`GET/PATCH /api/me/preferences` 只操作当前账户。历史默认关闭。仅保存完成的结果，主动收藏单独保存。使用 `GET /api/history` 查询，支持 `q`、`source`、`target`、`model`、`action`、`favorite=1` 和分页。用 `GET/PATCH/DELETE /api/history/:id` 读、收藏与删除，`POST /api/history/favorite` 主动保存已完成请求。导出 `GET /api/history/export` 限最近 100 条匹配记录。清空用 `DELETE /api/history`，传 `{ "scope": "history", "confirm": true }` 或 `scope: "favorites"`。`retentionDays` 只清理非收藏历史；`firstTimeout` 是等待模型输出首个字符的翻译请求超时。Cron 或 Node 定时维护分批清理过期记录及租约。
 
 `GET /api/history/filters` 返回当前账号可见记录的模型和操作选项。传入 `favorite=1` 只返回收藏选项。模型使用最新可见记录里的名称，停用或删除后仍可筛选。内置操作由界面按 ID 翻译名称，已删除的私人操作使用 ID 区分。
 
@@ -46,6 +47,7 @@ Worker 使用明确 HTTPS origin 列表，依赖部署者验证域名及网关�
 ## 专业操作与学习
 
 - `GET/POST /api/actions` 和 `PATCH/DELETE /api/actions/:id` 管理当前用户的 Action。内置 Action 由应用提供。自定义模板允许 `{{text}}`、`{{sourceLanguage}}`、`{{targetLanguage}}`，其中 `{{text}}` 引用独立 user 消息里的正文。用户不能通过模板配置服务端工具或供应商连接。
+- 偏好中的 `templateModels` 可为每个内置模板保存可选的模型 ID；仅接受内置 Action ID 和有效模型 UUID，`null` 恢复跟随翻译页当前模型。模型停用或不可用时回退到请求模型。
 - `POST /api/translate` 的 `builtin-dictionary` 仅接受最多 120 字符的单词或短语，可显式携带最多 2,000 字符的 `contextText`。词典使用管理员开放的模型，计入同一份额度。页面将输出标为 AI 生成。
 - `GET/POST /api/vocabulary`、`PATCH/DELETE /api/vocabulary/:id`、`GET /api/vocabulary/random`、`POST /api/vocabulary/:id/review` 和 `GET /api/vocabulary/export` 管理私人标记、随机复习及 CSV 导出。
 - `GET/POST /api/glossary`、`PATCH/DELETE /api/glossary/:id` 与 `POST /api/glossary/import`、`GET /api/glossary/export` 管理私人词汇表。CSV 表头为 `source_lang,target_lang,source_term,target_term,case_sensitive`，最后一列为 `0` 或 `1`。导入最多 100 条，整批校验。生成提示时限定当前语言对及最多 20 项，长词和区分大小写的项优先。

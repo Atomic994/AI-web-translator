@@ -27,10 +27,12 @@ export interface Preferences {
   recentTarget: string[];
   speechRate: number;
   speechVoice: string;
+  templateModels: Record<string, string | null>;
 }
 export const defaultPreferences: Preferences = {
   sourceLanguage: "auto", targetLanguage: "en", modelId: "", historyEnabled: false, autoTranslate: false,
   theme: "system", uiLanguage: "", pinned: [], recentSource: [], recentTarget: [], speechRate: 1, speechVoice: "",
+  templateModels: {},
 };
 export interface TranslationRequest {
   requestId: string;

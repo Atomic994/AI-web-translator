@@ -102,8 +102,8 @@ export const LANGUAGES: Language[] = [
     code: "zh-TW",
     i18nKey: "languages.zh-TW",
     nativeName: "中文（繁體）",
-    promptName: "Traditional Chinese",
-    searchTerms: ["中文", "繁体中文", "繁體中文", "traditional chinese", "mandarin", "guoyu", "zhongwen"],
+    promptName: "Traditional Chinese (Taiwan)",
+    searchTerms: ["中文", "繁体中文", "繁體中文", "台湾繁体", "台灣繁體", "traditional chinese", "taiwan chinese", "taiwanese mandarin", "mandarin", "guoyu", "zhongwen"],
   },
   {
     code: "zh-x-early-modern",
@@ -131,9 +131,9 @@ export const LANGUAGES: Language[] = [
   {
     code: "yue",
     i18nKey: "languages.yue",
-    nativeName: "廣東話",
+    nativeName: "中文（粤语）",
     promptName: "Cantonese",
-    searchTerms: ["粤语", "cantonese", "guangdonghua", "gwongdungwa", "廣東話"],
+    searchTerms: ["中文", "粤语", "粵語", "广东话", "廣東話", "中文（粤语）", "中文（粵語）", "香港粤语", "cantonese", "written cantonese", "hong kong cantonese", "guangdonghua", "gwongdungwa"],
   },
   {
     code: "ja",
@@ -153,8 +153,8 @@ export const LANGUAGES: Language[] = [
     code: "ar",
     i18nKey: "languages.ar",
     nativeName: "العربية الفصحى",
-    promptName: "Standard Arabic",
-    searchTerms: ["标准阿拉伯语", "standard arabic", "arabic", "fusha", "العربية"],
+    promptName: "Modern Standard Arabic",
+    searchTerms: ["标准阿拉伯语", "现代标准阿拉伯语", "modern standard arabic", "msa", "standard arabic", "arabic", "fusha", "العربية"],
   },
   {
     code: "ar-EG",
@@ -1329,7 +1329,7 @@ export const LANGUAGES: Language[] = [
 
 export const translationLanguages = LANGUAGES.filter(language => !["x-base64", "x-binary"].includes(language.code));
 
-export const chineseWritingCodes: readonly string[] = ["zh-CN", "zh-TW", "zh-x-early-modern", "zh-x-modern-vernacular", "lzh"];
+export const chineseWritingCodes: readonly string[] = ["zh-CN", "zh-TW", "yue", "zh-x-early-modern", "zh-x-modern-vernacular", "lzh"];
 
 export function sortLanguageOptions<T extends { code: string; label: string }>(options: T[], locale: string) {
   const chineseLabel = options.find(option => option.code === "zh-CN")?.label;

@@ -1,4 +1,5 @@
 import { localEdition } from "@/deployment";
+import { label } from "@/i18n/ui";
 
 export class ApiError extends Error {
   readonly status: number; readonly code: string;
@@ -24,6 +25,7 @@ export async function api<T>(path: string, options: ApiOptions = {}) {
 
 const messages: Record<string, [string, string]> = {
   invalid_credentials: ["用户名或密码错误", "Incorrect username or password"],
+  login_locked: ["登录失败次数过多，已暂时锁定，请稍后重试", "Too many failed sign-ins. Try again later"],
   invite_unavailable: ["邀请码无效、已用完、过期或撤销", "The invitation is unavailable"],
   username_unavailable: ["此用户名已被使用", "This username is taken"],
   password_mismatch: ["两次输入的密码不一致", "Passwords do not match"],
@@ -67,6 +69,7 @@ const messages: Record<string, [string, string]> = {
   ocr_key_unavailable: ["无法读取该 OCR 服务的密钥。", "The OCR service key could not be read."],
   ocr_endpoint_missing: ["此 OCR 服务尚未配置服务地址。", "This OCR service has no configured endpoint."],
   ocr_endpoint_invalid: ["此 OCR 服务地址无效，请检查地址及部署环境允许的域名。", "This OCR endpoint is invalid. Check the URL and the hosts allowed by the deployment."],
+  ocr_model_missing: ["此 OCR 服务尚未填写模型 ID。", "This OCR service has no configured model ID."],
   ocr_batch_limit: ["所选页数超过这批 OCR 的上限，请减少页数。", "The selected pages exceed this OCR batch limit."],
   ocr_daily_limit: ["今日 OCR 页数额度不足。", "Today's OCR page quota is insufficient."],
   ocr_image_too_large: ["渲染后的页图仍超过 OCR 大小或像素限制。", "The rendered page image still exceeds OCR size or pixel limits."],
@@ -93,9 +96,10 @@ const messages: Record<string, [string, string]> = {
   body_too_large: ["文件超过可导入大小。", "The file is too large to import."],
   backend_required: ["此功能需要译桌服务器版。", "This feature requires the TransStack server edition."],
 };
-export function humanError(error: unknown, chinese: boolean) {
+export function humanError(error: unknown, _chinese = false) {
+  void _chinese;
   const key = error instanceof ApiError ? error.code : "network_error";
   const message = messages[key];
-  if (message) return message[chinese ? 0 : 1];
-  return (chinese ? "操作失败" : "Request failed") + " (" + key + ")";
+  if (message) return label(message[0], message[1]);
+  return label("操作失败", "Request failed") + " (" + key + ")";
 }

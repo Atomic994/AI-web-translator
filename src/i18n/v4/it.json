@@ -1,0 +1,47 @@
+{
+  "camera": {
+    "take": "Scatta una foto",
+    "gallery": "Scegli foto",
+    "preview": "Anteprima foto",
+    "remove": "Rimuovi foto",
+    "decoding": "Apertura della foto su questo dispositivo…",
+    "rotate": "Ruota di 90°",
+    "crop": "Ritaglia",
+    "reset": "Usa la foto intera",
+    "adjust": "Regola i bordi del ritaglio",
+    "left": "Sinistra",
+    "right": "Giusto",
+    "top": "Superiore",
+    "bottom": "Metter il fondo a",
+    "language": "Lingua OCR",
+    "read": "Riconosci testo",
+    "loading": "Caricamento delle risorse OCR…",
+    "stop": "Ferma il riconoscimento",
+    "recognizing": "Riconoscimento del testo… {{percent}}%",
+    "proofread": "Controlla e modifica il testo di origine prima della traduzione.",
+    "lowConfidence": "Parte del testo potrebbe essere imprecisa. Controlla il risultato o scatta una foto più nitida.",
+    "errors": {
+      "file_size": "Scegli una foto tra 1 byte e 8 MiB.",
+      "image_dimensions": "Scegli una foto inferiore a 12 megapixel e al massimo 6000 pixel lungo entrambi i bordi.",
+      "invalid_image": "Impossibile aprire questa immagine. Prova un fermo immagine JPG, PNG o WebP.",
+      "preview_failed": "Impossibile visualizzare l'anteprima. Prova una foto più piccola o inserisci il testo manualmente.",
+      "photo_prepare_failed": "Impossibile preparare questa immagine per il riconoscimento. Ritaglialo in un'area più piccola o inserisci il testo manualmente.",
+      "open_timeout": "L'apertura della foto è scaduta. Prova una foto più piccola o riaprila dalla tua libreria fotografica.",
+      "animated_image": "Scegli un'immagine fissa o acquisisci uno screenshot del fotogramma.",
+      "heic_image": "Impossibile aprire HEIC o HEIF. Scegli un JPG, PNG o WebP oppure prova uno screenshot.",
+      "no_file_text": "Non è stato trovato testo leggibile. Prova una foto più nitida, un'altra lingua OCR o inserisci il testo manualmente.",
+      "document_too_long": "È stato trovato troppo testo. Seleziona un ritaglio più piccolo.",
+      "timeout": "Il riconoscimento del testo locale è scaduto. Prova un ritaglio più piccolo o riconnettiti per caricare le risorse OCR.",
+      "ocr_language_assets": "Impossibile caricare i dati della lingua OCR. Controlla la connessione, prova un'altra lingua o inserisci il testo manualmente.",
+      "ocr_assets": "Impossibile avviare o terminare l'OCR. Controlla la connessione, riprova o inserisci il testo manualmente.",
+      "stopped": "Il riconoscimento del testo è stato interrotto."
+    }
+  },
+  "copy": {
+    "translation": "Copia traduzione",
+    "source": "Copia testo di origine",
+    "done": "Copiato",
+    "failed": "Impossibile copiare. Seleziona il testo e usa il comando di copia del tuo dispositivo."
+  },
+  "retranslate": "Traduci di nuovo"
+}

@@ -89,13 +89,16 @@ export const siteSchema = z.strictObject({
   concurrentLimit: int(1, 50), globalRequests: int(1, 10_000_000),
   globalChars: int(1, 2_000_000_000), globalConcurrent: int(1, 1000),
   maxInput: int(1, 10_000), firstTimeout: int(1000, 60_000),
-  absoluteHours: int(1, 720), idleHours: int(1, 168), extensionEnabled: flag.optional(),
+  absoluteHours: int(1, 720), idleHours: int(1, 168),
+  loginFailureLimit: int(2, 50), loginFailureWindowMinutes: int(1, 1440), loginBlockMinutes: int(1, 10080),
+  extensionEnabled: flag.optional(),
 });
 export const defaults = {
   name: brand.chinese, registration: true, defaultModel: "", sourceLanguage: "auto", targetLanguage: "en",
   autoTranslate: true, retentionDays: 90, history: true, requestLimit: 100, charLimit: 100_000,
   concurrentLimit: 2, globalRequests: 10_000, globalChars: 10_000_000, globalConcurrent: 25,
   maxInput: 10_000, firstTimeout: 60_000, absoluteHours: 168, idleHours: 24,
+  loginFailureLimit: 5, loginFailureWindowMinutes: 15, loginBlockMinutes: 15,
   extensionEnabled: true,
 };
 export async function settings(db: Database) {
@@ -106,8 +109,11 @@ export async function preferences(db: Database, userId: string): Promise<Prefere
   const row = await first<{ value: string }>(db, "SELECT value FROM preferences WHERE user_id=?", userId);
   const site = await settings(db);
   const stored: Partial<Preferences> = row ? JSON.parse(row.value) : {};
+  const templateModels = stored.templateModels && typeof stored.templateModels === "object"
+    ? Object.fromEntries(Object.entries(stored.templateModels).filter(([, value]) => typeof value === "string" && value))
+    : {};
   return { ...defaultPreferences, sourceLanguage: site.sourceLanguage, targetLanguage: site.targetLanguage,
-    ...stored, themeExplicit: stored.themeExplicit ?? Object.hasOwn(stored, "theme") };
+    ...stored, themeExplicit: stored.themeExplicit ?? Object.hasOwn(stored, "theme"), templateModels };
 }
 export function audit(actor: string | null, event: string, object: string | null = null): Query {
   return ["INSERT INTO audit VALUES (?,?,?,?,?)", crypto.randomUUID(), actor, event, object, Date.now()];
@@ -130,6 +136,8 @@ export async function cleanup(db: Database, now = Date.now()) {
     ["DELETE FROM sessions WHERE token_hash IN (SELECT token_hash FROM sessions WHERE expires_at<? OR last_seen_at<? LIMIT 500)", now, now - 7 * DAY],
     ["DELETE FROM reset_tokens WHERE token_hash IN (SELECT token_hash FROM reset_tokens WHERE expires_at<? LIMIT 500)", now],
     ["DELETE FROM rate_limits WHERE bucket IN (SELECT bucket FROM rate_limits WHERE expires_at<? LIMIT 500)", now],
+    ["DELETE FROM login_attempts WHERE id IN (SELECT id FROM login_attempts WHERE created_at<? LIMIT 1000)", now - 30 * DAY],
+    ["DELETE FROM login_locks WHERE rowid IN (SELECT rowid FROM login_locks WHERE locked_until<=? AND updated_at<? LIMIT 500)", now, now - 2 * DAY],
     ["DELETE FROM extension_pairings WHERE id IN (SELECT id FROM extension_pairings WHERE expires_at<=? LIMIT 500)", now],
     ["DELETE FROM extension_devices WHERE id IN (SELECT id FROM extension_devices WHERE expires_at<=? LIMIT 500)", now],
     ["DELETE FROM history WHERE id IN (SELECT id FROM history WHERE favorite=0 AND expires_at<=? LIMIT 500)", now],

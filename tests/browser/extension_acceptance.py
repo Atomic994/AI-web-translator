@@ -1,4 +1,4 @@
-"""Real-browser acceptance for the unpacked V7 candidate extension.
+"""Real-browser acceptance for the unpacked candidate extension.
 
 Usage (from the repository root, with the preview fixture server and dist build ready):
   python -m pip install --user selenium==4.38.0 pyautogui==0.9.54
@@ -7,7 +7,7 @@ Usage (from the repository root, with the preview fixture server and dist build 
 The script launches installed Microsoft Edge and Firefox plus Chrome for Testing. Edge's
 unpacked candidate is loaded through its extension page and native folder picker because
 EdgeDriver does not support ChromeDriver's extension command-line option. It does not use
-Playwright's patched Firefox. Reports and screenshots are written under artifacts/v7.
+Playwright's patched Firefox. Reports and screenshots are written under artifacts/extension-acceptance.
 """
 
 from __future__ import annotations
@@ -39,7 +39,7 @@ ROOT = Path(__file__).resolve().parents[2]
 EXTENSION_VERSION = json.loads((ROOT / "extension" / "version.json").read_text(encoding="utf-8"))["version"]
 ORIGIN = "http://localhost:8687"
 TRACE = "http://127.0.0.1:8687/__fixtures/extension-requests"
-ARTIFACTS = ROOT / "artifacts" / "v7"
+ARTIFACTS = ROOT / "artifacts" / "extension-acceptance"
 SHOTS = ARTIFACTS / "screenshots"
 CHROME_BINARY = Path(os.environ.get(
     "TRANSSTACK_CHROME_FOR_TESTING",
@@ -452,7 +452,7 @@ def click_article_mode(driver: webdriver.Remote, name: str) -> None:
 
 
 def demo_pdf(path: Path) -> None:
-    stream = "BT /F1 22 Tf 50 760 Td (TransStack V7 synthetic PDF) Tj ET\nBT /F1 18 Tf 50 720 Td (Text layer ready - no OCR needed) Tj ET"
+    stream = "BT /F1 22 Tf 50 760 Td (TransStack synthetic PDF) Tj ET\nBT /F1 18 Tf 50 720 Td (Text layer ready - no OCR needed) Tj ET"
     objects = [
         "<< /Type /Catalog /Pages 2 0 R >>",
         "<< /Type /Pages /Kids [4 0 R] /Count 1 >>",
@@ -627,7 +627,7 @@ def accept(browser: str, screenshots: bool) -> dict[str, Any]:
         checks["pdf_entry_opens_fixed_document_only"] = driver.current_url == ORIGIN + "/document" \
             and "help.html" not in driver.current_url
         if screenshots:
-            sample = ARTIFACTS / "fixtures" / "v7-synthetic.pdf"
+            sample = ARTIFACTS / "fixtures" / "synthetic.pdf"
             demo_pdf(sample)
             driver.find_element(By.CSS_SELECTOR, 'input[type="file"]').send_keys(str(sample))
             wait_until(lambda: "1 pages classified locally" in driver.find_element(By.TAG_NAME, "body").text,

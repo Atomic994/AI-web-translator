@@ -86,7 +86,7 @@ const candidates = [
   { store: "microsoft-edge", browser: "chromium", minimum: { edgeChromium: "116" } },
   { store: "firefox-amo", browser: "firefox", minimum: { firefox: "140.0" } },
 ] as const;
-const storeMaterials = await readFile(new URL("../docs/V7_STORE_SUBMISSION.md", import.meta.url), "utf8");
+const storeMaterials = await readFile(new URL("../docs/STORE_SUBMISSION.md", import.meta.url), "utf8");
 const candidateDirectory = new URL("candidates/", outputDirectory);
 for (const candidate of candidates) {
   const archive = archives.get(candidate.browser)!;
@@ -153,7 +153,7 @@ await writeFile(compatibility, JSON.stringify({
     minimumServerVersion: "0.6.0",
     methods: ["/status", "/models", "/pairings", "/translate", "/batch", "/cancel", "/disconnect"],
     browsers: { chrome: "116+", edge: "116+", firefoxDesktop: "140+" },
-    notes: "Manual input, selection translation, context-menu translation and article translation remain compatible with V5 servers.",
+    notes: "Manual input, selection translation, context-menu translation and article translation remain compatible with earlier server releases.",
   },
   capabilities: {
     detection: "The extension reads the capabilities object returned by GET /api/extension/v1/models. Older servers omit it and are treated as basic-translation-only.",

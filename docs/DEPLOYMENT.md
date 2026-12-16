@@ -40,7 +40,7 @@ docker compose up -d --wait
 
 复制 `.env.example` 为 `.env`，按需设置 `PUBLIC_ORIGIN`、`WEB_LISTEN` 和 `WEB_PORT`，并准备 `PROVIDER_MASTER_KEY_PATH` 指定的私有密钥文件。Linux 上确认容器 UID 1000 可以读取。已有实例沿用原项目名、卷和主密钥。完整启动命令见 [README 的预构建镜像部署步骤](../README.md#docker-快速启动)。
 
-默认绑定宿主机 `127.0.0.1:8687`，转发至容器内部的 `8687`。仅覆盖 `WEB_PORT` 时，从 `.env` 移除 `PUBLIC_ORIGIN` 一行可使用对应的本机地址。配置公网入口时，由 TLS 反代保持原始 Host 和 HTTPS Origin，关闭 SSE 缓冲与缓存，读取超时至少 200 秒。默认按容器看到的 TCP 对端地址限流。需要按反代传入的客户端 IP 限流时，将 `TRUST_PROXY_IP` 设置为直接反代的实际对端 IP，并让反代覆盖入站的 `X-Real-IP` 请求头。
+默认绑定宿主机 `127.0.0.1:8687`，转发至容器内部的 `8687`。仅覆盖 `WEB_PORT` 时，从 `.env` 移除 `PUBLIC_ORIGIN` 一行可使用对应的本机地址。配置公网入口时，由 TLS 反代保持原始 Host 和 HTTPS Origin，关闭 SSE 缓冲与缓存，读取超时至少 200 秒。默认按容器看到的 TCP 对端地址限流和记录登录来源。需要按反代传入的客户端 IP 处理时，将 `TRUST_PROXY_IP` 设置为直接反代的实际对端 IP，并让反代覆盖入站的 `X-Real-IP` 请求头；未配置受信反代时，所有经同一网关的请求可能共享一个来源 IP。
 
 SQLite 在启动时执行版本化迁移，持久卷挂载到 `/data`。空库会按 `.env` 的 `ADMIN_USERNAME` 创建管理员，默认 `admin`。仅在首次配置使用临时密码时执行 `docker compose exec transstack npm --silent run admin:initial-password`。预设初始密码时，用 `docker compose -f docker-compose.yml -f compose.admin-password.yml up -d --wait` 启动，通过 `ADMIN_PASSWORD_PATH` 指定可供容器 UID 1000 读取的私有文件。使用临时密码的管理员必须在首次登录后换密码，改名可选。使用预设密码时也可直接保留凭据。已有账户继续使用数据库中的凭据。备份路径、升级和恢复见 [备份与迁移](MIGRATION.md)。
 
@@ -149,7 +149,7 @@ npm run dev:worker
 
 `v0.5.1` 新增 `0008_admin_setup.sql`。Workers 的 `DB` 绑定使用 D1，并以 `ASSETS` 绑定提供编译后的 `dist/`。`npx wrangler deploy --dry-run` 可校验构建产物与绑定。正式环境请设置该实例的 `PUBLIC_ORIGIN`，浏览器扩展按同一 origin 配对。扩展的安装和回滚见 [网页翻译扩展](EXTENSION.md)。
 
-远端命令须针对已授权的目标账户和隔离数据库。以下是预发布顺序，远端验收的现状见 [测试报告](TEST_REPORT.md)。
+远端命令须针对已授权的目标账户和隔离数据库。以下是预发布顺序。
 
 1. 在单独的预发布 Wrangler 配置中设不同的 Worker 名称，运行 `npx wrangler d1 create ai-web-translator-staging`，填写返回的数据库名和 ID。尽量避免在共享配置中存部署凭据。
 2. 配置预发布 Worker 的 `vars.PUBLIC_ORIGIN` 为准确 HTTPS origin。需要自选管理员名时设置 `vars.ADMIN_USERNAME`，默认 `admin`。如需 New API，自定义网关的标准端口 HTTPS origin 写入逗号分隔的 `vars.UPSTREAM_ORIGINS`。Worker 仍验证域名和重定向。部署者必须信任允许域名的 DNS 与运营者。
@@ -176,7 +176,7 @@ npm run dev:worker
 
 也可采用 CLI。在应用迁移后、部署前执行 `CLOUDFLARE_ADMIN_CONFIG=wrangler.staging.jsonc npm run admin:create:cf -- owner --remote`，并按终端提示输入密码。此时 `.deploy-secrets` 只需配置 `PROVIDER_MASTER_KEY`。本地对应命令为 `npm run admin:create:cf -- owner --local`。[Worker Secrets](https://developers.cloudflare.com/workers/configuration/secrets/) · [D1 迁移](https://developers.cloudflare.com/d1/reference/migrations/)
 
-PBKDF2 的托管运行时上限可能低于任务书建议值，本项目统一采用 Argon2id 的 OWASP 最小参数，19 MiB、2 次、并行度 1。生产先按 Workers Paid 规划并实测，免费计划的 CPU 额度及托管并发内存承载未验收。[Workers 资源限制](https://developers.cloudflare.com/workers/platform/limits/) · [密码存储指南](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)
+PBKDF2 的托管运行时上限可能低于部分建议值，本项目统一采用 Argon2id 的 OWASP 最小参数，19 MiB、2 次、并行度 1。生产先按 Workers Paid 规划并实测，免费计划的 CPU 额度及托管并发内存承载未验收。[Workers 资源限制](https://developers.cloudflare.com/workers/platform/limits/) · [密码存储指南](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)
 
 ## 首次使用
 
@@ -185,30 +185,34 @@ PBKDF2 的托管运行时上限可能低于任务书建议值，本项目统一�
 3. 可在 **站点设置** 设默认模型、语言及配额，然后签发邀请码。完整邀请码在创建时显示一次。用户访问注册页，输入账号密码和邀请码。
 4. 浏览器会话按准确同源运行。若请求返回 `origin_denied`，确认 TLS 入口域名、协议、端口及 `PUBLIC_ORIGIN` 完全一致。
 
+### 登录与会话安全
+
+在 **站点设置 → 登录与会话安全** 中可配置最长登录时长（默认 168 小时）、无操作自动退出（默认 24 小时）及失败锁定策略（默认 15 分钟内失败 5 次，临时封禁来源 IP 和账号 15 分钟）。任一超时到期都需重新输入用户名和密码。登录成功与失败会记录用户名和来源 IP，保留 30 天后清理，仅管理员在审计页可见；不记录密码。密码修改、重置、停用账号或同浏览器重新登录会撤销相应旧会话。`0014_login_security.sql` 添加来源 IP、登录记录与锁定表，Cloudflare 升级前先应用全部新迁移。
+
 ## 统一 OCR 服务与出站策略
 
-V7 的 OCR API 是整个网站共用的能力，不是只服务 PDF 的独立功能。图片识别、PDF 扫描页和后续 OCR 功能统一使用 **设置 → OCR 服务** 中当前启用的第三方 OCR 服务商；同一时间只允许一个服务商处于全站启用状态。下拉列表支持六家：**Google Cloud Vision、百度 OCR、PaddleOCR（自建服务）、Azure AI Vision、OCR.Space、Mistral OCR**。其中百度 OCR 是百度智能云商业 API，PaddleOCR 是百度开源、需自行部署的 OCR 服务，两者不是同一产品。
+全站 OCR API 是整个网站共用的能力，不是只服务 PDF 的独立功能。图片识别、PDF 扫描页和后续 OCR 功能统一使用 **设置 → OCR 服务** 中当前启用的 OCR 服务商；同一时间只允许一个服务商处于全站启用状态。下拉列表支持：**Google Cloud Vision、百度 OCR、PaddleOCR、腾讯云通用 OCR、阿里云 OCR、TextIn、Mathpix、Azure AI Vision、OCR.Space、Mistral OCR、自建服务**。其中百度 OCR 是百度智能云商业 API；PaddleOCR 是百度开源 OCR，可接百度云/飞桨托管或自建 PaddleX 兼容服务；自建服务用于 LM Studio、Ollama 等 OpenAI 兼容视觉服务。
 
-Server 版由管理员统一配置并加密保存密钥，普通用户只看到当前服务与可用范围；Local 个人版可在当前浏览器配置全部六家，配置和 Key 保存在 IndexedDB，不上传到译桌服务器，也不进入个人资料导出。Local 由浏览器直连，服务商必须允许译桌页面跨域访问（CORS）。这些是受账号、管理员开关和额度约束的站内调用，不是面向公网开放的任意地址代理。完整使用与策略说明见 [PDF 文档](PDF.md)。
+Server 版由管理员统一配置并加密保存密钥，普通用户只看到当前服务与可用范围；Local 个人版可在当前浏览器配置全部服务商，配置和凭据保存在 IndexedDB，不上传到译桌服务器，也不进入个人资料导出。Local 由浏览器直连，服务商必须允许译桌页面跨域访问（CORS）。这些是受账号、管理员开关和额度约束的站内调用，不是面向公网开放的任意地址代理。完整使用与策略说明见 [PDF 文档](PDF.md)。
 
 ### 管理员配置
 
-1. 启动应用后，SQLite 会在启动时自动应用 `migrations/0012_unified_ocr.sql`，把 `ocr_services` 与 `ocr_requests` 扩展为支持 `google`、`baidu`、`paddle`、`azure`、`ocrspace`、`mistral` 和 `ai`，并增加唯一启用、策略字段。旧版已启用的 OCR 会保留配置并按固定优先级迁移为唯一当前服务，其余保留配置但停用。Cloudflare 部署需先运行 `npx wrangler d1 migrations apply DB --<local|remote> --config <wrangler 配置>`；升级前先备份数据库与 `PROVIDER_MASTER_KEY`。
-2. 以管理员登录，打开 **设置 → OCR 服务**（或 **站点管理 → OCR 服务**）。从六家服务商下拉中选择要配置的一家，设置启用状态、用户范围（全部用户或仅管理员）、识别策略、每批页数（1–4）和每用户每日页数（1–1000）。启用一家会自动停用其他服务商；切换服务商保留旧配置但同一时间只有一个当前全站 OCR。
-3. 服务商字段：**Google Cloud Vision** 填写 API Key；**百度 OCR** 填写百度智能云高精度 OCR 的 Bearer API Key；**PaddleOCR** 填写 PaddleX 兼容 `/ocr` 服务地址，可选 Bearer Key；**Azure AI Vision** 填写资源终结点与订阅密钥；**OCR.Space** 与 **Mistral OCR** 填写各自 API Key。密钥用 `PROVIDER_MASTER_KEY` 加密保存，管理界面与 API 只返回 `hasKey`，不回显、不进入导出或日志。
+1. 启动应用后，SQLite 会在启动时自动应用 `migrations/0010`–`0013`，其中 `0013_unified_ocr_providers.sql` 将 `ocr_services` 与 `ocr_requests` 扩展为当前全部 OCR 服务商与 `ai`，新增 `secret_secondary` 与 `model` 字段，并保留旧配置和唯一启用状态。Cloudflare 部署需先运行 `npx wrangler d1 migrations apply DB --<local|remote> --config <wrangler 配置>`；升级前先备份数据库与 `PROVIDER_MASTER_KEY`。
+2. 以管理员登录，打开 **设置 → OCR 服务**（旧的站点设置 OCR 链接会跳转到此页）。从服务商下拉中选择要配置的一家，设置启用状态、用户范围（全部用户或仅管理员）、识别策略、每批页数（1–4）和每用户每日页数（1–1000）。启用一家会自动停用其他服务商；切换服务商保留旧配置但同一时间只有一个当前全站 OCR。
+3. 服务商字段：**Google Cloud Vision**、**Azure AI Vision**、**OCR.Space**、**Mistral OCR** 填写各自 Key/资源终结点；**百度 OCR** 填写百度智能云高精度 OCR 的 Bearer API Key；**PaddleOCR** 填写 PaddleX 兼容 `/ocr` 服务地址，可选 Bearer Key；**腾讯云通用 OCR** 填写 SecretId + SecretKey；**阿里云 OCR** 填写 AccessKey ID + AccessKey Secret；**TextIn** 填写 `x-ti-app-id` + `x-ti-secret-code`；**Mathpix** 填写 `app_id` + `app_key`；**自建服务** 填写 OpenAI 兼容 Chat Completions 地址、模型 ID 和可选 API Key。密钥用 `PROVIDER_MASTER_KEY` 加密保存，管理界面与 API 只返回 `hasKey` / `hasSecondaryKey` 与模型 ID，不回显、不进入导出或日志。
 4. 识别策略：`api_only` 只调用 OCR API；`fallback` 在 OCR API 失败、超时或空结果页上调用一次可用视觉 AI；`collab` 对同一批页同时跑 OCR API 与视觉 AI，一致时采用 OCR API 结果，不一致时保留 OCR API 原文、标记疑难并保存 AI 备选。没有可用视觉模型时自动只跑 OCR API；未配置任何 OCR API 时走视觉 AI；两者都不可用时才退回本机 Tesseract。OCR API 失败且未允许 AI 兜底时直接报错，不静默切到本机。
 5. 每个服务提供「测试连接」。测试会先保存当前表单，再发送内置合成测试图，不涉及用户文件，但可能消耗真实第三方 OCR 调用额度。未配置密钥/地址、未启用或无权限时，工作台明确显示原因，不会伪造识别结果。
 6. AI OCR 继续使用管理员已启用、开放且标记支持视觉的公共模型；AI OCR 页数额度按用户统一计量（与翻译额度分开）。OCR 记录只保留页数、状态和错误等非内容信息，不保存页图或识别文本。
 
-### 自建 PaddleOCR 与出站白名单
+### 自建 OCR 与出站白名单
 
-Google Cloud Vision、百度 OCR、OCR.Space 与 Mistral OCR 的官方地址已内置；PaddleOCR 自定义服务地址和 Azure 自定义资源域名必须按部署环境放行，且服务端固定为 POST/受控轮询请求、不跟随重定向：
+Google Cloud Vision、百度 OCR、腾讯云 OCR、阿里云 OCR、TextIn、Mathpix、OCR.Space 与 Mistral OCR 的官方地址已内置；PaddleOCR、自建服务与 Azure 的自定义地址必须按部署环境放行，且服务端固定为受控 POST/轮询请求、不跟随重定向：
 
-- **Docker / Node 服务器**：公网 HTTPS 的 Azure 资源域名通常可直接访问；自建 PaddleOCR 或私网/HTTP 服务在 `.env` 或 Compose 环境设置 `ALLOWED_PRIVATE_UPSTREAMS`，值为逗号分隔的精确 origin，例如 `http://host.docker.internal:9000` 或 `https://ocr.internal.example`。容器访问宿主机服务时确认实际可达地址（Linux 上按需使用宿主网关或 Compose 服务名）。只把受信任地址加入名单；该变量会允许对应来源绕过私网/HTTP限制，不能填公共域名通配。
-- **Cloudflare Workers**：在 Wrangler 配置或 Secret/变量中设置 `UPSTREAM_ORIGINS`，逗号分隔精确的 `https://` origin（不得带端口、本地/私网主机）。Workers 无法直接访问部署者局域网内的 `localhost` 或私有 IP；Azure 资源域名和自建 PaddleOCR 必须加入 `UPSTREAM_ORIGINS`，自建 PaddleOCR 还需暴露为可达的 HTTPS 公共主机。
-- **Local 个人版**：浏览器直接连接所选服务商，不经译桌服务器。除 PaddleOCR 允许 HTTPS 或回环/私网 HTTP 外，其他服务商均要求 HTTPS；所有直连都要求服务商返回允许译桌页面 origin 的 CORS 头（含 `POST` 与所需的 `Authorization`/`Content-Type` 预检）。若商业服务商不允许浏览器跨域直连，请改用 Server 版转发，或使用可自行配置 CORS 的 PaddleOCR。Local 的配置与 Key 保存在 IndexedDB，不上传译桌服务器、不进入个人资料导出，可测试连接、清除密钥或删除配置。
+- **Docker / Node 服务器**：公网 HTTPS 的 Azure 资源域名通常可直接访问；自建 PaddleOCR、自建 OpenAI 兼容服务或私网/HTTP 服务在 `.env` 或 Compose 环境设置 `ALLOWED_PRIVATE_UPSTREAMS`，值为逗号分隔的精确 origin，例如 `http://host.docker.internal:9000` 或 `http://host.docker.internal:1234`。容器访问宿主机服务时确认实际可达地址（Linux 上按需使用宿主网关或 Compose 服务名）。只把受信任地址加入名单；该变量会允许对应来源绕过私网/HTTP限制，不能填公共域名通配。
+- **Cloudflare Workers**：在 Wrangler 配置或 Secret/变量中设置 `UPSTREAM_ORIGINS`，逗号分隔精确的 `https://` origin（不得带端口、本地/私网主机）。Workers 无法直接访问部署者局域网内的 `localhost` 或私有 IP；Azure 资源域名、自建 PaddleOCR 与自建 OpenAI 兼容服务必须加入 `UPSTREAM_ORIGINS`，并暴露为可达的 HTTPS 公共主机。
+- **Local 个人版**：浏览器直接连接所选服务商，不经译桌服务器。除 PaddleOCR 与自建服务允许 HTTPS 或回环/私网 HTTP 外，其他服务商均要求 HTTPS；所有直连都要求服务商返回允许译桌页面 origin 的 CORS 头（含 `POST` 与所需的 `Authorization`/`Content-Type` 预检）。若商业服务商不允许浏览器跨域直连，请改用 Server 版转发，或使用可自行配置 CORS 的 PaddleOCR / 自建服务。Local 的配置与凭据保存在 IndexedDB，不上传译桌服务器、不进入个人资料导出，可测试连接、清除密钥或删除配置。
 
-修改出站名单或主密钥前先核对现有模型供应商、Unsplash 登录背景、PaddleOCR 和 Azure 所需的全部合法 origin。撤销服务时先在管理后台停用对应 OCR 并清除密钥，再视需要轮换第三方 API Key。
+修改出站名单或主密钥前先核对现有模型供应商、Unsplash 登录背景、自建 OCR 和 Azure 所需的全部合法 origin。撤销服务时先在管理后台停用对应 OCR 并清除密钥，再视需要轮换第三方 API Key。
 
 ## Vercel
 
@@ -222,7 +226,7 @@ Google Cloud Vision、百度 OCR、OCR.Space 与 Mistral OCR 的官方地址已�
 
 准备独立 Vercel 项目与先验收过的 Docker 或 Workers 后端。把 `deploy/vercel.hybrid.example.json` 复制为该独立项目的 `vercel.json`，将两个 `backend.example.com` 替换成同一个受控 HTTPS 后端地址，保持 `/api` 两条规则排在页面规则之前。Vercel 使用 `npm run build` 和输出 `dist`；Docker 或 Worker 设置 `PUBLIC_ORIGIN` 为访问者实际打开的 Vercel HTTPS origin，保持原有来源校验。需要账号和扩展的实际业务可直接使用 Docker 或 Cloudflare Server。外接 Vercel 上线前还需验证 HTTPS、登录和退出 Cookie、邀请注册、SSE 首段及取消、数据重启持久性和扩展配对撤销。[Vercel rewrites](https://vercel.com/docs/routing/rewrites)
 
-本地用实际 Docker Server 和 HTTPS 反代已走通上述账号、流式翻译、持久化及扩展 API，验收范围见 [V6 验收记录](V6_ACCEPTANCE.md#四个平台)。真实 Preview 验收使用独立测试项目和合成资料。外接后端需有受控 HTTPS 地址，`PUBLIC_ORIGIN` 要与测试时浏览器打开的 Preview 域名一致。如果换用另一个 Preview 域名，应同步调整测试后端的 `PUBLIC_ORIGIN`。
+本地用实际 Docker Server 和 HTTPS 反代已走通上述账号、流式翻译、持久化及扩展 API。真实 Preview 验收使用独立测试项目和合成资料。外接后端需有受控 HTTPS 地址，`PUBLIC_ORIGIN` 要与测试时浏览器打开的 Preview 域名一致。如果换用另一个 Preview 域名，应同步调整测试后端的 `PUBLIC_ORIGIN`。
 
 ## GitHub Pages
 

@@ -9,6 +9,7 @@ import { defaultPreferences, type Preferences } from "../../../shared/contracts"
 import { localAccount } from "../../../shared/personalData";
 import { siteTitle } from "../../../shared/brand";
 import { WorkspaceHeader, WorkspaceSectionNav } from "./WorkspaceNavigation";
+import { label } from "@/i18n/ui";
 
 const profile = { id: `${localAccount}:${import.meta.env.BASE_URL}`, username: "", role: "user" as const };
 const unavailable = new Set(["/admin", "/login", "/register", "/reset-password", "/extensions"]);
@@ -58,12 +59,12 @@ export default function LocalLayout() {
   return <>
     {!settings && <WorkspaceHeader name={title} path={path} />}
     <main data-workbench={workspace || undefined} className={settings ? "main-content settings-route" : "shell main-content workspace-main"}>
-      {!settings && <p className="muted personal-mode-note">{zh ? "个人版 · 资料仅保存在此浏览器" : "Personal edition · Data stays in this browser"}</p>}
+      {!settings && <p className="muted personal-mode-note">{label("个人版 · 资料仅保存在此浏览器", "Personal edition · Data stays in this browser")}</p>}
       {failure && <p role="alert" className="notice error">{humanError(new ApiError(503, "local_storage_failed"), zh)}</p>}
       <WorkspaceSectionNav path={path} />
       {unavailable.has(path) || path.startsWith("/admin/") ? <section className="surface settings-card">
-        <h1>{zh ? "个人版不支持此功能" : "Unavailable in the personal edition"}</h1>
-        <p>{zh ? "账号、邀请码、管理后台和浏览器扩展需要启用译桌后端。" : "Accounts, invitations, administration and extension pairing require the TransStack server."}</p>
+        <h1>{label("个人版不支持此功能", "Unavailable in the personal edition")}</h1>
+        <p>{label("账号、邀请码、管理后台和浏览器扩展需要启用译桌后端。", "Accounts, invitations, administration and extension pairing require the TransStack server.")}</p>
         <Link to="/">{t("v3.navigation.workspace")}</Link>
       </section> : prefs ? <Outlet context={{ user: profile, prefs, save, end: () => {}, reloadSite: () => {},
         reloadPreferences: () => setRevision(value => value + 1) }} />

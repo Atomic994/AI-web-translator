@@ -2,9 +2,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { classifyExtractedText, paragraphsFromLines, visualOperationCount } from "../src/features/advanced/pdfInspection.ts";
 import { bilingualMarkdown, translatedTextExport } from "../src/features/advanced/pdfExport.ts";
+import { setActiveLanguage } from "../src/i18n/state.ts";
 import {
   documentCharacters, pageIsReady, pageNeedsAttention, readyParagraphs, toParagraphs, type PdfPageState,
 } from "../src/features/advanced/pdfTypes.ts";
+
+setActiveLanguage("zh-CN");
 
 test("classifies text, page numbers, blank pages, vector pages and garbled text conservatively", () => {
   assert.deepEqual(classifyExtractedText(" \n "), { kind: "blank", reason: "blank" });
@@ -71,12 +74,12 @@ test("Markdown and text exports retain missing-page and missing-translation mark
   failed.paragraphs[0].translationState = "failed";
   const missing = page(3, { kind: "needs_ocr", reason: "no_text", adopted: false, ocrStatus: "none", paragraphs: [] });
 
-  const markdown = bilingualMarkdown("说明", [complete, failed, missing], true);
+  const markdown = bilingualMarkdown("说明", [complete, failed, missing]);
   assert.match(markdown, /尺寸 3000 K – E27/);
   assert.match(markdown, /Größe 3000 K – E27/);
   assert.match(markdown, /第 2 页 · 翻译失败/);
   assert.match(markdown, /> 此页尚未完成校对或识别/);
-  const text = translatedTextExport([complete, failed, missing], true);
+  const text = translatedTextExport([complete, failed, missing]);
   assert.match(text, /尺寸 3000 K – E27/);
   assert.match(text, /第 2 页 · 翻译失败/);
   assert.match(text, /第 3 页 · 待识别/);

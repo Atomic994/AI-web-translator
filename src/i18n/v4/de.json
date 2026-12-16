@@ -1,0 +1,47 @@
+{
+  "camera": {
+    "take": "Foto aufnehmen",
+    "gallery": "Foto auswählen",
+    "preview": "Fotovorschau",
+    "remove": "Foto entfernen",
+    "decoding": "Foto wird auf diesem Gerät geöffnet…",
+    "rotate": "Um 90° drehen",
+    "crop": "Zuschneiden",
+    "reset": "Ganzes Foto verwenden",
+    "adjust": "Zuschneideränder anpassen",
+    "left": "Links",
+    "right": "Rechts",
+    "top": "Spitze",
+    "bottom": "Unten",
+    "language": "OCR-Sprache",
+    "read": "Text erkennen",
+    "loading": "OCR-Ressourcen werden geladen…",
+    "stop": "Erkennung stoppen",
+    "recognizing": "Text wird erkannt… {{percent}}%",
+    "proofread": "Überprüfen und bearbeiten Sie den Ausgangstext vor der Übersetzung.",
+    "lowConfidence": "Einige Texte sind möglicherweise ungenau. Überprüfen Sie das Ergebnis oder machen Sie ein schärferes Foto.",
+    "errors": {
+      "file_size": "Wählen Sie ein Foto zwischen 1 Byte und 8 MiB.",
+      "image_dimensions": "Wählen Sie ein Foto mit weniger als 12 Megapixeln und höchstens 6000 Pixeln an beiden Rändern.",
+      "invalid_image": "Dieses Bild konnte nicht geöffnet werden. Versuchen Sie es mit einem Standbild im JPG-, PNG- oder WebP-Format.",
+      "preview_failed": "Die Vorschau konnte nicht angezeigt werden. Versuchen Sie es mit einem kleineren Foto oder geben Sie den Text manuell ein.",
+      "photo_prepare_failed": "Dieses Bild konnte nicht für die Erkennung vorbereitet werden. Schneiden Sie es auf einen kleineren Bereich zu oder geben Sie den Text manuell ein.",
+      "open_timeout": "Beim Öffnen des Fotos ist eine Zeitüberschreitung aufgetreten. Versuchen Sie es mit einem kleineren Foto oder öffnen Sie es erneut aus Ihrer Fotobibliothek.",
+      "animated_image": "Wählen Sie ein Standbild oder machen Sie einen Screenshot des Rahmens.",
+      "heic_image": "HEIC oder HEIF konnten nicht geöffnet werden. Wählen Sie JPG, PNG oder WebP oder versuchen Sie es mit einem Screenshot.",
+      "no_file_text": "Es wurde kein lesbarer Text gefunden. Versuchen Sie es mit einem schärferen Foto, einer anderen OCR-Sprache oder geben Sie den Text manuell ein.",
+      "document_too_long": "Es wurde zu viel Text gefunden. Wählen Sie eine kleinere Ernte aus.",
+      "timeout": "Zeitüberschreitung bei der lokalen Texterkennung. Versuchen Sie es mit einem kleineren Ausschnitt oder stellen Sie die Verbindung erneut her, um OCR-Ressourcen zu laden.",
+      "ocr_language_assets": "Die OCR-Sprachdaten konnten nicht geladen werden. Überprüfen Sie Ihre Verbindung, versuchen Sie es mit einer anderen Sprache oder geben Sie den Text manuell ein.",
+      "ocr_assets": "OCR konnte nicht gestartet oder beendet werden. Überprüfen Sie Ihre Verbindung, versuchen Sie es erneut oder geben Sie den Text manuell ein.",
+      "stopped": "Die Texterkennung wurde gestoppt."
+    }
+  },
+  "copy": {
+    "translation": "Übersetzung kopieren",
+    "source": "Original kopieren",
+    "done": "Kopiert",
+    "failed": "Konnte nicht kopiert werden. Wählen Sie den Text aus und verwenden Sie den Kopierbefehl Ihres Geräts."
+  },
+  "retranslate": "Nochmals übersetzen"
+}

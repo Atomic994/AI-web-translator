@@ -7,6 +7,7 @@ import BrandMark from "@/components/common/BrandMark";
 import type { PublicSite } from "../../../shared/loginBackground";
 import { brand, siteTitle } from "../../../shared/brand";
 import LoginBackdrop from "./LoginBackdrop";
+import { label } from "@/i18n/ui";
 
 export default function AuthShell({ site, loadImage, children }: { site?: PublicSite; loadImage?: boolean; children?: ReactNode }) {
   const { i18n } = useTranslation();
@@ -20,7 +21,7 @@ export default function AuthShell({ site, loadImage, children }: { site?: Public
           <span className="auth-brand-icon"><BrandMark size={26} /></span>
           <span>{siteTitle(site?.name, i18n.language)}</span>
         </Link>
-        <p className="muted auth-subtitle">{i18n.language?.startsWith("zh") ? brand.chineseSubtitle : brand.englishSubtitle}</p>
+        <p className="muted auth-subtitle">{label(brand.chineseSubtitle, brand.englishSubtitle)}</p>
         {children}
       </div>
     </div>

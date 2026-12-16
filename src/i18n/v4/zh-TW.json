@@ -1,0 +1,47 @@
+{
+  "camera": {
+    "take": "拍照",
+    "gallery": "選擇照片",
+    "preview": "原圖預覽",
+    "remove": "移除照片",
+    "decoding": "正在本機開啟照片…",
+    "rotate": "旋轉 90°",
+    "crop": "裁切",
+    "reset": "使用全圖",
+    "adjust": "調整裁切邊界",
+    "left": "左側",
+    "right": "右側",
+    "top": "上方",
+    "bottom": "下方",
+    "language": "識別語言",
+    "read": "辨識文字",
+    "loading": "正在載入文字辨識資源…",
+    "stop": "停止辨識",
+    "recognizing": "正在辨識文字… {{percent}}%",
+    "proofread": "請檢查和編輯原文，再點選翻譯。",
+    "lowConfidence": "部分文字可能辨識不准。請校對原文，或拍一張更清楚的照片。",
+    "errors": {
+      "file_size": "請選擇不超過 8 MiB 的非空白圖片。",
+      "image_dimensions": "請選擇不超過 1,200 萬像素、長邊不超過 6,000 像素的圖片。",
+      "invalid_image": "無法開啟圖片，請嘗試靜態 JPG、PNG 或 WebP。",
+      "preview_failed": "無法顯示預覽。請試試更小的照片，或手動輸入文字。",
+      "photo_prepare_failed": "無法準備待辨識的圖片。請縮小裁切區域，或手動輸入文字。",
+      "open_timeout": "打開照片超時。請試試更小的照片，或從相簿重新選擇。",
+      "animated_image": "請選擇靜態圖片，或截取需要辨識的一格。",
+      "heic_image": "無法開啟 HEIC 或 HEIF。請選擇 JPG、PNG、WebP，或用截圖重試。",
+      "no_file_text": "沒有辨識到可讀文字。請試試更清晰的照片、切換識別語言或手動輸入。",
+      "document_too_long": "辨識文字過多，請縮小裁切範圍。",
+      "timeout": "本地識別逾時，請縮小裁切範圍，或連網重新載入識別資源。",
+      "ocr_language_assets": "無法載入識別語言包。請檢查網路、換一種辨識語言，或手動輸入文字。",
+      "ocr_assets": "文字辨識未能完成。請檢查網路後重試，或手動輸入文字。",
+      "stopped": "已停止文字辨識。"
+    }
+  },
+  "copy": {
+    "translation": "複製譯文",
+    "source": "複製原文",
+    "done": "已複製",
+    "failed": "複製失敗。請選取文字後使用設備的複製指令。"
+  },
+  "retranslate": "重新翻譯"
+}

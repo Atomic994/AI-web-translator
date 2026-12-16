@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { Monitor, Puzzle } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { label } from "@/i18n/ui";
+import { HelpHint } from "@/components/common/HelpHint";
 import { useSession } from "@/features/auth/session";
 import { api, humanError } from "@/lib/api";
 
@@ -17,7 +19,7 @@ export default function ExtensionPage() {
   const { hash } = useLocation();
   const { user } = useSession();
   const chinese = i18n.language?.startsWith("zh") ?? false;
-  const l = (zh: string, en: string) => chinese ? zh : en;
+  const l = label;
   const pair = pairingId(hash);
   const [devices, setDevices] = useState<Devices>();
   const [approval, setApproval] = useState<{ id: string; expiresAt: number }>();
@@ -52,9 +54,15 @@ export default function ExtensionPage() {
 
   const date = (time: number) => new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" }).format(time);
   return <section className="page-stack narrow">
-    <h1>{l("译桌网页翻译", "TransStack Web Translation")}</h1>
-    <p className="muted">{l("扩展在当前网页显示所选文字或正文的译文。安装后，在扩展设置中填写本站地址并发起配对。",
-      "The extension displays translations of selected text or article paragraphs on the current page. After installing it, enter this site's address in the extension and start pairing.")}</p>
+    <div className="heading-with-help">
+      <h1>{l("译桌网页翻译", "TransStack Web Translation")}</h1>
+      <HelpHint
+        label={l("查看扩展配对说明", "About extension pairing")}
+        summary={l("安装扩展后填写本站地址并发起配对；仅主动翻译时发送文字。", "Install the extension, enter this site address and start pairing; text is sent only when you ask for a translation.")}>
+        <p>{l("扩展会在当前网页显示所选文字或正文段落的译文。", "The extension displays translations of selected text or article paragraphs on the current page.")}</p>
+        <p>{l("相关文字会发送到本站，再由本站交给所选模型；扩展翻译不写入云端历史。", "Relevant text is sent to this site and then passed to the selected model; extension translations are excluded from cloud history.")}</p>
+      </HelpHint>
+    </div>
     <p><code>{window.location.origin}</code></p>
     {error && <p className="notice error" role="alert">{error}</p>}
     {!devices && !error && <p role="status">{l("正在读取设备…", "Loading devices…")}</p>}
@@ -82,7 +90,5 @@ export default function ExtensionPage() {
       </div>)}
       <button type="button" className="self-start" disabled={busy} onClick={() => { setError(""); retry(value => value + 1); }}>{l("刷新设备", "Refresh devices")}</button>
     </div>
-    <p className="muted">{l("扩展仅在你主动翻译时把相关文字发送到本站，本站将文字交给所选模型。扩展翻译不会写入云端历史。",
-      "The extension sends text to this site only when you request a translation. The site passes the text to the selected model. Extension translations are excluded from cloud history.")}</p>
   </section>;
 }

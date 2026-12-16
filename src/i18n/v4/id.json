@@ -1,0 +1,47 @@
+{
+  "camera": {
+    "take": "Ambil foto",
+    "gallery": "Pilih foto",
+    "preview": "Pratinjau foto",
+    "remove": "Hapus foto",
+    "decoding": "Membuka foto di perangkat ini…",
+    "rotate": "Putar 90°",
+    "crop": "Pangkas",
+    "reset": "Gunakan seluruh foto",
+    "adjust": "Sesuaikan tepi pangkas",
+    "left": "Kiri",
+    "right": "Benar",
+    "top": "Atas",
+    "bottom": "Dasar",
+    "language": "Bahasa OCR",
+    "read": "Kenali teks",
+    "loading": "Memuat sumber daya OCR…",
+    "stop": "Hentikan pengenalan",
+    "recognizing": "Mengenali teks… {{percent}}%",
+    "proofread": "Periksa dan edit teks sumber sebelum menerjemahkan.",
+    "lowConfidence": "Beberapa teks mungkin tidak akurat. Periksa hasilnya atau ambil foto yang lebih tajam.",
+    "errors": {
+      "file_size": "Pilih foto antara 1 byte dan 8 MiB.",
+      "image_dimensions": "Pilih foto di bawah 12 megapiksel dan maksimal 6000 piksel di kedua sisinya.",
+      "invalid_image": "Tidak dapat membuka gambar ini. Coba gambar diam JPG, PNG, atau WebP.",
+      "preview_failed": "Tidak dapat menampilkan pratinjau. Coba foto yang lebih kecil atau masukkan teks secara manual.",
+      "photo_prepare_failed": "Tidak dapat mempersiapkan gambar ini untuk dikenali. Pangkas ke area yang lebih kecil atau masukkan teks secara manual.",
+      "open_timeout": "Waktu pembukaan foto telah habis. Coba foto yang lebih kecil atau buka kembali dari perpustakaan foto Anda.",
+      "animated_image": "Pilih gambar diam atau ambil tangkapan layar dari bingkai.",
+      "heic_image": "HEIC atau HEIF tidak dapat dibuka. Pilih JPG, PNG atau WebP, atau coba tangkapan layar.",
+      "no_file_text": "Tidak ditemukan teks yang dapat dibaca. Coba foto yang lebih tajam, bahasa OCR lain, atau masukkan teks secara manual.",
+      "document_too_long": "Terlalu banyak teks yang ditemukan. Pilih potongan yang lebih kecil.",
+      "timeout": "Waktu pengenalan teks lokal telah habis. Coba pangkas lebih kecil atau sambungkan kembali untuk memuat sumber daya OCR.",
+      "ocr_language_assets": "Tidak dapat memuat data bahasa OCR. Periksa koneksi Anda, coba bahasa lain, atau masukkan teks secara manual.",
+      "ocr_assets": "OCR tidak dapat memulai atau menyelesaikan. Periksa koneksi Anda, coba lagi, atau masukkan teks secara manual.",
+      "stopped": "Pengenalan teks berhenti."
+    }
+  },
+  "copy": {
+    "translation": "Salin terjemahan",
+    "source": "Salin sumber",
+    "done": "Disalin",
+    "failed": "Tidak dapat menyalin. Pilih teks dan gunakan perintah salin perangkat Anda."
+  },
+  "retranslate": "Terjemahkan lagi"
+}

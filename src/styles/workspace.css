@@ -89,16 +89,18 @@
   pointer-events: none;
 }
 .account-menu {
-  width: var(--radix-dropdown-menu-trigger-width);
-  max-width: calc(100vw - 20px);
+  width: max-content;
+  min-width: var(--radix-dropdown-menu-trigger-width, 0px);
+  max-width: min(320px, calc(100vw - 20px));
   border-radius: 12px;
   padding: 5px;
-  overflow-wrap: anywhere;
+  overflow-wrap: normal;
 }
-.account-menu-label { display: grid; gap: 3px; padding: 9px 11px; }
-.account-menu-label span { color: var(--muted-foreground); font-size: .8rem; }
+.account-menu-label { display: grid; gap: 3px; padding: 9px 11px; min-width: 0; }
+.account-menu-label strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.account-menu-label span { color: var(--muted-foreground); font-size: .8rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .account-menu-divider { height: 1px; background: var(--border); margin-block: 3px; }
-.account-menu-item { display: flex; align-items: center; gap: 9px; min-height: 42px; padding: 8px 11px; border-radius: 7px; cursor: pointer; }
+.account-menu-item { display: flex; align-items: center; gap: 9px; min-height: 42px; padding: 8px 11px; border-radius: 7px; cursor: pointer; white-space: nowrap; }
 .account-menu-item svg { flex: none; }
 .account-menu-item[data-highlighted] { color: var(--primary); background: var(--accent); outline: none; }
 .workspace-main { padding-block-start: 26px; padding-block-end: max(26px, env(safe-area-inset-bottom)); }

@@ -1,7 +1,9 @@
+import { label, labelFill } from "@/i18n/ui";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import { localEdition } from "@/deployment";
+import { HelpButton, HelpHint } from "@/components/common/HelpHint";
 import { ApiError, humanError } from "@/lib/api";
 import { createRequestId } from "@/lib/requestId";
 import { requestTranslation } from "@/features/translate/services/requestTranslation";
@@ -74,10 +76,10 @@ function failureCode(error: unknown) {
   return "ocr_upstream_error";
 }
 
-function ocrStrategyLabel(strategy: PdfOcrStrategy, chinese: boolean) {
-  if (strategy === "api_only") return chinese ? "仅 OCR API" : "OCR API only";
-  if (strategy === "fallback") return chinese ? "OCR API 优先，AI 兜底" : "OCR API first, AI fallback";
-  return chinese ? "OCR API + AI 双识别复核" : "OCR API + AI two-pass check";
+function ocrStrategyLabel(strategy: PdfOcrStrategy) {
+  if (strategy === "api_only") return label("仅 OCR API", "OCR API only");
+  if (strategy === "fallback") return label("OCR API 优先，AI 兜底", "OCR API first, AI fallback");
+  return label("OCR API + AI 双识别复核", "OCR API + AI two-pass check");
 }
 
 function ocrErrorMessage(error: unknown, chinese: boolean) {
@@ -97,7 +99,7 @@ function fileErrorMessage(error: unknown, chinese: boolean) {
     file_size: ["PDF 为空或超过 10 MiB。", "The PDF is empty or exceeds 10 MiB."],
   };
   const message = messages[code];
-  return message ? (chinese ? message[0] : message[1]) : (chinese ? "处理 PDF 时失败，请重试。" : "PDF processing failed. Try again.");
+  return message ? label(message[0], message[1]) : label("处理 PDF 时失败，请重试。", "PDF processing failed. Try again.");
 }
 
 function pageTone(page: PdfPageState) {
@@ -108,16 +110,16 @@ function pageTone(page: PdfPageState) {
   return "attention";
 }
 
-function printMissing(paragraph: PdfParagraph, pageNumber: number, chinese: boolean) {
+function printMissing(paragraph: PdfParagraph, pageNumber: number) {
   if (paragraph.translationState === "done" && paragraph.translation.trim()) return undefined;
-  return chinese ? `［第 ${pageNumber} 页 · 译文缺失］` : `[Page ${pageNumber} · translation missing]`;
+  return labelFill("［第 {page} 页 · 译文缺失］", "[Page {page} · translation missing]", { page: pageNumber });
 }
 
 export default function PdfWorkspace({
   file, filename, chinese, catalog, modelId, sourceLanguage, targetLanguage,
   onModelChange, onSourceChange, onTargetChange, refreshCatalog,
 }: Props) {
-  const l = (cn: string, en: string) => chinese ? cn : en;
+  const l = label;
   const documentRef = useRef<Awaited<ReturnType<typeof openPdf>> | null>(null);
   const ocrTask = useRef<AbortController | null>(null);
   const translationTask = useRef<AbortController | null>(null);
@@ -716,13 +718,10 @@ export default function PdfWorkspace({
       }
     }
     if (completed) {
-      let message = l(`已收到 ${completed} 页识别结果，请逐页校对并采用后再翻译。`,
-        `Received ${completed} recognized pages. Proofread and adopt each page before translating.`);
-      if (fallbackUsed) message += " " + l(`其中 ${fallbackUsed} 页由 AI 兜底。`, `${fallbackUsed} page(s) used AI fallback.`);
-      if (differences) message += " " + l(`有 ${differences} 页两种 OCR 结果不一致，已标为疑难并保留 AI 复核文本。`,
-        `${differences} page(s) differed between the two OCRs and were marked uncertain with the AI result kept for comparison.`);
-      if (unverified) message += " " + l(`有 ${unverified} 页 AI 复核未成功，保留 OCR API 结果。`,
-        `${unverified} page(s) could not be AI-verified; OCR API results were kept.`);
+      let message = labelFill("已收到 {count} 页识别结果，请逐页校对并采用后再翻译。", "Received {count} recognized pages. Proofread and adopt each page before translating.", { count: completed });
+      if (fallbackUsed) message += " " + labelFill("其中 {count} 页由 AI 兜底。", "{count} page(s) used AI fallback.", { count: fallbackUsed });
+      if (differences) message += " " + labelFill("有 {count} 页两种 OCR 结果不一致，已标为疑难并保留 AI 复核文本。", "{count} page(s) differed between the two OCRs and were marked uncertain with the AI result kept for comparison.", { count: differences });
+      if (unverified) message += " " + labelFill("有 {count} 页 AI 复核未成功，保留 OCR API 结果。", "{count} page(s) could not be AI-verified; OCR API results were kept.", { count: unverified });
       setNotice(message);
     } else if (firstError) {
       setNotice(humanError(new ApiError(502, firstError), chinese));
@@ -777,8 +776,7 @@ export default function PdfWorkspace({
       }
       if (controller.signal.aborted) setNotice(l("云端识别已停止。已完成页保留，未完成页需要你再次确认后才会重试。",
         "Cloud OCR stopped. Completed pages are kept; unfinished pages are retried only after you confirm again."));
-      else if (completed) setNotice(l(`已收到 ${completed} 页识别结果，请逐页校对并采用后再翻译。`,
-        `Received ${completed} recognized pages. Proofread and adopt each page before translating.`));
+      else if (completed) setNotice(labelFill("已收到 {count} 页识别结果，请逐页校对并采用后再翻译。", "Received {count} recognized pages. Proofread and adopt each page before translating.", { count: completed }));
     } finally {
       if (ocrTask.current === controller) {
         ocrTask.current = null;
@@ -904,17 +902,31 @@ export default function PdfWorkspace({
   </div>;
 
   if (loading) return <div className="surface settings-card pdf-workspace" role="status">
-    <strong>{l("正在本机检查文字层与页图…", "Inspecting text layers and page images locally…")}</strong>
-    <p className="muted">{inspection.total ? `${inspection.current} / ${inspection.total}` : l("只读取结构，不会调用 OCR 或模型。", "Structure is inspected locally without OCR or model calls.")}</p>
+    <div className="heading-with-help">
+      <strong>{l("正在本机检查文字层与页图…", "Inspecting text layers and page images locally…")}</strong>
+      {!inspection.total && <HelpHint
+        label={l("查看本地检查说明", "About local inspection")}
+        summary={l("只读取结构，不调用 OCR 或模型。", "Structure is inspected locally without OCR or model calls.")}>
+        <p>{l("检查与页图渲染都在当前设备完成，不会上传 PDF 或调用任何模型。",
+          "Inspection and page rendering happen on this device without uploading the PDF or calling any model.")}</p>
+      </HelpHint>}
+    </div>
+    {inspection.total && <p className="muted">{inspection.current} / {inspection.total}</p>}
     <progress max={inspection.total || undefined} value={inspection.current || undefined} />
   </div>;
 
   return <div className="pdf-workspace">
     <div className="surface settings-card pdf-intro">
       <div>
-        <strong>{l(`${pages.length} 页已在本机分类`, `${pages.length} pages classified locally`)}</strong>
-        <p className="muted">{l("打开与分类阶段没有调用识别或翻译。文字层可直接校对；扫描页可统一使用当前 OCR API、AI OCR 或本机离线识别。",
-          "Opening and classification made no recognition or translation calls. Text layers are ready; scanned pages can use the current OCR API, AI OCR or local offline OCR.")}</p>
+        <div className="heading-with-help">
+          <strong>{labelFill("{count} 页已在本机分类", "{count} pages classified locally", { count: pages.length })}</strong>
+          <HelpHint
+            label={l("查看 PDF 分类说明", "About PDF classification")}
+            summary={l("本机分类，未调用识别或翻译。", "Classified locally without recognition or translation calls.")}>
+            <p>{l("文字层可直接校对；扫描页可使用当前 OCR API、AI OCR 或本机离线识别。",
+              "Text layers are ready to proofread; scanned pages can use the current OCR API, AI OCR or local offline OCR.")}</p>
+          </HelpHint>
+        </div>
       </div>
       <div className="pdf-page-selection">
         <span>{selected.size} {l("页已选择", "pages selected")}</span>
@@ -933,48 +945,76 @@ export default function PdfWorkspace({
 
     <nav className="pdf-page-nav" aria-label={l("PDF 页面", "PDF pages")}>
       {pages.map(page => <button type="button" key={page.number} className={`pdf-page-chip ${pageTone(page)}`}
-        aria-current={page.number === current ? "page" : undefined} aria-label={`${l("第", "Page")} ${page.number}: ${pageStatusLabel(page, chinese)}`}
+        aria-current={page.number === current ? "page" : undefined} aria-label={`${labelFill("第 {page} 页", "Page {page}", { page: page.number })}: ${pageStatusLabel(page)}`}
         onClick={() => setCurrent(page.number)}>
-        <span>{page.number}</span><small>{pageStatusLabel(page, chinese)}</small>
+        <span>{page.number}</span><small>{pageStatusLabel(page)}</small>
       </button>)}
     </nav>
 
     <section className="surface settings-card pdf-ocr-panel" aria-labelledby="pdf-ocr-heading">
-      <h2 id="pdf-ocr-heading">{l("扫描页识别", "Recognize scanned pages")}</h2>
-      <p className="muted">{l("只会处理所选且待识别/失败的页。OCR API 始终使用「设置 → OCR 服务」中启用的当前服务商；识别策略也在那里统一设置。云端识别会在发送前展示页图并再次确认。",
-        "Only selected pages needing OCR or awaiting retry are processed. OCR API always uses the active provider under Settings → OCR services, where the recognition strategy is also configured. Cloud OCR previews page images and asks for confirmation before sending.")}
-        {" "}<Link to="/settings?section=ocr">{l("管理 OCR 服务", "Manage OCR services")}</Link></p>
+      <div className="pdf-ocr-head">
+        <div className="heading-with-help">
+          <h2 id="pdf-ocr-heading">{l("扫描页识别", "Recognize scanned pages")}</h2>
+          <HelpHint
+            label={l("查看扫描页识别说明", "About scanned-page recognition")}
+            summary={l("只处理所选待识别页，发送云端前会确认。", "Only selected pages needing OCR are processed, with confirmation before cloud upload.")}>
+            <p>{l("OCR API 始终使用「设置 → OCR 服务」中启用的当前服务商，识别策略也在那里统一设置。云端识别会在发送前展示页图并再次确认。",
+              "OCR API always uses the active provider under Settings → OCR services, where the recognition strategy is configured. Cloud OCR previews page images and asks for confirmation before sending.")}</p>
+          </HelpHint>
+        </div>
+        <Link to="/settings?section=ocr">{l("管理 OCR 服务", "Manage OCR services")}</Link>
+      </div>
       <div className="pdf-method-grid" role="radiogroup" aria-label={l("识别路线", "Recognition route")}>
-        <label className={method === "api" ? "pdf-method selected" : "pdf-method"}>
-          <input type="radio" name="pdf-ocr-method" value="api" checked={method === "api"} disabled={!apiAvailable}
-            aria-label={l("OCR API", "OCR API")}
-            onChange={() => { methodChosen.current = true; setMethod("api"); }} />
-          <strong>{l("OCR API", "OCR API")}</strong>
+        <div className={method === "api" ? "pdf-method selected" : "pdf-method"}>
+          <div className="pdf-method-head">
+            <label className="pdf-method-choice">
+              <input type="radio" name="pdf-ocr-method" value="api" checked={method === "api"} disabled={!apiAvailable}
+                aria-label={l("OCR API", "OCR API")}
+                onChange={() => { methodChosen.current = true; setMethod("api"); }} />
+              <strong>{l("OCR API", "OCR API")}</strong>
+            </label>
+            <HelpButton label={l("查看 OCR API 路线说明", "About the OCR API route")}>
+              <p>{l("OCR API 调用「设置 → OCR 服务」中当前启用的全站服务与识别策略；支持仅 API、AI 兜底和 AI 双识别复核。",
+                "OCR API uses the active site-wide service and strategy under Settings → OCR services, supporting API-only, AI fallback and two-pass verification.")}</p>
+            </HelpButton>
+          </div>
           <small>{apiAvailable && activeCapability
-            ? l(`当前全站服务：${activeCapability.provider} · ${ocrStrategyLabel(apiStrategy, true)}。`,
-              `Current site-wide service: ${activeCapability.provider} · ${ocrStrategyLabel(apiStrategy, false)}.`)
+            ? labelFill("当前：{provider} · {strategy}", "Current: {provider} · {strategy}", { provider: activeCapability.provider, strategy: ocrStrategyLabel(apiStrategy) })
             : activeCapability
-              ? `${humanError(new ApiError(403, apiReason), chinese)} ${l("请到设置 → OCR 服务修改。", "Update Settings → OCR services.")}`
-              : l("尚未配置。可在设置 → OCR 服务选择 Google、百度、PaddleOCR、Azure、OCR.Space 或 Mistral。",
-                "Not configured. Choose Google, Baidu, PaddleOCR, Azure, OCR.Space or Mistral under Settings → OCR services.")}</small>
-        </label>
-        <label className={method === "ai" ? "pdf-method selected" : "pdf-method"}>
-          <input type="radio" name="pdf-ocr-method" value="ai" checked={method === "ai"} disabled={!aiAvailable}
-            aria-label={l("AI OCR", "AI OCR")}
-            onChange={() => { methodChosen.current = true; setMethod("ai"); }} />
-          <strong>{l("AI OCR", "AI OCR")}</strong>
-          <small>{aiAvailable ? l(`视觉模型：${aiModel?.displayName}。只做原文转录；发送前展示页图并确认。`,
-            `Vision model: ${aiModel?.displayName}. Transcription only; preview and confirm page images before sending.`)
+              ? humanError(new ApiError(403, apiReason), chinese)
+              : l("未配置 OCR 服务，可在设置中选择。", "No OCR service configured; choose one in Settings.")}</small>
+        </div>
+        <div className={method === "ai" ? "pdf-method selected" : "pdf-method"}>
+          <div className="pdf-method-head">
+            <label className="pdf-method-choice">
+              <input type="radio" name="pdf-ocr-method" value="ai" checked={method === "ai"} disabled={!aiAvailable}
+                aria-label={l("AI OCR", "AI OCR")}
+                onChange={() => { methodChosen.current = true; setMethod("ai"); }} />
+              <strong>{l("AI OCR", "AI OCR")}</strong>
+            </label>
+            <HelpButton label={l("查看 AI OCR 路线说明", "About the AI OCR route")}>
+              <p>{l("由支持图像的视觉模型只做原文转录，不翻译或总结。发送前会展示页图并再次确认，调用计入 AI OCR 页数额度。",
+                "A vision-capable model only transcribes the source text without translating or summarizing. Page images are previewed and confirmed before sending, and calls count toward AI OCR pages.")}</p>
+            </HelpButton>
+          </div>
+          <small>{aiAvailable ? labelFill("视觉模型：{model}", "Vision model: {model}", { model: aiModel?.displayName ?? "" })
             : humanError(new ApiError(400, aiReason ?? "vision_model_unavailable"), chinese)}</small>
-        </label>
-        <label className={method === "local" ? "pdf-method selected" : "pdf-method"}>
-          <input type="radio" name="pdf-ocr-method" value="local" checked={method === "local"}
-            aria-label={l("本机离线 OCR", "Local offline OCR")}
-            onChange={() => { methodChosen.current = true; setMethod("local"); }} />
-          <strong>{l("本机离线 OCR", "Local offline OCR")}</strong>
-          <small>{l("Tesseract.js 在此设备识别，页图不出网；准确率通常低于云端 OCR API，仅按需加载。",
-            "Tesseract.js runs on this device without uploading images; accuracy is usually below cloud OCR APIs and assets load only on demand.")}</small>
-        </label>
+        </div>
+        <div className={method === "local" ? "pdf-method selected" : "pdf-method"}>
+          <div className="pdf-method-head">
+            <label className="pdf-method-choice">
+              <input type="radio" name="pdf-ocr-method" value="local" checked={method === "local"}
+                aria-label={l("本机离线 OCR", "Local offline OCR")}
+                onChange={() => { methodChosen.current = true; setMethod("local"); }} />
+              <strong>{l("本机离线 OCR", "Local offline OCR")}</strong>
+            </label>
+            <HelpButton label={l("查看本机离线 OCR 说明", "About local offline OCR")}>
+              <p>{l("Tesseract.js 在当前设备识别，页图不出网，语言包和引擎按需加载。旋转、小字号、多栏、表格和手写场景的准确率通常低于云端 OCR API，结果仍需校对。",
+                "Tesseract.js runs on this device without uploading images, loading its engine and language data only on demand. Accuracy is usually lower than cloud OCR APIs on rotation, small text, multi-column layouts, tables and handwriting.")}</p>
+            </HelpButton>
+          </div>
+          <small>{l("Tesseract.js 本机识别，页图不出网。", "Tesseract.js runs locally; images stay on this device.")}</small>
+        </div>
       </div>
       <div className="control-row pdf-ocr-controls">
         <label>{l("识别语言", "OCR language")}<select value={ocrLanguage} onChange={event => setOcrLanguage(event.target.value)} disabled={busy}>
@@ -984,8 +1024,7 @@ export default function PdfWorkspace({
           </option>)}
         </select></label>
         {method === "api" && activeCapability && <span className="muted">
-          {l(`服务：${activeCapability.provider} · 策略：${ocrStrategyLabel(apiStrategy, true)}（在设置中修改）`,
-            `Provider: ${activeCapability.provider} · Strategy: ${ocrStrategyLabel(apiStrategy, false)} (change in Settings)`)}
+          {labelFill("服务：{provider} · 策略：{strategy}（在设置中修改）", "Provider: {provider} · Strategy: {strategy} (change in Settings)", { provider: activeCapability.provider, strategy: ocrStrategyLabel(apiStrategy) })}
         </span>}
         {(method === "ai" || method === "api" && apiStrategy !== "api_only")
           && <label>{method === "ai" ? l("视觉模型", "Vision model") : l("AI 兜底 / 复核模型", "AI fallback / verification model")}
@@ -996,12 +1035,11 @@ export default function PdfWorkspace({
         </select></label>}
         {method === "api" && activeCapability && <span className="muted">
           {activeCapability.dailyLimit === null ? l("不设本地日额度", "No local daily quota")
-            : l(`OCR API 剩余 ${activeCapability.remaining ?? "?"} / ${activeCapability.dailyLimit} 页`,
-              `${activeCapability.remaining ?? "?"} / ${activeCapability.dailyLimit} OCR API pages remaining`)}
+            : labelFill("OCR API 剩余 {remaining} / {total} 页", "{remaining} / {total} OCR API pages remaining", { remaining: activeCapability.remaining ?? "?", total: activeCapability.dailyLimit })}
         </span>}
         {method === "ai" && capabilities?.ai && <span className="muted">
           {capabilities.ai.dailyLimit === null ? l("不设本地日额度", "No local daily quota")
-            : l(`剩余 ${capabilities.ai.remaining ?? "?"} / ${capabilities.ai.dailyLimit} 页`, `${capabilities.ai.remaining ?? "?"} / ${capabilities.ai.dailyLimit} pages remaining`)}
+            : labelFill("剩余 {remaining} / {total} 页", "{remaining} / {total} pages remaining", { remaining: capabilities.ai.remaining ?? "?", total: capabilities.ai.dailyLimit })}
         </span>}
         {ocrBusy ? <button className="primary" type="button" onClick={stopCurrent}>{l("停止", "Stop")}</button>
           : <button className="primary" type="button" disabled={!pages.some(page => selected.has(page.number) && page.kind === "needs_ocr" && page.ocrStatus !== "recognized")}
@@ -1014,9 +1052,9 @@ export default function PdfWorkspace({
 
     {currentPage && <div className="pdf-work-grid">
       <aside className="surface settings-card pdf-preview">
-        <div className="pdf-preview-head"><strong>{l("第", "Page")} {currentPage.number}</strong>
+        <div className="pdf-preview-head"><strong>{labelFill("第 {page} 页", "Page {page}", { page: currentPage.number })}</strong>
           <span>{currentPage.width.toFixed(0)} × {currentPage.height.toFixed(0)} · {currentPage.rotation}°</span></div>
-        {preview ? <img src={preview} alt={l(`第 ${currentPage.number} 页预览`, `Page ${currentPage.number} preview`)} />
+        {preview ? <img src={preview} alt={labelFill("第 {page} 页预览", "Page {page} preview", { page: currentPage.number })} />
           : <div className="pdf-preview-loading" role="status">{l("渲染本地预览…", "Rendering local preview…")}</div>}
         <div className="control-row">
           <button type="button" disabled={busy} onClick={rotateCurrent}>{l("顺时针旋转 90°", "Rotate 90° clockwise")}</button>
@@ -1025,9 +1063,9 @@ export default function PdfWorkspace({
         </div>
       </aside>
 
-      <section className="surface settings-card pdf-page-editor" aria-label={l(`第 ${currentPage.number} 页校对`, `Page ${currentPage.number} proofreading`)}>
+      <section className="surface settings-card pdf-page-editor" aria-label={labelFill("第 {page} 页校对", "Page {page} proofreading", { page: currentPage.number })}>
         <div className="pdf-editor-heading">
-          <div><strong>{l("页型", "Page type")}：{pageStatusLabel(currentPage, chinese)}</strong>
+          <div><strong>{l("页型", "Page type")}：{pageStatusLabel(currentPage)}</strong>
             <p className="muted">{currentPage.manual ? l("已由你手动覆盖自动判断。", "Automatically classified, then overridden by you.")
               : currentPage.reason === "usable_text" ? l("检测到可用文字层，可直接校对。", "Usable text layer detected and ready to proofread.")
                 : currentPage.reason === "blank" ? l("没有文字层或页图，作为空白页跳过。", "No text layer or page image; skipped as blank.")
@@ -1055,7 +1093,7 @@ export default function PdfWorkspace({
             : l("此页没有文字。你可以手动添加段落。", "This page has no text. You can add a paragraph manually.")}</p>}
           {currentPage.paragraphs.map((paragraph, index) => <article className={`pdf-paragraph ${paragraph.uncertain ? "uncertain" : ""}`} key={paragraph.id}>
             <div className="pdf-paragraph-meta">
-              <span>{index + 1} · {sourceLabel(paragraph.source, chinese, currentPage.ocrProvider)}</span>
+              <span>{index + 1} · {sourceLabel(paragraph.source, currentPage.ocrProvider)}</span>
               {paragraph.confidence !== null && <span>{Math.round(paragraph.confidence * 100)}%</span>}
               {paragraph.bbox && <span>bbox {Math.round(paragraph.bbox.x)}, {Math.round(paragraph.bbox.y)}</span>}
               <label className="check"><input type="checkbox" checked={paragraph.uncertain} disabled={busy}
@@ -1063,22 +1101,21 @@ export default function PdfWorkspace({
                 {l("疑难", "Uncertain")}</label>
               <button type="button" disabled={busy} onClick={() => removeParagraph(currentPage.number, paragraph.id)}>{l("删除", "Remove")}</button>
             </div>
-            <textarea dir="auto" aria-label={l(`第 ${currentPage.number} 页第 ${index + 1} 段原文`, `Page ${currentPage.number} paragraph ${index + 1} source`)}
+            <textarea dir="auto" aria-label={labelFill("第 {page} 页第 {index} 段原文", "Page {page} paragraph {index} source", { page: currentPage.number, index: index + 1 })}
               value={paragraph.text} maxLength={MAX_OCR_PAGE_CHARS} disabled={busy}
               onChange={event => editParagraph(currentPage.number, paragraph.id, { text: event.target.value })} />
           </article>)}
         </div>
         {currentPage.ocrAlternative && <div className="pdf-ocr-alternative">
-          <strong>{l(`${currentPage.ocrAlternative.provider} 复核结果不一致`, `${currentPage.ocrAlternative.provider} verification differs`)}</strong>
+          <strong>{labelFill("{provider} 复核结果不一致", "{provider} verification differs", { provider: currentPage.ocrAlternative.provider })}</strong>
           <p className="muted">{l("当前保留 OCR API 原文并把本页标为疑难。可展开对照另一识别结果，或直接采用它。",
             "The OCR API text is kept and marked uncertain. Expand to compare the other result or adopt it.")}</p>
           <details>
-            <summary>{l(`查看 ${currentPage.ocrAlternative.provider} 结果（${currentPage.ocrAlternative.paragraphs.length} 段）`,
-              `View ${currentPage.ocrAlternative.provider} result (${currentPage.ocrAlternative.paragraphs.length} paragraphs)`)}</summary>
+            <summary>{labelFill("查看 {provider} 结果（{count} 段）", "View {provider} result ({count} paragraphs)", { provider: currentPage.ocrAlternative.provider, count: currentPage.ocrAlternative.paragraphs.length })}</summary>
             <ol>{currentPage.ocrAlternative.paragraphs.map(paragraph => <li key={paragraph.id} dir="auto">{paragraph.text}</li>)}</ol>
           </details>
           <button type="button" disabled={busy} onClick={() => adoptAlternative(currentPage.number)}>
-            {l(`采用 ${currentPage.ocrAlternative.provider} 结果`, `Adopt ${currentPage.ocrAlternative.provider} result`)}</button>
+            {labelFill("采用 {provider} 结果", "Adopt {provider} result", { provider: currentPage.ocrAlternative.provider })}</button>
         </div>}
         <div className="control-row">
           <button type="button" disabled={busy} onClick={addParagraph}>{l("添加段落", "Add paragraph")}</button>
@@ -1091,9 +1128,15 @@ export default function PdfWorkspace({
     </div>}
 
     <section className="surface settings-card pdf-translation-panel" aria-labelledby="pdf-translation-heading">
-      <h2 id="pdf-translation-heading">{l("校对翻译", "Proofread and translate")}</h2>
-      <p className="muted">{l("只有已采用页中的选中段落会发送到模型。识别与翻译分别确认；停止或失败后，已完成内容会保留。",
-        "Only selected paragraphs on adopted pages are sent to the model. Recognition and translation are confirmed separately; completed work survives stops and failures.")}</p>
+      <div className="heading-with-help">
+        <h2 id="pdf-translation-heading">{l("校对翻译", "Proofread and translate")}</h2>
+        <HelpHint
+          label={l("查看校对翻译说明", "About proofreading and translation")}
+          summary={l("仅发送已采用页的选中段落，识别与翻译分别确认。", "Only selected paragraphs on adopted pages are sent; recognition and translation are confirmed separately.")}>
+          <p>{l("停止或失败后，已完成的内容会保留。",
+            "Completed work is kept after a stop or failure.")}</p>
+        </HelpHint>
+      </div>
       <fieldset className="control-row" disabled={translating}>
         <label>{l("模型", "Model")}<select aria-label={l("PDF 翻译模型", "PDF translation model")} value={model?.id ?? ""} onChange={event => onModelChange(event.target.value)}>
           {!model && <option value="">{localEdition ? l("暂无直连模型", "No browser-connected models") : l("暂无公共模型", "No public models")}</option>}
@@ -1134,7 +1177,15 @@ export default function PdfWorkspace({
 
     <section className="surface settings-card pdf-reader" aria-labelledby="pdf-reader-heading">
       <div className="pdf-reader-heading">
-        <h2 id="pdf-reader-heading">{l("双语阅读与导出", "Bilingual reading and export")}</h2>
+        <div className="heading-with-help">
+          <h2 id="pdf-reader-heading">{l("双语阅读与导出", "Bilingual reading and export")}</h2>
+          <HelpHint
+            label={l("查看显示模式说明", "About display modes")}
+            summary={l("切换显示模式不请求模型，也不扣额度。", "Changing display mode makes no model calls and uses no quota.")}>
+            <p>{l("原文、双语和译文只读取当前会话中的同一份结果；未完成或失败页会保留明显标记。",
+              "Original, bilingual and translated views read the same session results; incomplete and failed pages remain visibly marked.")}</p>
+          </HelpHint>
+        </div>
         <div className="control-row" role="group" aria-label={l("显示模式", "Display mode")}>
           {(["original", "bilingual", "translation"] as const).map(value => {
             const label = value === "original" ? l("原文", "Original") : value === "bilingual" ? l("双语", "Bilingual") : l("译文", "Translation");
@@ -1143,15 +1194,13 @@ export default function PdfWorkspace({
           })}
         </div>
       </div>
-      <p className="muted">{l("切换显示模式只读取当前会话中的结果，不请求模型、不扣额度。未完成或失败页会保留明显标记。",
-        "Changing display mode only reads results in this session. It makes no model calls and uses no quota. Incomplete and failed pages remain visibly marked.")}</p>
       {currentPage && <div className={`pdf-reading-page mode-${displayMode}`}>
-        <h3>{l("第", "Page")} {currentPage.number}</h3>
+        <h3>{labelFill("第 {page} 页", "Page {page}", { page: currentPage.number })}</h3>
         {!pageIsReady(currentPage) && currentPage.kind !== "blank" && <p className="notice">
-          {l("此页尚未就绪：", "This page is not ready: ")}{pageStatusLabel(currentPage, chinese)}</p>}
+          {l("此页尚未就绪：", "This page is not ready: ")}{pageStatusLabel(currentPage)}</p>}
         {currentPage.paragraphs.map((paragraph, index) => <article className="pdf-reading-paragraph" key={paragraph.id}>
-          {displayMode !== "translation" && <div className="pdf-original"><span>{l("原文", "Original")} {index + 1}</span><p dir="auto">{paragraph.text}</p></div>}
-          {displayMode !== "original" && <div className="pdf-translation"><span>{l("译文", "Translation")} {index + 1}</span>
+          {displayMode !== "translation" && <div className="pdf-original"><span>{labelFill("原文 {index}", "Original {index}", { index: index + 1 })}</span><p dir="auto">{paragraph.text}</p></div>}
+          {displayMode !== "original" && <div className="pdf-translation"><span>{labelFill("译文 {index}", "Translation {index}", { index: index + 1 })}</span>
             {paragraph.translationState === "done" && paragraph.translation.trim()
               ? <p dir="auto">{paragraph.translation}</p>
               : <p className="pdf-missing">{paragraph.translationState === "failed" ? l("翻译失败，可明确重试。", "Translation failed; retry explicitly.")
@@ -1161,34 +1210,36 @@ export default function PdfWorkspace({
         </article>)}
       </div>}
       <div className="control-row pdf-export-actions">
-        <button type="button" disabled={!pages.length} onClick={() => downloadText(translatedTextExport(pages, chinese), textName)}>{l("导出 UTF-8", "Export UTF-8")}</button>
-        <button type="button" disabled={!pages.length} onClick={() => downloadText(bilingualMarkdown(title, pages, chinese), markdownName, "text/markdown;charset=utf-8")}>
+        <button type="button" disabled={!pages.length} onClick={() => downloadText(translatedTextExport(pages), textName)}>{l("导出 UTF-8", "Export UTF-8")}</button>
+        <button type="button" disabled={!pages.length} onClick={() => downloadText(bilingualMarkdown(title, pages), markdownName, "text/markdown;charset=utf-8")}>
           {l("导出双语 Markdown", "Export bilingual Markdown")}</button>
-        <button type="button" disabled={!pages.length} onClick={() => window.print()}>{l("打印 / 另存为双语 PDF", "Print / Save as bilingual PDF")}</button>
+        <span className="control-with-help">
+          <button type="button" disabled={!pages.length} onClick={() => window.print()}>{l("打印 / 另存为双语 PDF", "Print / Save as bilingual PDF")}</button>
+          <HelpHint
+            label={l("查看打印说明", "About printing")}
+            summary={l("打印使用重新排版的双语文档，不覆盖原文件。", "Printing uses a newly typeset bilingual document and never overwrites the original file.")}>
+            <p>{l("请在系统打印对话框选择“另存为 PDF”；缺失页和译文会明确标注。",
+              "Choose “Save as PDF” in the system print dialog; missing pages and translations are clearly marked.")}</p>
+          </HelpHint>
+        </span>
       </div>
-      <p className="muted">{l("打印使用重新排版的双语文档，请在系统打印对话框选择“另存为 PDF”。缺失页和译文会明确标注，不覆盖原文件。",
-        "Printing uses a newly typeset bilingual document. Choose “Save as PDF” in the system print dialog. Missing pages and translations are marked, and the original file is never overwritten.")}</p>
     </section>
 
     {cloudPending && <div className="pdf-confirm-backdrop" role="presentation">
       <section className="surface settings-card pdf-confirm" role="dialog" aria-modal="true" aria-labelledby="pdf-cloud-confirm">
         <h2 id="pdf-cloud-confirm">{l("确认发送页图", "Confirm page images to send")}</h2>
         <p>{cloudPending.method === "ai"
-          ? l(`将向 ${cloudPending.provider} 发送 ${cloudPending.images.length} 张选中页图，并计入 AI OCR 页数。`,
-            `Send ${cloudPending.images.length} selected page images to ${cloudPending.provider}, counted toward AI OCR pages.`)
+          ? labelFill("将向 {provider} 发送 {count} 张选中页图，并计入 AI OCR 页数。", "Send {count} selected page images to {provider}, counted toward AI OCR pages.", { provider: cloudPending.provider, count: cloudPending.images.length })
           : cloudPending.strategy === "api_only"
-            ? l(`将向当前 OCR 服务 ${cloudPending.provider} 发送 ${cloudPending.images.length} 张选中页图，可能消耗 ${cloudPending.images.length} 次 OCR 调用。`,
-              `Send ${cloudPending.images.length} selected page images to the current OCR service ${cloudPending.provider}, possibly consuming ${cloudPending.images.length} OCR calls.`)
+            ? labelFill("将向当前 OCR 服务 {provider} 发送 {count} 张选中页图，可能消耗 {count} 次 OCR 调用。", "Send {count} selected page images to the current OCR service {provider}, possibly consuming {count} OCR calls.", { provider: cloudPending.provider, count: cloudPending.images.length })
             : cloudPending.strategy === "fallback"
-              ? l(`将先向当前 OCR 服务 ${cloudPending.provider} 发送 ${cloudPending.images.length} 张选中页图；识别失败或为空的页会再发送给 ${cloudPending.aiModelName} 兜底一次。`,
-                `Send ${cloudPending.images.length} selected page images to the current OCR service ${cloudPending.provider} first; pages that fail or return no text will then be sent to ${cloudPending.aiModelName} once as AI fallback.`)
-              : l(`将向当前 OCR 服务 ${cloudPending.provider} 和 ${cloudPending.aiModelName} 各发送 ${cloudPending.images.length} 张选中页图，做两次识别与差异复核。`,
-                `Send ${cloudPending.images.length} selected page images to both the current OCR service ${cloudPending.provider} and ${cloudPending.aiModelName} for two-pass recognition and difference checks.`)}</p>
+              ? labelFill("将先向当前 OCR 服务 {provider} 发送 {count} 张选中页图；识别失败或为空的页会再发送给 {model} 兜底一次。", "Send {count} selected page images to the current OCR service {provider} first; pages that fail or return no text will then be sent to {model} once as AI fallback.", { provider: cloudPending.provider, count: cloudPending.images.length, model: cloudPending.aiModelName ?? "" })
+              : labelFill("将向当前 OCR 服务 {provider} 和 {model} 各发送 {count} 张选中页图，做两次识别与差异复核。", "Send {count} selected page images to both the current OCR service {provider} and {model} for two-pass recognition and difference checks.", { provider: cloudPending.provider, count: cloudPending.images.length, model: cloudPending.aiModelName ?? "" })}</p>
         <p className="muted">{l("只发送下方页图，不发送原始 PDF、文件名、路径或其他页。图片与结果仅在本页会话中保留，不写入译桌历史；第三方仍按其政策处理收到的请求。",
           "Only the page images below are sent: not the original PDF, filename, path or other pages. Images and results stay in this page session and are not written to TransStack history; the third party processes received requests under its own policy.")}</p>
         <div className="pdf-confirm-pages">{cloudPending.images.map(image => <figure key={image.pageNumber}>
-          <img src={image.dataUrl} alt={l(`待发送第 ${image.pageNumber} 页`, `Page ${image.pageNumber} to send`)} />
-          <figcaption>{l("第", "Page")} {image.pageNumber}</figcaption>
+          <img src={image.dataUrl} alt={labelFill("待发送第 {page} 页", "Page {page} to send", { page: image.pageNumber })} />
+          <figcaption>{labelFill("第 {page} 页", "Page {page}", { page: image.pageNumber })}</figcaption>
         </figure>)}</div>
         <dl className="pdf-confirm-meta">
           <div><dt>{l("提供方 / 模型", "Provider / model")}</dt><dd>
@@ -1196,7 +1247,7 @@ export default function PdfWorkspace({
               ? `${cloudPending.provider} + ${cloudPending.aiModelName}` : cloudPending.provider}
           </dd></div>
           {cloudPending.method === "api" && <div><dt>{l("识别策略", "OCR strategy")}</dt><dd>
-            {ocrStrategyLabel(cloudPending.strategy ?? "api_only", chinese)}
+            {ocrStrategyLabel(cloudPending.strategy ?? "api_only")}
           </dd></div>}
           <div><dt>{l("页数", "Pages")}</dt><dd>{cloudPending.images.length}</dd></div>
           <div><dt>{l("语言", "Language")}</dt><dd>{cloudPending.language}</dd></div>
@@ -1211,13 +1262,13 @@ export default function PdfWorkspace({
     {createPortal(<article className="pdf-print-document">
       <header><h1>{title}</h1><p>{l("译桌双语打印版 · 重新排版，不保留原 PDF 版式", "TransStack bilingual print edition · newly typeset, original PDF layout not preserved")}</p></header>
       {pages.map(page => <section className="pdf-print-page" key={page.number}>
-        <h2>{l("第", "Page")} {page.number}</h2>
+        <h2>{labelFill("第 {page} 页", "Page {page}", { page: page.number })}</h2>
         {page.kind === "blank" && <p>{l("空白页，已跳过。", "Blank page, skipped.")}</p>}
-        {page.kind !== "blank" && !pageIsReady(page) && <p className="pdf-missing">{l("此页尚未就绪：", "This page is not ready: ")}{pageStatusLabel(page, chinese)}</p>}
+        {page.kind !== "blank" && !pageIsReady(page) && <p className="pdf-missing">{l("此页尚未就绪：", "This page is not ready: ")}{pageStatusLabel(page)}</p>}
         {pageIsReady(page) && page.paragraphs.map((paragraph, index) => <div className="pdf-print-paragraph" key={paragraph.id}>
-          <div><h3>{l("原文", "Original")} {index + 1}</h3><p dir="auto">{paragraph.text}</p></div>
-          <div><h3>{l("译文", "Translation")} {index + 1}</h3>{paragraph.translationState === "done" && paragraph.translation.trim()
-            ? <p dir="auto">{paragraph.translation}</p> : <p className="pdf-missing">{printMissing(paragraph, page.number, chinese)}</p>}</div>
+          <div><h3>{labelFill("原文 {index}", "Original {index}", { index: index + 1 })}</h3><p dir="auto">{paragraph.text}</p></div>
+          <div><h3>{labelFill("译文 {index}", "Translation {index}", { index: index + 1 })}</h3>{paragraph.translationState === "done" && paragraph.translation.trim()
+            ? <p dir="auto">{paragraph.translation}</p> : <p className="pdf-missing">{printMissing(paragraph, page.number)}</p>}</div>
         </div>)}
       </section>)}
     </article>, document.body)}

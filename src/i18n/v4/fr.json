@@ -1,0 +1,47 @@
+{
+  "camera": {
+    "take": "Prendre une photo",
+    "gallery": "Choisir une photo",
+    "preview": "Aperçu de la photo",
+    "remove": "Supprimer la photo",
+    "decoding": "Ouverture de la photo sur cet appareil…",
+    "rotate": "Rotation à 90°",
+    "crop": "Recadrer",
+    "reset": "Utiliser la photo entière",
+    "adjust": "Ajuster les bords du recadrage",
+    "left": "Gauche",
+    "right": "Droite",
+    "top": "Haut",
+    "bottom": "Bas",
+    "language": "Langue OCR",
+    "read": "Reconnaître le texte",
+    "loading": "Chargement des ressources OCR…",
+    "stop": "Arrêter la reconnaissance",
+    "recognizing": "Reconnaissance du texte… {{percent}}%",
+    "proofread": "Vérifiez et modifiez le texte source avant de le traduire.",
+    "lowConfidence": "Certains textes peuvent être inexacts. Vérifiez le résultat ou prenez une photo plus nette.",
+    "errors": {
+      "file_size": "Choisissez une photo entre 1 octet et 8 Mo.",
+      "image_dimensions": "Choisissez une photo de moins de 12 mégapixels et d'au plus 6 000 pixels sur chaque bord.",
+      "invalid_image": "Impossible d'ouvrir cette image. Essayez une image fixe JPG, PNG ou WebP.",
+      "preview_failed": "Impossible d'afficher l'aperçu. Essayez une photo plus petite ou saisissez le texte manuellement.",
+      "photo_prepare_failed": "Impossible de préparer cette image pour la reconnaissance. Recadrez-le sur une zone plus petite ou saisissez le texte manuellement.",
+      "open_timeout": "L'ouverture de la photo a expiré. Essayez une photo plus petite ou rouvrez-la depuis votre photothèque.",
+      "animated_image": "Choisissez une image fixe ou prenez une capture d’écran du cadre.",
+      "heic_image": "HEIC ou HEIF n'a pas pu être ouvert. Choisissez un JPG, PNG ou WebP, ou essayez une capture d'écran.",
+      "no_file_text": "Aucun texte lisible n'a été trouvé. Essayez une photo plus nette, une autre langue OCR ou saisissez le texte manuellement.",
+      "document_too_long": "Trop de texte a été trouvé. Sélectionnez une récolte plus petite.",
+      "timeout": "La reconnaissance de texte locale a expiré. Essayez un recadrage plus petit ou reconnectez-vous pour charger les ressources OCR.",
+      "ocr_language_assets": "Impossible de charger les données de langue OCR. Vérifiez votre connexion, essayez une autre langue ou saisissez le texte manuellement.",
+      "ocr_assets": "L'OCR n'a pas pu démarrer ou se terminer. Vérifiez votre connexion, réessayez ou saisissez le texte manuellement.",
+      "stopped": "La reconnaissance de texte s'est arrêtée."
+    }
+  },
+  "copy": {
+    "translation": "Copier la traduction",
+    "source": "Copier la source",
+    "done": "Copié",
+    "failed": "Impossible de copier. Sélectionnez le texte et utilisez la commande de copie de votre appareil."
+  },
+  "retranslate": "Traduire à nouveau"
+}

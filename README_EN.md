@@ -6,7 +6,9 @@
 
 <p align="center">Multi-model AI translation workspace for individuals and teams</p>
 
-<p align="center"><a href="README.md">简体中文</a> · English</p>
+<p align="center">
+  <a href="README.md">简体中文</a> · <a href="README_EN.md">English</a> · <a href="README_ES.md">Español</a> · <a href="README_PT_BR.md">Português (Brasil)</a> · <a href="README_FR.md">Français</a> · <a href="README_DE.md">Deutsch</a> · <a href="README_JA.md">日本語</a> · <a href="README_KO.md">한국어</a> · <a href="README_ID.md">Bahasa Indonesia</a> · <a href="README_HI.md">हिन्दी</a> · <a href="README_AR.md">العربية الفصحى الحديثة</a> · <a href="README_IT.md">Italiano</a> · <a href="README_NL.md">Nederlands</a> · <a href="README_RU.md">Русский</a> · <a href="README_ZH_TW.md">繁體中文（台灣）</a> · <a href="README_ZH_HK.md">繁體中文（港澳）</a>
+</p>
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue?style=flat-square" alt="License: MIT" /></a>
@@ -30,11 +32,13 @@
 
 TransStack is a multi-model AI translation workspace based on the MIT-licensed Poixe Translate project and maintained by Atomic994. Administrators configure providers, keys and quotas for the server edition; the personal edition needs no account and keeps data in the browser.
 
+This README is available in 16 languages; use the language bar at the top to switch.
+
 ## Editions
 
 | Feature | Personal Local | Server |
 | --- | --- | --- |
-| Sign-in, invitations, admin and quotas | Not included; opens directly | Users, roles, invitations, models and quotas |
+| Sign-in, invitations, admin and quotas | Not included; opens directly | Users, roles, invitations, models, quotas, IP-based login lockout and source IP logging |
 | Model configuration | Browser-accessible endpoint and session key per user | Encrypted provider keys managed by administrators |
 | History, favorites, vocabulary, glossary | IndexedDB in the current browser | SQLite or D1, synced across devices |
 | Usage reporting and cloud history | No server-side reporting | Usage stats; cloud history can be disabled |
@@ -42,7 +46,7 @@ TransStack is a multi-model AI translation workspace based on the MIT-licensed P
 | Browser extension | Not available | Pairing, selection tools, article translation and PDF entry |
 | Deployment | Docker, Cloudflare, Vercel or GitHub Pages | Docker with SQLite or Cloudflare Workers with D1 |
 
-Both editions export, preview and merge personal-data JSON from **Settings → Personal data**. See the [deployment guide](docs/DEPLOYMENT.md), [migration guide](docs/MIGRATION.md) and [V7 acceptance record](docs/V7_EXTENSION_ACCEPTANCE.md).
+Both editions export, preview and merge personal-data JSON from **Settings → Personal data**. See the [deployment guide](docs/DEPLOYMENT.md) and [migration guide](docs/MIGRATION.md).
 
 ## Features
 
@@ -50,7 +54,7 @@ Both editions export, preview and merge personal-data JSON from **Settings → P
 
 Supports OpenAI Chat Completions, OpenAI Responses, Anthropic Messages, Google Gemini and compatible gateways. The workspace includes history, favorites, vocabulary, private glossaries, 2–3 model comparison, an AI dictionary, vocabulary review, practice stories and Markdown/LaTeX rendering.
 
-Custom prompt templates are managed in **Settings → Translation preferences**. A template model is optional: leave it unfixed to follow the current translation model, or select a model to pin it. See [API and model configuration](docs/API.md).
+Custom prompt templates are managed in **Settings → Translation preferences**; administrators manage domain templates on the same page. A template model is optional: leave it unfixed to follow the current translation model, or select a model to pin it. See [API and model configuration](docs/API.md).
 
 ### Images, PDF and shared OCR
 
@@ -62,22 +66,27 @@ Images and PDFs share the single active provider in **Settings → OCR service**
 | --- | --- |
 | Google Cloud Vision | API key |
 | Baidu OCR | Baidu AI Cloud Qianfan bearer key (separate from open-source PaddleOCR) |
-| PaddleOCR | Self-hosted PaddleX-compatible `/ocr` endpoint, optional bearer key |
+| PaddleOCR | PaddleX-compatible endpoint for Baidu/PaddlePaddle hosted or self-hosted OCR, optional bearer key |
+| Tencent Cloud OCR | SecretId + SecretKey |
+| Alibaba Cloud OCR | AccessKey ID + AccessKey Secret |
+| TextIn | `x-ti-app-id` + `x-ti-secret-code` |
+| Mathpix | `app_id` + `app_key` |
 | Azure AI Vision | Resource endpoint and subscription key (Read API) |
 | OCR.Space | API key, Engine 3 |
 | Mistral OCR | API key, page-by-page Markdown-style output |
+| Self-hosted service | OpenAI-compatible URL + model ID for LM Studio, Ollama and similar services; optional API key |
 
-Available strategies are OCR API only, OCR API with AI fallback and OCR API plus AI cross-check. Without an OCR API, TransStack uses a vision-capable AI model, then local Tesseract if neither cloud route is available. Server keys are encrypted; Local settings stay in browser IndexedDB and can be connection-tested.
+Available strategies are OCR API only, OCR API with AI fallback and OCR API plus AI cross-check. Without an OCR API, TransStack uses a vision-capable AI model, then local Tesseract if neither cloud route is available. Server keys are encrypted and can be connection-tested; Local settings stay in browser IndexedDB.
 
 ### Browser extension
 
-The extension is version `0.6.6`, matching the server. It provides manual translation, selection translation through the context menu, shortcuts or a per-tab button, term lookup, vocabulary saving, bilingual article translation, site preferences and a fixed entry to the website's PDF workbench. It supports desktop Chrome, Edge and Firefox:
+The extension is version `0.6.7`, matching the server. It provides manual translation, selection translation through the context menu, shortcuts or a per-tab button, term lookup, vocabulary saving, bilingual article translation, site preferences and a fixed entry to the website's PDF workbench. It supports desktop Chrome, Edge and Firefox:
 
 ```sh
 npm run build:extension
 ```
 
-Outputs go to `dist-extensions/`. See [store submission notes](docs/V7_STORE_SUBMISSION.md) and the [extension guide](docs/EXTENSION.md).
+Outputs go to `dist-extensions/`. See [store submission notes](docs/STORE_SUBMISSION.md) and the [extension guide](docs/EXTENSION.md).
 
 ### Local preview
 
@@ -95,8 +104,8 @@ Open `http://localhost:8687/login` with `admin` / `password`. The preview uses i
 
 Images support Linux `amd64` and `arm64` on port `8687`. Releases update the version tag and `latest`:
 
-- Server: `ghcr.io/atomic994/transstack:0.6.6`
-- Personal: `ghcr.io/atomic994/transstack-local:0.6.6`
+- Server: `ghcr.io/atomic994/transstack:0.6.7`
+- Personal: `ghcr.io/atomic994/transstack-local:0.6.7`
 
 ### Personal edition
 
@@ -127,7 +136,7 @@ fi
 sudo chown 1000 secrets/provider_master_key
 ```
 
-Key `.env` values: `TRANSSTACK_VERSION=latest` (`0.6.6` to pin), `PUBLIC_ORIGIN`, `WEB_LISTEN` / `WEB_PORT`, `PROVIDER_MASTER_KEY_PATH`, `ADMIN_USERNAME` and optional `ALLOWED_PRIVATE_UPSTREAMS`.
+Key `.env` values: `TRANSSTACK_VERSION=latest` (`0.6.7` to pin), `PUBLIC_ORIGIN`, `WEB_LISTEN` / `WEB_PORT`, `PROVIDER_MASTER_KEY_PATH`, `ADMIN_USERNAME` and optional `ALLOWED_PRIVATE_UPSTREAMS`.
 
 Start and read the generated temporary administrator password:
 
@@ -139,7 +148,7 @@ docker compose exec transstack npm --silent run admin:initial-password
 
 Open `http://localhost:8687`, sign in with `ADMIN_USERNAME`, and change the password. To set an initial password, use `compose.admin-password.yml`; the [deployment guide](docs/DEPLOYMENT.md#docker-compose-与-sqlite) also covers the Docker CLI and reverse proxies.
 
-Use HTTPS for public or LAN access and match `PUBLIC_ORIGIN` to the browser URL. For upgrades, back up SQLite and the master key, keep the existing project name, volume and master key, update the version, then run `docker compose pull && docker compose up -d --wait`. SQLite migrations `0010`–`0012` run on startup.
+Use HTTPS for public or LAN access and match `PUBLIC_ORIGIN` to the browser URL. For upgrades, back up SQLite and the master key, keep the existing project name, volume and master key, update the version, then run `docker compose pull && docker compose up -d --wait`. SQLite migrations `0010`–`0014` run on startup.
 
 ## Cloudflare Workers and D1
 

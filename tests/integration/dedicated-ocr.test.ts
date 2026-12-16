@@ -108,7 +108,7 @@ test("unified OCR providers share one active service, enforce quotas and scope, 
 
   const adminConfig = await (await call("/admin/ocr/config", "GET", undefined, admin)).json();
   assert.equal(adminConfig.activeId, "google");
-  assert.equal(adminConfig.providers.length, 6);
+  assert.equal(adminConfig.providers.length, dedicatedOcrProviders.length);
   assert.equal(JSON.stringify(adminConfig).includes("google-fixture-key"), false);
 
   const googleTest = await call("/admin/ocr/google/test", "POST", undefined, admin);
@@ -164,7 +164,7 @@ test("unified OCR providers share one active service, enforce quotas and scope, 
 
   const switched = await (await call("/ocr/capabilities", "GET", undefined, reader)).json();
   assert.equal(switched.active.id, "paddle");
-  assert.equal(switched.active.provider, "PaddleOCR (self-hosted)");
+  assert.equal(switched.active.provider, "PaddleOCR");
   assert.equal(switched.providers.find((item: { id: string }) => item.id === "google").enabled, false);
   assert.equal(switched.providers.find((item: { id: string }) => item.id === "google").active, false);
   assert.equal(switched.providers.find((item: { id: string }) => item.id === "google").available, false);
@@ -190,7 +190,7 @@ test("unified OCR providers share one active service, enforce quotas and scope, 
   assert.equal(paddleResult.status, 200);
   const paddleJson = await paddleResult.json();
   assert.equal(paddleJson.providerId, "paddle");
-  assert.equal(paddleJson.provider, "PaddleOCR (self-hosted)");
+  assert.equal(paddleJson.provider, "PaddleOCR");
   assert.equal(paddleJson.results[0].paragraphs[0].text, "PADDLE 230 V");
   assert.equal(paddleJson.results[0].paragraphs[0].bbox.width, 200);
   assert.equal(lastPaddleBody.file, picture);
@@ -244,4 +244,117 @@ test("unified OCR providers share one active service, enforce quotas and scope, 
   assert.ok(records.some(row => row.provider === "paddle"));
   assert.equal(JSON.stringify(records).includes(picture), false);
   assert.equal(JSON.stringify(records).includes("GEFAHR"), false);
+});
+
+test("dual-key OCR and self-hosted model settings stay encrypted and drive provider requests", async t => {
+  const { db, connection } = sqlite(":memory:");
+  t.after(() => connection.close());
+  await bootstrap(db, "dual-ocr-owner", password);
+  const mathpixOrigin = "https://api.mathpix.com";
+  const customOrigin = "https://ocr.fixture.test";
+  let mathpixHeaders = new Headers();
+  let mathpixBody: Record<string, unknown> = {};
+  let customHeaders = new Headers();
+  let customBody: Record<string, unknown> = {};
+  const runtime = {
+    db, origin, masterKey, clientIp: () => "dual-ocr-fixture",
+    validateUpstream: (url: URL) => {
+      if (![mathpixOrigin, customOrigin].includes(url.origin)) throw new Error(`unexpected upstream ${url.origin}`);
+    },
+    upstream: async (input: RequestInfo | URL, options?: RequestInit) => {
+      const url = new URL(String(input));
+      if (url.origin === mathpixOrigin) {
+        mathpixHeaders = new Headers(options?.headers);
+        mathpixBody = JSON.parse(String(options?.body ?? "{}")) as Record<string, unknown>;
+        return Response.json({
+          text: "MATHPIX 230 V",
+          line_data: [{ text: "MATHPIX 230 V", confidence: 0.96, cnt: [[0, 0], [40, 0], [40, 10], [0, 10]] }],
+        });
+      }
+      if (url.origin === customOrigin) {
+        customHeaders = new Headers(options?.headers);
+        customBody = JSON.parse(String(options?.body ?? "{}")) as Record<string, unknown>;
+        return Response.json({
+          choices: [{ message: { content: JSON.stringify({ paragraphs: [{ text: "CUSTOM 230 V", uncertain: false }] }) } }],
+        });
+      }
+      throw new Error(`unexpected upstream ${url.href}`);
+    },
+  };
+  const call = (path: string, method = "GET", body?: unknown, headers: Record<string, string> = {}) =>
+    api.fetch(new Request(origin + "/api" + path, {
+      method, headers: { "Content-Type": "application/json", ...headers },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    }), runtime);
+  const login = await call("/auth/login", "POST", { username: "dual-ocr-owner", password }, { Origin: origin });
+  assert.equal(login.status, 200);
+  const admin = { Cookie: login.headers.get("Set-Cookie")!.split(";")[0], Origin: origin };
+  const errorCode = async (response: Response) => (await response.json() as { error: { code: string } }).error.code;
+
+  const mathpixSettings = {
+    enabled: true, userScope: "all", batchPages: 2, dailyPages: 5, strategy: "api_only",
+    key: "mathpix-app-id", secondaryKey: "mathpix-app-key",
+  };
+  assert.equal((await call("/admin/ocr/mathpix", "PATCH", mathpixSettings, admin)).status, 200);
+  const storedMathpix = await db.all<{ secret: string; secret_secondary: string }>(
+    "SELECT secret,secret_secondary FROM ocr_services WHERE id='mathpix'",
+  );
+  assert.ok(storedMathpix[0].secret);
+  assert.ok(storedMathpix[0].secret_secondary);
+  assert.doesNotMatch(storedMathpix[0].secret, /mathpix-app-id/);
+  assert.doesNotMatch(storedMathpix[0].secret_secondary, /mathpix-app-key/);
+  const mathpixView = await (await call("/admin/ocr/mathpix", "GET", undefined, admin)).json();
+  assert.equal(mathpixView.hasKey, true);
+  assert.equal(mathpixView.hasSecondaryKey, true);
+  assert.equal(mathpixView.active, true);
+  const mathpixViewText = JSON.stringify(mathpixView);
+  assert.equal(mathpixViewText.includes("mathpix-app-id"), false);
+  assert.equal(mathpixViewText.includes("mathpix-app-key"), false);
+
+  const mathpixTest = await call("/admin/ocr/mathpix/test", "POST", undefined, admin);
+  assert.equal(mathpixTest.status, 200);
+  assert.ok((await mathpixTest.json()).characters > 0);
+  assert.equal(mathpixHeaders.get("app_id"), "mathpix-app-id");
+  assert.equal(mathpixHeaders.get("app_key"), "mathpix-app-key");
+  assert.deepEqual(mathpixBody.formats, ["text"]);
+  assert.equal(mathpixBody.include_line_data, true);
+  assert.match(String(mathpixBody.src), /^data:image\/png;base64,/u);
+
+  const missingModel = await call("/admin/ocr/custom", "PATCH", {
+    enabled: true, userScope: "all", batchPages: 2, dailyPages: 5, strategy: "api_only",
+    endpoint: customOrigin + "/v1", model: "",
+  }, admin);
+  assert.equal(missingModel.status, 400);
+  assert.equal(await errorCode(missingModel), "ocr_model_missing");
+
+  const customSettings = {
+    enabled: true, userScope: "all", batchPages: 2, dailyPages: 5, strategy: "api_only",
+    endpoint: customOrigin + "/v1", model: "local-vision", key: "local-optional-key",
+  };
+  assert.equal((await call("/admin/ocr/custom", "PATCH", customSettings, admin)).status, 200);
+  const customView = await (await call("/admin/ocr/custom", "GET", undefined, admin)).json();
+  assert.equal(customView.endpoint, customOrigin + "/v1/chat/completions");
+  assert.equal(customView.model, "local-vision");
+  assert.equal(customView.active, true);
+  assert.equal(JSON.stringify(customView).includes("local-optional-key"), false);
+  const disabledMathpix = await (await call("/admin/ocr/mathpix", "GET", undefined, admin)).json();
+  assert.equal(disabledMathpix.enabled, false);
+  assert.equal(disabledMathpix.active, false);
+
+  const customTest = await call("/admin/ocr/custom/test", "POST", undefined, admin);
+  assert.equal(customTest.status, 200);
+  assert.ok((await customTest.json()).characters > 0);
+  assert.equal(customHeaders.get("Authorization"), "Bearer local-optional-key");
+  assert.equal(customBody.model, "local-vision");
+  assert.match(JSON.stringify(customBody), /data:image\/png;base64,/u);
+
+  assert.equal((await call("/admin/ocr/mathpix", "PATCH", {
+    enabled: false, userScope: "all", batchPages: 2, dailyPages: 5, strategy: "api_only",
+    clearKey: true, clearSecondaryKey: true,
+  }, admin)).status, 200);
+  const clearedMathpix = await db.all<{ secret: string | null; secret_secondary: string | null }>(
+    "SELECT secret,secret_secondary FROM ocr_services WHERE id='mathpix'",
+  );
+  assert.equal(clearedMathpix[0].secret, null);
+  assert.equal(clearedMathpix[0].secret_secondary, null);
 });

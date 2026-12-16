@@ -3,6 +3,7 @@ import { ApiError } from "@/lib/api";
 import { localDomains, localEndpoint, localPreferences, modelKeys, personalDb } from "@/lib/localData";
 import { detectLanguage } from "../../../../shared/language";
 import { builtinActions, builtinPrompt } from "../../../../shared/learning";
+import { languageGuidance } from "../../../../shared/translationGuidance";
 import { readSSE } from "../../../../shared/sse";
 import { normalizedTerm, portableHistory, type StoredHistory } from "../../../../shared/personalData";
 import type { Result } from "./requestTranslation";
@@ -49,6 +50,10 @@ export async function translateLocal(state: Result, signal: AbortSignal, publish
       personalDb.glossary.toArray(), localPreferences(),
     ]);
   } catch { throw new ApiError(503, "local_storage_failed"); }
+  const boundTemplateModel = builtinActions.some(action => action.id === input.actionId)
+    ? preferences.templateModels?.[input.actionId ?? ""] : null;
+  const boundModel = boundTemplateModel ? await personalDb.models.get(boundTemplateModel) : undefined;
+  if (boundModel) model = boundModel;
   if (!model) throw new ApiError(404, "no_models");
   const key = modelKeys.get(model.id);
   if (!key) throw new ApiError(401, "local_model_key");
@@ -62,6 +67,7 @@ export async function translateLocal(state: Result, signal: AbortSignal, publish
     (term.case_sensitive ? content : content.toLowerCase()).includes(term.case_sensitive ? normalizedTerm(term.source_term) : normalizedTerm(term.source_term).toLowerCase()))
     .sort((a, b) => b.source_term.length - a.source_term.length).slice(0, 20)
     .map(term => [term.source_term, term.target_term]);
+  const guidance = languageGuidance(input.targetLanguage);
   const variables: Record<string, string> = { text: input.text, sourceLanguage: source, targetLanguage: target };
   const task = (privateAction?.instruction ?? builtinPrompt(builtin.id)).replace(/{{(text|sourceLanguage|targetLanguage)}}/g, (_, name: string) => variables[name]);
   const domain = localDomains.find(candidate => candidate.id === input.domainId)?.name ?? "General";
@@ -79,6 +85,7 @@ export async function translateLocal(state: Result, signal: AbortSignal, publish
       method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
       body: JSON.stringify({ model: model.upstream, stream: true, messages: [
         { role: "system", content: `${task}\nSource: ${source}. Target: ${target}. Domain: ${domain}.` +
+          (guidance ? `\n${guidance}` : "") +
           (glossary.length ? `\nPreferred terminology: ${JSON.stringify(glossary)}` : "") },
         { role: "user", content: input.contextText ? JSON.stringify({ selectedPhrase: input.text, surroundingText: input.contextText }) : input.text },
       ] }), credentials: "omit", redirect: "error", referrerPolicy: "no-referrer", signal: combined,

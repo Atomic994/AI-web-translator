@@ -1,0 +1,47 @@
+{
+  "camera": {
+    "take": "Foto maken",
+    "gallery": "Foto kiezen",
+    "preview": "Fotovoorbeeld",
+    "remove": "Foto verwijderen",
+    "decoding": "Foto openen op dit apparaat…",
+    "rotate": "Draai 90°",
+    "crop": "Bijsnijden",
+    "reset": "Gebruik hele foto",
+    "adjust": "Pas de bijsnijdranden aan",
+    "left": "Links",
+    "right": "Rechts",
+    "top": "Bovenkant",
+    "bottom": "Onderkant",
+    "language": "OCR-taal",
+    "read": "Tekst herkennen",
+    "loading": "OCR-bronnen laden…",
+    "stop": "Herkenning stoppen",
+    "recognizing": "Tekst herkennen… {{percent}}%",
+    "proofread": "Controleer en bewerk de brontekst voordat u gaat vertalen.",
+    "lowConfidence": "Sommige teksten kunnen onnauwkeurig zijn. Controleer het resultaat of maak een scherpere foto.",
+    "errors": {
+      "file_size": "Kies een foto tussen 1 byte en 8 MiB.",
+      "image_dimensions": "Kies een foto van minder dan 12 megapixels en maximaal 6000 pixels langs beide randen.",
+      "invalid_image": "Kan deze afbeelding niet openen. Probeer een stilstaand JPG, PNG of WebP.",
+      "preview_failed": "Kan het voorbeeld niet weergeven. Probeer een kleinere foto of voer de tekst handmatig in.",
+      "photo_prepare_failed": "Kan deze afbeelding niet voorbereiden voor herkenning. Snijd het bij tot een kleiner gebied of voer de tekst handmatig in.",
+      "open_timeout": "Er is een time-out opgetreden bij het openen van de foto. Probeer een kleinere foto of open deze opnieuw vanuit uw fotobibliotheek.",
+      "animated_image": "Kies een stilstaand beeld of maak een screenshot van het frame.",
+      "heic_image": "HEIC of HEIF kon niet worden geopend. Kies een JPG, PNG of WebP, of probeer een screenshot.",
+      "no_file_text": "Er is geen leesbare tekst gevonden. Probeer een scherpere foto, een andere OCR-taal of voer de tekst handmatig in.",
+      "document_too_long": "Er is te veel tekst gevonden. Selecteer een kleiner gewas.",
+      "timeout": "Er is een time-out opgetreden voor de lokale tekstherkenning. Probeer een kleinere uitsnede of maak opnieuw verbinding om OCR-bronnen te laden.",
+      "ocr_language_assets": "Kan de OCR-taalgegevens niet laden. Controleer uw verbinding, probeer een andere taal of voer de tekst handmatig in.",
+      "ocr_assets": "OCR kan niet starten of eindigen. Controleer uw verbinding, probeer het opnieuw of voer de tekst handmatig in.",
+      "stopped": "Tekstherkenning gestopt."
+    }
+  },
+  "copy": {
+    "translation": "Kopieer vertaling",
+    "source": "Bron kopiëren",
+    "done": "Gekopieerd",
+    "failed": "Kan niet kopiëren. Selecteer de tekst en gebruik de kopieeropdracht van uw apparaat."
+  },
+  "retranslate": "Opnieuw vertalen"
+}

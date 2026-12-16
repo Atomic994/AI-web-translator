@@ -20,6 +20,8 @@ export interface LocalOcrService {
   enabled: boolean;
   endpoint?: string;
   key?: string;
+  secondaryKey?: string;
+  model?: string;
   strategy?: OcrStrategy;
   lastTestAt?: number;
   lastTestOk?: boolean;

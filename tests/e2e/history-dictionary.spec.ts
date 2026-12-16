@@ -163,8 +163,8 @@ test("requires a new dictionary lookup after a language change before saving", a
     await expect(wordLanguage.locator('option[value="x-binary"]')).toHaveCount(0);
     const labels = await wordLanguage.locator("option").allTextContents();
     const chineseStart = labels.indexOf("中文（简体）");
-    expect(labels.slice(chineseStart, chineseStart + 5)).toEqual([
-      "中文（简体）", "中文（繁体）", "中文（近代白话文）", "中文（现代白话文）", "中文（古文）",
+    expect(labels.slice(chineseStart, chineseStart + 6)).toEqual([
+      "中文（简体）", "中文（繁体）", "中文（粤语）", "中文（近代白话文）", "中文（现代白话文）", "中文（古文）",
     ]);
   } finally { await admin.dispose(); }
 });

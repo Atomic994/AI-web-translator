@@ -24,11 +24,11 @@
     "cs": "Ceko",
     "zh-CN": "Tionghoa (Sederhana)",
     "zh-TW": "Tionghoa (Tradisional)",
-    "yue": "Kanton",
+    "yue": "Tionghoa (Kanton)",
     "lzh": "Tionghoa Klasik",
     "ja": "Jepang",
     "ko": "Korea",
-    "ar": "Arab Standar",
+    "ar": "Arab Standar Modern",
     "ar-EG": "Arab Mesir",
     "apc": "Arab Levantin Utara",
     "apd": "Arab Sudan",
@@ -195,7 +195,9 @@
     "x-emoji": "Emoji",
     "x-morse": "Kode Morse",
     "x-yoda": "Yoda",
-    "x-binary": "Biner"
+    "x-binary": "Biner",
+    "zh-x-early-modern": "Bahasa Cina Vernakular Modern Awal",
+    "zh-x-modern-vernacular": "Bahasa Cina Vernakular Modern"
   },
   "common": {
     "test": "Ini adalah string pengujian.",

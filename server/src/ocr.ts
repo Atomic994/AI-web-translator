@@ -24,7 +24,9 @@ export type OcrRequestProvider = OcrServiceId | "ai";
 export interface OcrService {
   id: OcrServiceId;
   secret: string | null;
+  secret_secondary: string | null;
   endpoint: string | null;
+  model: string | null;
   enabled: number;
   active: number;
   user_scope: "all" | "admin";
@@ -50,8 +52,11 @@ const activeOcrRequest = ocrRequest.extend({ providerId: z.enum(dedicatedOcrProv
 const adminOcrSchema = z.strictObject({
   enabled: flag,
   key: z.string().trim().max(4096).optional(),
+  secondaryKey: z.string().trim().max(4096).optional(),
   clearKey: flag.optional(),
+  clearSecondaryKey: flag.optional(),
   endpoint: z.string().trim().max(1000).optional(),
+  model: z.string().trim().max(200).optional(),
   userScope: z.enum(["all", "admin"]),
   batchPages: int(1, MAX_BATCH_IMAGES),
   dailyPages: int(1, 1000),
@@ -66,7 +71,7 @@ type OcrParagraph = DedicatedOcrParagraph;
 
 function defaultService(id: OcrServiceId): OcrService {
   return {
-    id, secret: null, endpoint: null, enabled: 0, active: 0, user_scope: "all",
+    id, secret: null, secret_secondary: null, endpoint: null, model: null, enabled: 0, active: 0, user_scope: "all",
     batch_pages: 2, daily_pages: 20, ai_batch_pages: 2, ai_daily_pages: 100,
     strategy: "fallback", last_test_at: null, last_test_ok: null, updated_at: 0,
   };
@@ -146,7 +151,9 @@ async function settle(c: Ctx, requestId: string, results: number, errors: number
 function providerReadyReason(c: Ctx, row: OcrService) {
   const reason = providerConfigReason(row.id, {
     key: row.secret ? "configured" : null,
+    secondaryKey: row.secret_secondary ? "configured" : null,
     endpoint: row.endpoint,
+    model: row.model,
   });
   if (reason) return reason;
   if (ocrProviderInfo[row.id].needsEndpoint && row.endpoint) {
@@ -166,10 +173,11 @@ function serviceAvailableReason(c: Ctx, row: OcrService) {
   return providerReadyReason(c, row);
 }
 
-async function decryptServiceKey(c: Ctx, row: OcrService) {
-  if (!row.secret) throw new Fault(503, "ocr_key_missing");
+async function decryptServiceKey(c: Ctx, row: OcrService, secondary = false) {
+  const secret = secondary ? row.secret_secondary : row.secret;
+  if (!secret) throw new Fault(503, "ocr_key_missing");
   try {
-    return await decryptSecret(c.env.masterKey, row.id, row.secret);
+    return await decryptSecret(c.env.masterKey, secondary ? `${row.id}:secondary` : row.id, secret);
   } catch {
     throw new Fault(503, "ocr_key_unavailable");
   }
@@ -178,15 +186,16 @@ async function decryptServiceKey(c: Ctx, row: OcrService) {
 async function callProvider(c: Ctx, row: OcrService, base64: string, imageDataUrl: string,
   language: OcrLanguage, signal: AbortSignal) {
   const key = row.secret ? await decryptServiceKey(c, row) : null;
+  const secondaryKey = row.secret_secondary ? await decryptServiceKey(c, row, true) : null;
   try {
     return await executeDedicatedOcr({
-      provider: row.id, base64, dataUrl: imageDataUrl, language, endpoint: row.endpoint, key,
+      provider: row.id, base64, dataUrl: imageDataUrl, language, endpoint: row.endpoint, key, secondaryKey, model: row.model,
       signal, validate: url => c.env.validateUpstream(url),
       fetch: (url, init) => c.env.upstream(url, init),
     });
   } catch (error) {
     if (error instanceof OcrProviderError) {
-      const status = ["ocr_key_missing", "ocr_endpoint_missing", "ocr_key_unavailable", "ocr_endpoint_invalid"].includes(error.code)
+      const status = ["ocr_key_missing", "ocr_endpoint_missing", "ocr_model_missing", "ocr_key_unavailable", "ocr_endpoint_invalid"].includes(error.code)
         ? 503 : 502;
       throw new Fault(status, error.code);
     }
@@ -268,7 +277,7 @@ async function processProvider(c: Ctx, row: OcrService, input: z.output<typeof o
   if (row.user_scope !== "all" && c.get("user").role !== "admin") throw new Fault(403, "ocr_forbidden");
   const reason = providerReadyReason(c, row);
   if (reason) {
-    const status = ["ocr_key_missing", "ocr_endpoint_missing", "ocr_key_unavailable", "ocr_endpoint_invalid"].includes(reason)
+    const status = ["ocr_key_missing", "ocr_endpoint_missing", "ocr_model_missing", "ocr_key_unavailable", "ocr_endpoint_invalid"].includes(reason)
       ? 503 : 403;
     throw new Fault(status, reason);
   }
@@ -358,8 +367,9 @@ export const adminOcr = new Hono<App>();
 
 function adminProviderView(row: OcrService) {
   return {
-    id: row.id, enabled: Boolean(row.enabled), active: Boolean(row.active), hasKey: Boolean(row.secret),
-    endpoint: row.endpoint, strategy: row.strategy, userScope: row.user_scope,
+    id: row.id, enabled: Boolean(row.enabled), active: Boolean(row.active),
+    hasKey: Boolean(row.secret), hasSecondaryKey: Boolean(row.secret_secondary),
+    endpoint: row.endpoint, model: row.model, strategy: row.strategy, userScope: row.user_scope,
     batchPages: row.batch_pages, dailyPages: row.daily_pages,
     lastTestAt: row.last_test_at, lastTestOk: row.last_test_ok,
   };
@@ -386,7 +396,9 @@ adminOcr.get("/:provider", async c => {
 
 function checkedKey(input: z.output<typeof adminOcrSchema>) {
   if (input.key && input.clearKey) throw new Fault(400, "invalid_key_change");
+  if (input.secondaryKey && input.clearSecondaryKey) throw new Fault(400, "invalid_key_change");
   if (input.key && /[^\x21-\x7e]/.test(input.key)) throw new Fault(400, "invalid_key");
+  if (input.secondaryKey && /[^\x21-\x7e]/.test(input.secondaryKey)) throw new Fault(400, "invalid_key");
 }
 
 function checkedEndpoint(c: Ctx, provider: DedicatedOcrProvider, value: string) {
@@ -396,6 +408,16 @@ function checkedEndpoint(c: Ctx, provider: DedicatedOcrProvider, value: string) 
   catch { throw new Fault(400, "ocr_endpoint_invalid"); }
   try { c.env.validateUpstream(new URL(normalized)); }
   catch { throw new Fault(400, "ocr_endpoint_invalid"); }
+  return normalized;
+}
+
+function checkedModel(value: string) {
+  const normalized = value.trim();
+  if (!normalized) return null;
+  for (const char of normalized) {
+    const code = char.codePointAt(0) ?? 0;
+    if (code <= 0x1f || code === 0x7f) throw new Fault(400, "invalid_input");
+  }
   return normalized;
 }
 
@@ -410,15 +432,25 @@ adminOcr.patch("/:provider", async c => {
     endpoint = checkedEndpoint(c, provider, candidate);
     if (input.enabled && !endpoint) throw new Fault(400, "ocr_endpoint_missing");
   }
+  let model: string | null = null;
+  if (ocrProviderInfo[provider].needsModel) {
+    const candidate = input.model === undefined ? current.model ?? "" : input.model;
+    model = checkedModel(candidate);
+    if (input.enabled && !model) throw new Fault(400, "ocr_model_missing");
+  }
   const secret = input.key ? await encryptSecret(c.env.masterKey, provider, input.key) : null;
+  const secondarySecret = input.secondaryKey
+    ? await encryptSecret(c.env.masterKey, `${provider}:secondary`, input.secondaryKey) : null;
   const strategy = input.strategy ?? current.strategy;
   const queries: Query[] = [];
   if (input.enabled) queries.push(["UPDATE ocr_services SET enabled=0,active=0 WHERE id<>?", provider]);
   queries.push([
-    `UPDATE ocr_services SET enabled=?,active=?,user_scope=?,batch_pages=?,daily_pages=?,endpoint=?,strategy=?,
-      secret=CASE WHEN ? THEN NULL ELSE coalesce(?,secret) END,updated_at=? WHERE id=?`,
+    `UPDATE ocr_services SET enabled=?,active=?,user_scope=?,batch_pages=?,daily_pages=?,endpoint=?,model=?,strategy=?,
+      secret=CASE WHEN ? THEN NULL ELSE coalesce(?,secret) END,
+      secret_secondary=CASE WHEN ? THEN NULL ELSE coalesce(?,secret_secondary) END,updated_at=? WHERE id=?`,
     Number(input.enabled), input.enabled ? 1 : 0, input.userScope, input.batchPages, input.dailyPages,
-    endpoint, strategy, Number(!!input.clearKey), secret, Date.now(), provider,
+    endpoint, model, strategy, Number(!!input.clearKey), secret,
+    Number(!!input.clearSecondaryKey), secondarySecret, Date.now(), provider,
   ]);
   if (input.aiBatchPages !== undefined || input.aiDailyPages !== undefined) {
     queries.push([

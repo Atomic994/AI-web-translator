@@ -3,6 +3,7 @@ import { z } from "zod";
 import { Fault, flag, id, int, json, page, target, text, type App, type Ctx } from "./common.ts";
 import { first, type Database, type Query } from "./db/index.ts";
 import { builtinActions, builtinPrompt, csvCell, parseCsv, type UserAction } from "../../shared/learning.ts";
+import type { Preferences } from "../../shared/contracts.ts";
 
 export const learning = new Hono<App>();
 const userId = (c: Ctx) => c.get("user").id;
@@ -11,9 +12,10 @@ const normal = (term: string) => term.normalize("NFC").trim();
 const action = z.strictObject({ name: text(100), instruction: text(4000), format: z.enum(["text", "markdown"]),
   modelId: id.nullable(), order: int(-10_000, 10_000), pinned: flag });
 const actionColumns = "id,name,instruction,format,model_id,sort_order,pinned,version";
-export async function resolveAction(db: Database, owner: string, actionId: string) {
+export async function resolveAction(db: Database, owner: string, actionId: string,
+  templateModels: Preferences["templateModels"] = {}) {
   const built = builtinActions.find(item => item.id === actionId);
-  if (built) return { instruction: builtinPrompt(built.id), model_id: null, version: 1, format: built.format };
+  if (built) return { instruction: builtinPrompt(built.id), model_id: templateModels[built.id] ?? null, version: 1, format: built.format };
   return first<UserAction>(db, `SELECT ${actionColumns} FROM actions WHERE id=? AND user_id=?`, actionId, owner);
 }
 async function validateModel(c: Ctx, modelId: string | null) {

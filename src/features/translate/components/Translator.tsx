@@ -3,6 +3,7 @@ import { Clipboard, Copy, Play, RotateCw, SlidersHorizontal, Square, Star, Volum
 import { Popover } from "radix-ui";
 import { Link, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
+import { label as uiLabel } from "@/i18n/ui";
 import { LANGUAGES } from "@/constants/languages";
 import { useSession } from "@/features/auth/session";
 import { humanError } from "@/lib/api";
@@ -27,7 +28,7 @@ interface Catalog {
 export default function Translator({ restored }: { restored?: HistoryItem }) {
   const { i18n, t } = useTranslation();
   const zh = i18n.language?.startsWith("zh") ?? false;
-  const l = (cn: string, en: string) => zh ? cn : en;
+  const l = uiLabel;
   const { prefs, save } = useSession();
   const navigate = useNavigate();
   const optionsPanel = useRef<HTMLDivElement>(null);
@@ -79,7 +80,8 @@ export default function Translator({ restored }: { restored?: HistoryItem }) {
   const builtin = builtinActions.some(action => action.id === actionId);
   const customAction = actions.find(action => action.id === actionId);
   const effectiveAction = builtin || customAction ? actionId : "builtin-translate";
-  const configuredActionModel = customAction?.model_id;
+  const configuredActionModel = customAction?.model_id
+    ?? (builtin ? prefs.templateModels?.[actionId] : null);
   const actionModel = catalog?.models.some(item => item.id === configuredActionModel) ? configuredActionModel : undefined;
   const requestedModel = actionModel || preferredModel;
   const modelId = catalog?.models.some(model => model.id === requestedModel) ? requestedModel : catalog?.defaultId ?? "";

@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { label } from "@/i18n/ui";
 import { Link } from "react-router-dom";
 import { localEdition } from "@/deployment";
+import { HelpHint } from "@/components/common/HelpHint";
 import { useSession } from "@/features/auth/session";
 import LanguagePairPicker from "@/features/translate/components/LanguagePairPicker";
 import { requestTranslation, type Result } from "@/features/translate/services/requestTranslation";
@@ -14,7 +16,7 @@ import type { PublicModel, TranslationRequest } from "../../../shared/contracts"
 export default function ComparePage() {
   const { i18n } = useTranslation();
   const chinese = i18n.language?.startsWith("zh") ?? false;
-  const l: Label = (zh, en) => chinese ? zh : en;
+  const l: Label = label;
   const { prefs } = useSession();
   const { catalog, failure, refresh } = useCatalog(chinese);
   const [source, setSource] = useState(prefs.sourceLanguage);
@@ -66,10 +68,16 @@ export default function ComparePage() {
   }
 
   return <section className="page-stack">
-    <h1>{l("多模型对照", "Compare models")}</h1>
-    <p className="muted">{localEdition
-      ? l("选择 2 或 3 个直连模型，每个模型都会分别收到这份原文。", "Choose two or three browser-connected models. Each model receives the source text separately.")
-      : l("为同一份原文选择 2 或 3 个公共模型。每个模型单独收到原文、计入额度并显示结果。", "Choose two or three public models for the same text. Each model receives the text separately and uses its own request quota.")}</p>
+    <div className="heading-with-help">
+      <h1>{l("多模型对照", "Compare models")}</h1>
+      <HelpHint
+        label={l("查看多模型对照说明", "About model comparison")}
+        summary={l("选择 2–3 个模型对照同一份原文。", "Compare the same source text across two or three models.")}>
+        <p>{localEdition
+          ? l("每个直连模型都会分别收到这份原文，结果独立显示。", "Each browser-connected model receives the source text separately and shows its own result.")
+          : l("每个公共模型单独收到原文、计入额度并显示结果。", "Each public model receives the text separately, uses its own request quota and shows its own result.")}</p>
+      </HelpHint>
+    </div>
     {failure && <p className="notice error" role="alert">{failure} <button onClick={() => void refresh()}>{l("刷新模型", "Refresh models")}</button></p>}
     {catalog && maxModels < 2 && <p className="notice" role="status">{l("此账号的并发上限为 1。管理员可以提高上限以启用对照。", "This account has one concurrent request. An administrator can raise the limit to enable comparison.")}</p>}
     {catalog && catalog.models.length < 2 && <p className="notice" role="status">{localEdition

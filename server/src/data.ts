@@ -3,6 +3,7 @@ import { z } from "zod";
 import { DAY, Fault, flag, id, json, page, preferences, settings, source, target, text, type App, type Ctx } from "./common.ts";
 import { first, type Value } from "./db/index.ts";
 import type { HistoryFilterOptions, HistoryItem } from "../../shared/contracts.ts";
+import { builtinActions } from "../../shared/learning.ts";
 
 const pref = z.strictObject({
   sourceLanguage: source, targetLanguage: target, modelId: z.union([id, z.literal("")]), historyEnabled: flag, autoTranslate: flag,
@@ -10,6 +11,8 @@ const pref = z.strictObject({
   themeExplicit: flag,
   pinned: z.array(id).max(50), recentSource: z.array(target).max(3), recentTarget: z.array(target).max(3),
   speechRate: z.number().min(0.5).max(2), speechVoice: z.string().max(240),
+  templateModels: z.record(z.string().max(80), z.union([id, z.null()])).refine(value =>
+    Object.keys(value).every(key => builtinActions.some(action => action.id === key))),
 });
 export const data = new Hono<App>();
 function preferenceAccount(c: Ctx) {

@@ -64,6 +64,23 @@ test("P1 account boundaries, action model overrides, glossary prompts, vocabular
   const history = await (await call("/history?action=" + id, "GET", undefined, a)).json() as { format: string }[];
   assert.equal(history[0].format, "markdown");
 
+  const bound = await call("/me/preferences", "PATCH", { templateModels: { "builtin-polish": override } }, a);
+  assert.equal(bound.status, 200);
+  assert.equal((await bound.json() as { templateModels: Record<string, string | null> }).templateModels["builtin-polish"], override);
+  assert.equal((await call("/me/preferences", "PATCH", { templateModels: { "not-a-template": override } }, a)).status, 400);
+  for (const [session, expectedModel] of [[a, "override-model"], [b, "default-model"]] as const) {
+    const response = await call("/translate", "POST", { ...input, requestId: crypto.randomUUID(), actionId: "builtin-polish" }, session);
+    assert.equal(response.status, 200);
+    const events = await Array.fromAsync(readSSE(response.body!));
+    assert.equal(events.at(-1)?.event, "done");
+    assert.equal(upstreamRequest?.model, expectedModel);
+  }
+  assert.equal((await call("/me/preferences", "PATCH", { templateModels: { "builtin-polish": null } }, a)).status, 200);
+  const cleared = await call("/translate", "POST", { ...input, requestId: crypto.randomUUID(), actionId: "builtin-polish" }, a);
+  assert.equal(cleared.status, 200);
+  assert.equal((await Array.fromAsync(readSSE(cleared.body!))).at(-1)?.event, "done");
+  assert.equal(upstreamRequest?.model, "default-model");
+
   assert.equal((await call("/glossary/import", "POST", { csv: "source_lang,target_lang,source_term,target_term,case_sensitive\r\nen,zh-CN,private source,专用术语,0" }, a)).status, 200);
   const [term] = await (await call("/glossary", "GET", undefined, a)).json() as { id: string }[];
   assert.equal((await call("/glossary/" + term.id, "DELETE", undefined, b)).status, 404);

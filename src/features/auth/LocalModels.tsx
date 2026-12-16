@@ -1,12 +1,14 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
+import { label } from "@/i18n/ui";
+import { HelpHint } from "@/components/common/HelpHint";
 import { ApiError, humanError } from "@/lib/api";
 import { localEndpoint, modelKeys, personalDb, type LocalModel } from "@/lib/localData";
 
 export default function LocalModels({ onChange }: { onChange: () => void }) {
   const { i18n } = useTranslation();
   const zh = i18n.language.startsWith("zh");
-  const l = (cn: string, en: string) => zh ? cn : en;
+  const l = label;
   const [models, setModels] = useState<LocalModel[]>([]);
   const [editing, setEditing] = useState<LocalModel>();
   const [error, setError] = useState("");
@@ -59,9 +61,15 @@ export default function LocalModels({ onChange }: { onChange: () => void }) {
   }
 
   return <section className="surface settings-card form-stack">
-    <h3>{l("浏览器直连模型", "Browser-connected models")}</h3>
-    <p className="muted">{l("填写供应商允许浏览器跨域访问的 OpenAI 兼容接口。你提交的文本会发送给该供应商。API Key 只保留到页面刷新或关闭。",
-      "Use an OpenAI-compatible endpoint that allows cross-origin browser requests. The text you submit goes to that provider. The API key stays in memory until you reload or close the page.")}</p>
+    <div className="heading-with-help">
+      <h3>{l("浏览器直连模型", "Browser-connected models")}</h3>
+      <HelpHint
+        label={l("查看直连模型说明", "About browser-connected models")}
+        summary={l("填写允许浏览器跨域访问的 OpenAI 兼容接口。", "Use an OpenAI-compatible endpoint that allows cross-origin browser requests.")}>
+        <p>{l("提交的文本会发送给该供应商。API Key 只保留在本次页面会话，刷新或关闭页面后清除。",
+          "Submitted text is sent to that provider. API keys stay in memory for this page session and are cleared on reload or close.")}</p>
+      </HelpHint>
+    </div>
     {error && <p role="alert" className="notice error">{error}</p>}
     {models.map(model => <div className="control-row" key={model.id}>
       <strong>{model.displayName}</strong><span className="muted">{modelKeys.has(model.id)

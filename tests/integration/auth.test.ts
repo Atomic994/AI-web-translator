@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { api } from "../../server/src/app.ts";
 import { initialAdminCredentials, initializeAdmin } from "../../server/src/admin-bootstrap.ts";
 import { bootstrap } from "../../server/src/auth.ts";
+import { cleanup } from "../../server/src/common.ts";
 import { sqlite } from "../../server/src/db/sqlite.ts";
 import { hashPassword } from "../../server/src/security.ts";
 import { masterKey, origin, password } from "../fixtures.ts";
@@ -100,4 +101,63 @@ test("first administrator setup is atomic and the temporary password cannot reac
   assert.equal(updated.status, 200);
   assert.deepEqual(await updated.json(), { id, username: "renamed", role: "admin" });
   assert.equal((await call("/admin/invites", "GET", undefined, cookie(updated))).status, 200);
+});
+
+test("failed sign-ins record source IPs and temporarily lock the IP and account", async t => {
+  const { db, connection } = sqlite(":memory:");
+  t.after(() => connection.close());
+  let ip = "203.0.113.10";
+  const call = (path: string, method = "GET", body?: unknown, session = "") => api.fetch(new Request(origin + "/api" + path, {
+    method, headers: { Cookie: session, Origin: origin, "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  }), { db, origin, masterKey, clientIp: () => ip, validateUpstream: () => {}, upstream: fetch });
+  const cookie = (response: Response) => response.headers.get("Set-Cookie")?.split(";")[0] ?? "";
+  const login = (username: string, credential: string, prior?: string) =>
+    call("/auth/login", "POST", { username, password: credential }, prior);
+  await bootstrap(db, "admin", password);
+
+  for (let index = 0; index < 4; index++) {
+    assert.equal((await login(`ghost${index}`, "wrong password")).status, 401);
+  }
+  const blocked = await login("ghost4", "wrong password");
+  assert.equal(blocked.status, 429);
+  assert.equal((await blocked.json() as { error: { code: string } }).error.code, "login_locked");
+  assert.ok(Number(blocked.headers.get("Retry-After")) > 0);
+  assert.equal((await login("admin", password)).status, 429);
+
+  const failures = await db.all<{ username: string; ip: string; success: number }>(
+    "SELECT username,ip,success FROM login_attempts ORDER BY created_at,id");
+  assert.equal(failures.length, 5);
+  assert.ok(failures.every(row => row.ip === "203.0.113.10" && row.success === 0));
+
+  ip = "203.0.113.11";
+  const signedIn = await login("admin", password);
+  assert.equal(signedIn.status, 200);
+  const admin = cookie(signedIn);
+  assert.equal((await db.all<{ last_login_ip: string }>("SELECT last_login_ip FROM users WHERE username='admin'"))[0].last_login_ip, ip);
+  const successful = await db.all<{ username: string; ip: string; success: number }>(
+    "SELECT username,ip,success FROM login_attempts WHERE success=1");
+  assert.deepEqual(successful.map(row => ({ ...row })), [{ username: "admin", ip, success: 1 }]);
+  const recent = await (await call("/admin/login-attempts", "GET", undefined, admin)).json() as { username: string; ip: string; success: number }[];
+  assert.equal(recent.length, 6);
+  assert.deepEqual({ username: recent[0].username, ip: recent[0].ip, success: recent[0].success }, { username: "admin", ip, success: 1 });
+
+  for (let index = 0; index < 4; index++) {
+    ip = `198.51.100.${index + 1}`;
+    assert.equal((await login("admin", "wrong password")).status, 401);
+  }
+  ip = "198.51.100.50";
+  assert.equal((await login("admin", "wrong password")).status, 429);
+  ip = "198.51.100.51";
+  assert.equal((await login("admin", password)).status, 429);
+
+  await db.run("UPDATE login_locks SET locked_until=?", Date.now() - 1);
+  ip = "198.51.100.52";
+  assert.equal((await login("admin", password)).status, 200);
+
+  await db.run("UPDATE login_attempts SET created_at=?", Date.now() - 31 * 86_400_000);
+  await db.run("UPDATE login_locks SET locked_until=?,updated_at=?", Date.now() - 1, Date.now() - 3 * 86_400_000);
+  await cleanup(db);
+  assert.equal((await db.all("SELECT id FROM login_attempts")).length, 0);
+  assert.equal((await db.all("SELECT scope FROM login_locks")).length, 0);
 });

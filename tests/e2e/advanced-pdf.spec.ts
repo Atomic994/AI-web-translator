@@ -100,8 +100,9 @@ function mixedPdf(jpeg: Buffer | Buffer[]) {
 }
 
 const providerLabels = {
-  google: "Google Cloud Vision", baidu: "Baidu OCR", paddle: "PaddleOCR (self-hosted)",
-  azure: "Azure AI Vision", ocrspace: "OCR.Space", mistral: "Mistral OCR",
+  google: "Google Cloud Vision", baidu: "Baidu OCR", paddle: "PaddleOCR",
+  tencent: "Tencent Cloud OCR", aliyun: "Alibaba Cloud OCR", textin: "TextIn", mathpix: "Mathpix",
+  azure: "Azure AI Vision", ocrspace: "OCR.Space", mistral: "Mistral OCR", custom: "Self-hosted service",
 } as const;
 const providerIds = Object.keys(providerLabels) as (keyof typeof providerLabels)[];
 const visionFixture = { id: "vision-fixture", displayName: "Fixture Vision", maxInput: 10000, maxOutput: 4096,
@@ -438,8 +439,10 @@ test("administrator saves OCR limits without receiving or echoing the stored key
     ai: { batchPages: 2, dailyPages: 30 },
     providers: providerIds.map(id => ({
       id, enabled: false, active: false, hasKey: id === "google",
+      hasSecondaryKey: false,
       endpoint: id === "azure" ? "https://demo.cognitiveservices.azure.com"
         : id === "paddle" ? "https://paddle.example.test/ocr" : null,
+      model: null,
       strategy: "fallback" as "api_only" | "fallback" | "collab",
       userScope: "admin" as "admin" | "all", batchPages: 2, dailyPages: 20,
       lastTestAt: null as number | null, lastTestOk: null as boolean | null,
@@ -474,13 +477,23 @@ test("administrator saves OCR limits without receiving or echoing the stored key
   });
   page.on("dialog", dialog => void dialog.accept());
   await page.goto("/admin?tab=settings&section=ocr");
+  await expect(page).toHaveURL(/\/settings\?section=ocr$/);
+  await expect(page.getByRole("button", { name: "OCR services", exact: true })).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("heading", { name: "OCR services", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Test connection", exact: true })).toBeEnabled();
-  await expect(page.getByRole("combobox", { name: "OCR provider", exact: true }).locator("option")).toHaveCount(6);
+  await expect(page.getByRole("combobox", { name: "OCR provider", exact: true }).locator("option")).toHaveCount(11);
+  await page.getByRole("button", { name: "About site-wide OCR", exact: true }).click();
+  const helpPopover = page.locator(".help-hint-content");
+  await expect(helpPopover).toContainText("When enabled, image OCR, scanned PDF pages and every other OCR feature use it.");
+  await page.keyboard.press("Escape");
+  await expect(helpPopover).toHaveCount(0);
+  await page.goto("/admin?tab=settings");
+  await expect(page.getByRole("button", { name: "Site and registration", exact: true })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Site settings", exact: true }).getByRole("button", { name: "OCR services", exact: true })).toHaveCount(0);
   await page.goto("/settings?section=ocr");
   await expect(page.getByRole("button", { name: "OCR services", exact: true })).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("form", { name: "Google Cloud Vision", exact: true })).toBeVisible();
-  await page.goto("/admin?tab=settings&section=ocr");
+  await page.goto("/settings?section=ocr");
   const form = page.getByRole("form", { name: "Google Cloud Vision", exact: true });
   const replacement = "synthetic-owner-key-for-ui-only";
   await form.getByLabel("Replace key (leave blank to keep)").fill(replacement);

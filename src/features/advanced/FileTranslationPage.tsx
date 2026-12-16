@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { label } from "@/i18n/ui";
 import { Link } from "react-router-dom";
 import { Upload } from "lucide-react";
 import { localEdition } from "@/deployment";
+import { HelpHint } from "@/components/common/HelpHint";
 import { useSession } from "@/features/auth/session";
 import LanguagePairPicker from "@/features/translate/components/LanguagePairPicker";
 import { requestTranslation } from "@/features/translate/services/requestTranslation";
@@ -53,7 +55,7 @@ export default function FileTranslationPage({ mode }: { mode: "image" | "documen
   const image = mode === "image";
   const { i18n, t } = useTranslation();
   const chinese = i18n.language?.startsWith("zh") ?? false;
-  const l: Label = (zh, en) => chinese ? zh : en;
+  const l: Label = label;
   const { prefs } = useSession();
   const { catalog, failure, refresh } = useCatalog(chinese);
   const [source, setSource] = useState(prefs.sourceLanguage);
@@ -172,12 +174,9 @@ export default function FileTranslationPage({ mode }: { mode: "image" | "documen
             progress(60);
             try {
               paragraphs = await recognizeAiImage(aiModel.id, imagePayload(), apiLanguage, controller.signal);
-              notice = l(strategy === "collab"
-                ? "OCR API 调用失败，已改用 AI 识别结果，请重点校对。"
-                : "OCR API 识别失败或为空，已由 AI 兜底一次，请校对结果。",
-              strategy === "collab"
-                ? "OCR API failed, so the AI recognition result is used instead. Proofread it carefully."
-                : "OCR API failed or returned no text, so AI ran once as fallback. Proofread the result.");
+              notice = strategy === "collab"
+                ? label("OCR API 调用失败，已改用 AI 识别结果，请重点校对。", "OCR API failed, so the AI recognition result is used instead. Proofread it carefully.")
+                : label("OCR API 识别失败或为空，已由 AI 兜底一次，请校对结果。", "OCR API failed or returned no text, so AI ran once as fallback. Proofread the result.");
             } catch (error) {
               if (controller.signal.aborted) throw error;
               throw apiError ?? error;
@@ -317,6 +316,18 @@ export default function FileTranslationPage({ mode }: { mode: "image" | "documen
     }
   }
 
+  const filePrivacy = <HelpHint
+    label={l("查看文件隐私说明", "About file privacy")}
+    summary={localEdition
+      ? l("文件在本机处理，配置与密钥只保存在当前浏览器。", "Files are processed locally; settings and keys stay in this browser.")
+      : l("文件在本机解析，云端识别与翻译发送前会明确确认。", "Files are parsed locally; cloud recognition and translation are confirmed before sending.")}>
+    <p>{localEdition
+      ? l("只有你在设置中启用的 OCR 服务、确认发送的页图或翻译文本会直连对应供应商。当前会话结果仅留在本页。",
+        "Only the OCR service you enable in Settings, confirmed page images or translation text are sent directly to the corresponding provider. Session results stay on this page.")
+      : l("云端识别会先展示页图并要求确认；翻译只发送已校对采用的文字并计入额度。当前会话内容仅留在本页。",
+        "Cloud recognition previews page images and asks for confirmation; translation sends only proofread, adopted text and uses quota. Session content stays on this page.")}</p>
+  </HelpHint>;
+
   return <section className="page-stack" onPaste={event => {
     if (!image) return;
     const file = Array.from(event.clipboardData.files).find(item => item.type.startsWith("image/"));
@@ -325,13 +336,24 @@ export default function FileTranslationPage({ mode }: { mode: "image" | "documen
       replacePhoto(file);
     }
   }}>
-    <h1>{image ? l("图片翻译", "Image translation") : l("文档翻译", "Document translation")}</h1>
-    <p className="muted">{image ? l("上传或粘贴 JPG、PNG、WebP 进行 OCR。默认使用「设置 → OCR 服务」中的当前服务；未配置时使用 AI 视觉模型，两者都未配置时退回本机离线识别。单张最多 8 MiB、1200 万像素。",
-      "Upload or paste JPG, PNG or WebP for OCR. The current service under Settings → OCR services is used first, then a vision model, and local offline OCR only when neither is configured. Up to 8 MiB and 12 megapixels.")
-      : localEdition
-        ? l("支持 UTF-8 TXT/MD、DOCX 和 PDF。PDF 可先按页检查文字层，扫描页可统一使用 OCR API、AI 或本机离线识别，校对后翻译并导出。", "Open UTF-8 TXT/MD, DOCX or PDF. For PDFs, inspect each page, then use the unified OCR API, AI or local offline OCR for scanned pages before proofreading, translating and exporting.")
-        : l("支持 UTF-8 TXT/MD、DOCX 和 PDF。PDF 可先按页检查文字层，扫描页可统一使用当前 OCR 服务、AI 或本机离线识别，校对后翻译并导出。", "Open UTF-8 TXT/MD, DOCX or PDF. For PDFs, inspect each page, then use the current OCR service, AI or local offline OCR for scanned pages before proofreading, translating and exporting.")}</p>
-    {image ? <ImageFileButtons key={pickerVersion} onFile={replacePhoto} /> : <div className="surface settings-card document-file-picker">
+    <div className="heading-with-help">
+      <h1>{image ? l("图片翻译", "Image translation") : l("文档翻译", "Document translation")}</h1>
+      <HelpHint
+        label={image ? l("查看图片 OCR 说明", "About image OCR") : l("查看文档处理说明", "About document processing")}
+        summary={image
+          ? l("支持 JPG、PNG、WebP；优先使用全站 OCR，未配置时用 AI 或本机离线。", "JPG, PNG or WebP; uses site-wide OCR first, or AI/local OCR when none is configured.")
+          : l("支持 TXT、MD、DOCX、PDF；扫描页可先识别、校对，再翻译导出。", "TXT, MD, DOCX or PDF; recognize and proofread scanned pages before translating and exporting.")}>
+        <p>{image
+          ? l("可上传或粘贴图片。默认使用「设置 → OCR 服务」中的当前服务；未配置时使用 AI 视觉模型，两者都未配置时退回本机离线识别。单张最多 8 MiB、1200 万像素。",
+            "Upload or paste an image. The current service under Settings → OCR services is used first, then a vision model, and local offline OCR only when neither is configured. Up to 8 MiB and 12 megapixels.")
+          : localEdition
+            ? l("支持 UTF-8 TXT/MD、DOCX 和 PDF。PDF 可按页检查文字层，扫描页可使用 OCR API、AI 或本机离线识别，校对后翻译并导出。",
+              "Open UTF-8 TXT/MD, DOCX or PDF. Inspect each page's text layer, then use the unified OCR API, AI or local offline OCR for scanned pages before proofreading, translating and exporting.")
+            : l("支持 UTF-8 TXT/MD、DOCX 和 PDF。PDF 可按页检查文字层，扫描页可使用当前 OCR 服务、AI 或本机离线识别，校对后翻译并导出。",
+              "Open UTF-8 TXT/MD, DOCX or PDF. Inspect each page's text layer, then use the current OCR service, AI or local offline OCR for scanned pages before proofreading, translating and exporting.")}</p>
+      </HelpHint>
+    </div>
+    {image ? <div className="photo-import-row"><ImageFileButtons key={pickerVersion} onFile={replacePhoto} />{filePrivacy}</div> : <div className="surface settings-card document-file-picker">
       <input ref={fileInput} hidden type="file" disabled={!!busy} aria-label={l("选择文件", "Choose file")}
         accept=".txt,.md,.docx,.pdf"
         onChange={event => {
@@ -346,7 +368,10 @@ export default function FileTranslationPage({ mode }: { mode: "image" | "documen
         input.click();
       }}><Upload size={18} aria-hidden="true" />{filename ? l("更换文件", "Replace file") : l("选择文件", "Choose file")}</button>
       <div className="document-file-meta">
-        <strong dir="auto">{filename || l("尚未选择文件", "No file selected")}</strong>
+        <div className="field-head">
+          <strong dir="auto">{filename || l("尚未选择文件", "No file selected")}</strong>
+          {filePrivacy}
+        </div>
         <span className="muted">{l("支持 UTF-8 TXT、MD、DOCX、PDF", "UTF-8 TXT, MD, DOCX or PDF")}</span>
       </div>
       {busy === "reading" && <span role="status">{l("读取中…", "Extracting…")}</span>}
@@ -355,9 +380,6 @@ export default function FileTranslationPage({ mode }: { mode: "image" | "documen
       onStop={busy === "reading" ? () => task.current?.abort() : undefined}
       phase={busy === "reading" ? t(ocrProgress === undefined ? "v4.camera.loading" : "v4.camera.recognizing", { percent: ocrProgress })
         : photoReview && !busy ? t(`v4.camera.${photoReview}`) : ""} />}
-    <p className="muted">{localEdition
-      ? l("文件在本机处理。OCR 配置与 API Key 只保存在当前浏览器；只有你在设置中启用的 OCR 服务、确认发送的页图或翻译文本会直连对应供应商。当前会话结果仅留在本页。", "Files are processed on this device. OCR settings and API keys stay in this browser; only the OCR service you enable in Settings, confirmed page images or translation text are sent directly to the corresponding provider. Session results stay on this page.")
-      : l("文件在本机解析。云端识别会先展示页图并要求确认；翻译只发送已校对采用的文字并计入额度。当前会话内容仅留在本页。", "Files are parsed locally. Cloud recognition previews page images and asks for confirmation; translation sends only proofread, adopted text and uses quota. Session content stays on this page.")}</p>
     {failure && <p className="notice error" role="alert">{failure} <button onClick={() => void refresh()}>{l("刷新模型", "Refresh models")}</button></p>}
     {localEdition && catalog && !model && <p className="notice"><Link to="/settings?section=translation">
       {l("先提取或校对文字，也可在设置中添加直连模型。", "You can extract and edit text now. Add a browser-connected model in Settings to translate.")}</Link></p>}

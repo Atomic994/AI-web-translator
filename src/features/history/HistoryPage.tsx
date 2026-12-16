@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
+import { label } from "@/i18n/ui";
 import { humanError } from "@/lib/api";
 import { personalRequest } from "@/lib/personalRequest";
 import { localEdition } from "@/deployment";
@@ -11,7 +12,7 @@ import { LANGUAGES } from "@/constants/languages";
 export default function HistoryPage({ favorites = false }: { favorites?: boolean }) {
   const { i18n, t } = useTranslation();
   const zh = i18n.language?.startsWith("zh") ?? false;
-  const l = (cn: string, en: string) => zh ? cn : en;
+  const l = label;
   const navigate = useNavigate();
   const [items, setItems] = useState<HistoryItem[]>();
   const [query, setQuery] = useState("");

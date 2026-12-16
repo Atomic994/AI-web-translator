@@ -24,11 +24,11 @@
     "cs": "Tsjechisch",
     "zh-CN": "Chinees (vereenvoudigd)",
     "zh-TW": "Chinees (traditioneel)",
-    "yue": "Kantonees",
+    "yue": "Chinees (Kantonees)",
     "lzh": "Klassiek Chinees",
     "ja": "Japans",
     "ko": "Koreaans",
-    "ar": "Standaardarabisch",
+    "ar": "Modern Standaardarabisch",
     "ar-EG": "Egyptisch Arabisch",
     "apc": "Noord-Levantijns Arabisch",
     "apd": "Soedanees Arabisch",
@@ -195,7 +195,9 @@
     "x-emoji": "Emoji",
     "x-morse": "Morsecode",
     "x-yoda": "Yoda",
-    "x-binary": "Binair"
+    "x-binary": "Binair",
+    "zh-x-early-modern": "Vroegmodern Chinees in de volkstaal",
+    "zh-x-modern-vernacular": "Modern lokaal Chinees"
   },
   "common": {
     "test": "Dit is een teststring.",

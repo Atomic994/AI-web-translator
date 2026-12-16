@@ -5,6 +5,7 @@ import Translator from "@/features/translate/components/Translator";
 import { humanError } from "@/lib/api";
 import { personalRequest } from "@/lib/personalRequest";
 import type { HistoryItem } from "../../../shared/contracts";
+import { label } from "@/i18n/ui";
 
 function Restore({ id }: { id: string }) {
   const { i18n } = useTranslation();
@@ -19,7 +20,7 @@ function Restore({ id }: { id: string }) {
     return () => request.abort();
   }, [id, zh]);
   if (error) return <><p role="alert" className="notice error">{error}</p><Translator /></>;
-  return item ? <Translator restored={item} /> : <p role="status">{zh ? "正在恢复…" : "Restoring…"}</p>;
+  return item ? <Translator restored={item} /> : <p role="status">{label("正在恢复…", "Restoring…")}</p>;
 }
 export default function HomePage() {
   const location = useLocation();

@@ -70,14 +70,17 @@ export function localEndpointForProvider(provider: DedicatedOcrProvider, value: 
   if (!ocrProviderInfo[provider].needsEndpoint) return undefined;
   const normalized = normalizeOcrEndpoint(provider, value);
   const url = new URL(normalized);
-  if (url.protocol === "http:" && (provider !== "paddle" || !localNetworkHost(url.hostname))) {
+  const customLocal = provider === "paddle" || provider === "custom";
+  if (url.protocol === "http:" && (!customLocal || !localNetworkHost(url.hostname))) {
     throw new OcrProviderError("ocr_endpoint_invalid");
   }
   return normalized;
 }
 
 function localProviderReason(provider: DedicatedOcrProvider, row: LocalOcrService) {
-  const reason = providerConfigReason(provider, { key: row.key, endpoint: row.endpoint });
+  const reason = providerConfigReason(provider, {
+    key: row.key, secondaryKey: row.secondaryKey, endpoint: row.endpoint, model: row.model,
+  });
   if (reason) return reason;
   if (ocrProviderInfo[provider].needsEndpoint) {
     try { localEndpointForProvider(provider, row.endpoint ?? ""); }
@@ -275,14 +278,15 @@ async function callLocalDedicatedRow(
   try {
     paragraphs = await executeDedicatedOcr({
       provider: providerId, base64: match[1], dataUrl: image.dataUrl, language,
-      endpoint, key: row.key?.trim() || null, signal: combined,
+      endpoint, key: row.key?.trim() || null, secondaryKey: row.secondaryKey?.trim() || null,
+      model: row.model?.trim() || null, signal: combined,
       validate: url => {
         if (!endpointOrigin) {
           if (url.protocol !== "https:") throw new OcrProviderError("ocr_endpoint_invalid");
           return;
         }
         if (url.origin !== endpointOrigin) throw new OcrProviderError("ocr_endpoint_invalid");
-        if (url.protocol !== "https:" && !(url.protocol === "http:" && providerId === "paddle"
+        if (url.protocol !== "https:" && !(url.protocol === "http:" && (providerId === "paddle" || providerId === "custom")
             && localNetworkHost(url.hostname))) throw new OcrProviderError("ocr_endpoint_invalid");
       },
       fetch: (url, init) => fetch(url, {

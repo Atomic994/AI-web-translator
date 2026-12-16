@@ -382,21 +382,25 @@ test("site settings save drafts across all configuration groups", async ({ page 
   const original = await page.request.get(endpoint).then(response => response.json());
   try {
     await page.goto("/admin?tab=settings");
-    await page.getByLabel("Allow automatic translation").uncheck();
+    await page.getByLabel("Allow auto-translate after typing").uncheck();
     await page.getByRole("button", { name: "Translation defaults" }).click();
     await page.getByLabel("Default target").selectOption("ja");
-    await page.getByRole("button", { name: "Usage and concurrency" }).click();
+    await page.getByRole("button", { name: "Limits, usage and timeouts" }).click();
     await page.getByLabel("Daily requests per user").fill("120");
-    await page.getByRole("button", { name: "Retention and timeouts" }).click();
+    await page.getByRole("button", { name: "History retention" }).click();
     await page.getByLabel("History retention days").fill("100");
-    await page.getByRole("button", { name: "Session policy" }).click();
-    await page.getByLabel("Session lifetime (hours)").fill("180");
+    await page.getByRole("button", { name: "Sign-in and session security" }).click();
+    await page.getByLabel("Maximum sign-in lifetime (hours before re-login)").fill("180");
+    await page.getByLabel("Failed-sign-in threshold (attempts)").fill("6");
+    await page.getByLabel("Failure window (minutes)").fill("10");
+    await page.getByLabel("Temporary lockout (minutes)").fill("30");
     await page.getByRole("button", { name: "Save settings" }).click();
     await expect(page.getByRole("status")).toHaveText("Saved");
     await page.reload();
-    await expect(page.getByLabel("Session lifetime (hours)")).toHaveValue("180");
+    await expect(page.getByLabel("Maximum sign-in lifetime (hours before re-login)")).toHaveValue("180");
     expect(await page.request.get(endpoint).then(response => response.json())).toMatchObject({
       autoTranslate: false, targetLanguage: "ja", requestLimit: 120, retentionDays: 100, absoluteHours: 180,
+      loginFailureLimit: 6, loginFailureWindowMinutes: 10, loginBlockMinutes: 30,
     });
   } finally {
     expect((await page.request.patch(endpoint, { headers, data: original })).ok()).toBeTruthy();
@@ -605,7 +609,7 @@ test("Unsplash coexists with built-in previews and falls back on CDN errors and 
       .evaluate(image => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
     const prefer = page.getByRole("checkbox", { name: "Prefer Unsplash when available" });
     await prefer.check();
-    const key = page.getByLabel("Unsplash Access Key");
+    const key = page.getByLabel("Unsplash Access Key", { exact: true });
     await expect(key).toHaveAttribute("type", "password");
     await key.fill(unsplashKey);
     await page.getByLabel("Collection ID").fill(unsplashCollection);

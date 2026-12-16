@@ -4,7 +4,8 @@ import { readSSE } from "../shared/sse.ts";
 import { detectLanguage } from "../shared/language.ts";
 import { decryptSecret, encryptSecret, hashPassword, verifyPassword } from "../server/src/security.ts";
 import { baseURL, endpoint, workerEgress } from "../server/src/providers.ts";
-import { LANGUAGES, translationLanguages } from "../src/constants/languages.ts";
+import { chineseWritingCodes, LANGUAGES, translationLanguages } from "../src/constants/languages.ts";
+import { languageGuidance } from "../shared/translationGuidance.ts";
 import { builtinPrompt, builtinPromptRoles } from "../shared/learning.ts";
 import { masterKey, password } from "./fixtures.ts";
 
@@ -78,7 +79,7 @@ test("local language detection distinguishes simplified, traditional and unknown
 test("translation and dictionary share the Chinese writing variants without duplicate codes", () => {
   const expected = new Map([
     ["zh-TW", "中文（繁體）"],
-    ["yue", "廣東話"],
+    ["yue", "中文（粤语）"],
     ["lzh", "中文（古文）"],
     ["zh-x-early-modern", "中文（近代白话文）"],
     ["zh-x-modern-vernacular", "中文（现代白话文）"],
@@ -91,7 +92,15 @@ test("translation and dictionary share the Chinese writing variants without dupl
   assert.ok(translationLanguages.find(language => language.code === "zh-x-modern-vernacular")?.searchTerms.includes("现代白话"));
   assert.ok(LANGUAGES.some(language => language.code === "x-binary"));
   assert.ok(!translationLanguages.some(language => language.code === "x-binary"));
+  assert.ok(chineseWritingCodes.includes("yue"));
   assert.equal(new Set(LANGUAGES.map(language => language.code)).size, LANGUAGES.length);
+});
+test("translation guidance targets authentic Cantonese, Taiwan usage and Modern Standard Arabic", () => {
+  assert.match(languageGuidance("yue"), /Cantonese/);
+  assert.match(languageGuidance("zh-TW"), /Taiwan/);
+  assert.match(languageGuidance("ar"), /Modern Standard Arabic/);
+  assert.equal(languageGuidance("en"), "");
+  assert.equal(translationLanguages.find(language => language.code === "ar")?.promptName, "Modern Standard Arabic");
 });
 test("the five workbench prompt templates pair distinct roles with their task instructions", () => {
   const ids = ["builtin-translate", "builtin-polish", "builtin-summarize", "builtin-explain", "builtin-code"] as const;

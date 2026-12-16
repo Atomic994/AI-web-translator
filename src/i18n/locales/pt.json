@@ -24,11 +24,11 @@
     "cs": "Tcheco",
     "zh-CN": "Chinês (Simplificado)",
     "zh-TW": "Chinês (Tradicional)",
-    "yue": "Cantonês",
+    "yue": "Chinês (cantonês)",
     "lzh": "Chinês Literário",
     "ja": "Japonês",
     "ko": "Coreano",
-    "ar": "Árabe Padrão",
+    "ar": "Árabe padrão moderno",
     "ar-EG": "Árabe Egípcio",
     "apc": "Árabe Levantino do Norte",
     "apd": "Árabe Sudanês",
@@ -195,7 +195,9 @@
     "x-emoji": "Emoji",
     "x-morse": "Código Morse",
     "x-yoda": "Yoda",
-    "x-binary": "Binário"
+    "x-binary": "Binário",
+    "zh-x-early-modern": "Chinês vernáculo moderno",
+    "zh-x-modern-vernacular": "Chinês vernáculo moderno"
   },
   "common": {
     "test": "Esta é uma string de teste.",

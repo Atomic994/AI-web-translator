@@ -1,6 +1,8 @@
 import { useState, type ChangeEvent } from "react";
 import { useTranslation } from "react-i18next";
+import { label, labelFill } from "@/i18n/ui";
 import { localEdition } from "@/deployment";
+import { HelpHint } from "@/components/common/HelpHint";
 import { api, ApiError, humanError } from "@/lib/api";
 import { downloadFile } from "@/features/advanced/catalog";
 import { personalMaxBytes, personalBundleSchema, type MergeSummary, type PersonalBundle } from "../../../shared/personalData";
@@ -14,7 +16,7 @@ export default function PersonalDataSettings() {
   const { user, reloadPreferences } = useSession();
   const { i18n } = useTranslation();
   const zh = i18n.language.startsWith("zh");
-  const l = (cn: string, en: string) => zh ? cn : en;
+  const l = label;
   const [bundle, setBundle] = useState<PersonalBundle>();
   const [includePreferences, setIncludePreferences] = useState(false);
   const [preview, setPreview] = useState<Preview>();
@@ -95,12 +97,14 @@ export default function PersonalDataSettings() {
   const names = { history: l("历史与收藏", "History and favorites"), vocabulary: l("生词", "Vocabulary"),
     glossary: l("术语", "Glossary"), preferences: l("可移植偏好", "Portable preferences") };
   return <section className="surface settings-card form-stack">
-    <p>{l("备份和搬迁历史、收藏、生词、私人术语与可移植偏好。导出的 JSON 是明文，可能含原文和译文，请妥善保管。",
-      "Back up or move history, favorites, vocabulary, glossary and portable preferences. The JSON is unencrypted and may contain your source texts and translations.")}</p>
-    <p className="muted">{l("账号、凭据、模型配置和私人提示词模板不在资料包内。私人提示词模板可引用原实例模型或自定义指令，跨实例后需要手动重建。",
-      "Accounts, credentials, provider settings and private prompt templates are excluded. Recreate private prompt templates manually because they can refer to models and instructions from their original instance.")}</p>
-    {localEdition && <p className="muted">{l("清理站点数据、使用无痕窗口或换站点地址可能使本地资料不可用。建议定期备份。",
-      "Clearing site data, using private browsing or changing the site address can make local data unavailable. Keep a backup.")}</p>}
+    <div className="heading-with-help">
+      <h3>{l("个人资料备份", "Personal data backup")}</h3>
+      <HelpHint
+        label={l("查看个人资料备份说明", "About personal data backups")}
+        summary={l("备份历史、生词、术语与偏好；导出 JSON 为明文。", "Back up history, vocabulary, glossary and preferences; exported JSON is unencrypted.")}>
+        <p>{l("导出内容可能含原文和译文，请妥善保管。", "Exports may contain source texts and translations, so store them securely.")}</p>
+      </HelpHint>
+    </div>
     <details><summary>{l("选择导出范围", "Choose what to export")}</summary>
       {sections.map(key => <label className="check" key={key}>
         <input type="checkbox" checked={exportSections.includes(key)} onChange={event => {
@@ -108,16 +112,30 @@ export default function PersonalDataSettings() {
         }} />{names[key]}
       </label>)}
     </details>
-    <button type="button" className="primary self-start" disabled={working || !exportSections.length} onClick={() => void perform(download)}>
-      {l("导出个人资料 JSON", "Export personal data JSON")}
-    </button>
-    {exportParts > 1 && <p role="status">{l(
-      `备份已分成 ${exportParts} 份 JSON。解压 ZIP 后逐份预览并导入。`,
-      `The ZIP contains ${exportParts} JSON files. Extract them, then preview and import each file.`,
-    )}</p>}
-    <label>{l("选择资料文件（最多 8 MiB）", "Choose a personal data file (up to 8 MiB)")}
-      <input type="file" accept="application/json,.json" onChange={readFile} disabled={working} />
-    </label>
+    <span className="control-with-help self-start">
+      <button type="button" className="primary" disabled={working || !exportSections.length} onClick={() => void perform(download)}>
+        {l("导出个人资料 JSON", "Export personal data JSON")}
+      </button>
+      <HelpHint
+        label={l("查看不导出内容", "About excluded data")}
+        summary={l("账号、凭据、模型配置和私人提示词模板不在资料包内。", "Accounts, credentials, provider settings and private prompt templates are excluded.")}>
+        <p>{l("私人提示词模板可引用原实例模型或自定义指令，跨实例后需要手动重建。",
+          "Private prompt templates can refer to models and instructions from their original instance, so recreate them manually after moving to another instance.")}</p>
+      </HelpHint>
+    </span>
+    {exportParts > 1 && <p role="status">{labelFill("备份已分成 {parts} 份 JSON。解压 ZIP 后逐份预览并导入。", "The ZIP contains {parts} JSON files. Extract them, then preview and import each file.", { parts: exportParts })}</p>}
+    <div className="field-block">
+      <div className="field-head">
+        <label htmlFor="personal-data-file">{l("选择资料文件（最多 8 MiB）", "Choose a personal data file (up to 8 MiB)")}</label>
+        {localEdition && <HelpHint
+          label={l("查看本地备份提醒", "About local data retention")}
+          summary={l("清理站点数据前请先备份本地资料。", "Back up local data before clearing site data.")}>
+          <p>{l("清理站点数据、使用无痕窗口或更换站点地址都可能使本地资料不可用。",
+            "Clearing site data, using private browsing or changing the site address can make local data unavailable.")}</p>
+        </HelpHint>}
+      </div>
+      <input id="personal-data-file" type="file" accept="application/json,.json" onChange={readFile} disabled={working} />
+    </div>
     {bundle && <>
       <p>{l("目标", "Destination")} · {localEdition ? l("此浏览器", "This browser") : <strong>{user.username}</strong>}</p>
       <p className="muted">{l("历史与收藏", "History and favorites")} {bundle.history.length} · {l("生词", "Vocabulary")} {bundle.vocabulary.length} · {l("术语", "Glossary")} {bundle.glossary.length}</p>
