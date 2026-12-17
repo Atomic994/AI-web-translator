@@ -4,7 +4,7 @@
   "main": "server/src/entry/worker.ts",
   "compatibility_date": "2026-11-22",
   "vars": {
-    "PUBLIC_ORIGIN": "https://transstack.hengtai94.workers.dev"
+    "PUBLIC_ORIGIN": "https://transstack.chrasy.com"
   },
   "assets": {
     "directory": "./dist",
