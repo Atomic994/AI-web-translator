@@ -15,8 +15,8 @@
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "ai-web-translator",
-      "database_id": "07a368c2-99db-4007-8e2c-df815f03b52f",
+      "database_name": "transstack",
+      "database_id": "2fe5c9ae-8c6b-4297-b6c6-01d0729cecb2",
       "migrations_dir": "migrations"
     }
   ],
