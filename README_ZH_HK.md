@@ -80,7 +80,7 @@ TransStack 是一套為個人與團隊而設的多模型 AI 翻譯工作台，�
 
 ### 瀏覽器擴充功能
 
-擴充功能版本為 `0.6.9`，與伺服器一致。提供手動翻譯、透過右鍵選單／快捷鍵／分頁按鈕進行選取翻譯、詞彙查詢、儲存到生字簿、雙語文章翻譯、網站偏好設定，以及網站 PDF 工作台的固定入口。支援桌面版 Chrome、Edge 及 Firefox：
+擴充功能版本為 `0.7.0`，與伺服器一致。提供手動翻譯、透過右鍵選單／快捷鍵／分頁按鈕進行選取翻譯、詞彙查詢、儲存到生字簿、雙語文章翻譯、網站偏好設定，以及網站 PDF 工作台的固定入口。支援桌面版 Chrome、Edge 及 Firefox：
 
 ```sh
 npm run build:extension
@@ -105,8 +105,8 @@ npm run preview:local
 
 映像檔支援 Linux `amd64` 及 `arm64`，連接埠為 `8687`。發行版本會更新版本標籤及 `latest`：
 
-- 伺服器版：`ghcr.io/atomic994/transstack:0.6.9`
-- 個人版：`ghcr.io/atomic994/transstack-local:0.6.9`
+- 伺服器版：`ghcr.io/atomic994/transstack:0.7.0`
+- 個人版：`ghcr.io/atomic994/transstack-local:0.7.0`
 
 ### 個人版
 
@@ -137,7 +137,7 @@ fi
 sudo chown 1000 secrets/provider_master_key
 ```
 
-主要 `.env` 設定值：`TRANSSTACK_VERSION=latest`（固定版本時填 `0.6.9`）、`PUBLIC_ORIGIN`、`WEB_LISTEN` / `WEB_PORT`、`PROVIDER_MASTER_KEY_PATH`、`ADMIN_USERNAME`，以及選填的 `ALLOWED_PRIVATE_UPSTREAMS`。
+主要 `.env` 設定值：`TRANSSTACK_VERSION=latest`（固定版本時填 `0.7.0`）、`PUBLIC_ORIGIN`、`WEB_LISTEN` / `WEB_PORT`、`PROVIDER_MASTER_KEY_PATH`、`ADMIN_USERNAME`，以及選填的 `ALLOWED_PRIVATE_UPSTREAMS`。
 
 啟動服務並讀取產生的暫時管理員密碼：
 

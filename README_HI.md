@@ -80,7 +80,7 @@ OpenAI Chat Completions, OpenAI Responses, Anthropic Messages, Google Gemini औ
 
 ### ब्राउज़र एक्सटेंशन
 
-एक्सटेंशन का संस्करण `0.6.9` है, जो सर्वर के समान है। यह मैन्युअल अनुवाद, कॉन्टेक्स्ट मेनू, शॉर्टकट या प्रति-टैब बटन से चयन अनुवाद, शब्द खोज, शब्दावली में सहेजना, द्विभाषी लेख अनुवाद, साइट प्राथमिकताएँ और वेबसाइट के PDF कार्यक्षेत्र तक स्थिर पहुँच देता है। यह डेस्कटॉप Chrome, Edge और Firefox का समर्थन करता है:
+एक्सटेंशन का संस्करण `0.7.0` है, जो सर्वर के समान है। यह मैन्युअल अनुवाद, कॉन्टेक्स्ट मेनू, शॉर्टकट या प्रति-टैब बटन से चयन अनुवाद, शब्द खोज, शब्दावली में सहेजना, द्विभाषी लेख अनुवाद, साइट प्राथमिकताएँ और वेबसाइट के PDF कार्यक्षेत्र तक स्थिर पहुँच देता है। यह डेस्कटॉप Chrome, Edge और Firefox का समर्थन करता है:
 
 ```sh
 npm run build:extension
@@ -105,8 +105,8 @@ npm run preview:local
 
 इमेज Linux `amd64` और `arm64` तथा पोर्ट `8687` का समर्थन करती हैं। रिलीज़ संस्करण टैग और `latest` अपडेट करती हैं:
 
-- सर्वर: `ghcr.io/atomic994/transstack:0.6.9`
-- व्यक्तिगत: `ghcr.io/atomic994/transstack-local:0.6.9`
+- सर्वर: `ghcr.io/atomic994/transstack:0.7.0`
+- व्यक्तिगत: `ghcr.io/atomic994/transstack-local:0.7.0`
 
 ### व्यक्तिगत संस्करण
 
@@ -137,7 +137,7 @@ fi
 sudo chown 1000 secrets/provider_master_key
 ```
 
-मुख्य `.env` मान: `TRANSSTACK_VERSION=latest` (स्थिर करने के लिए `0.6.9`), `PUBLIC_ORIGIN`, `WEB_LISTEN` / `WEB_PORT`, `PROVIDER_MASTER_KEY_PATH`, `ADMIN_USERNAME` और वैकल्पिक `ALLOWED_PRIVATE_UPSTREAMS`।
+मुख्य `.env` मान: `TRANSSTACK_VERSION=latest` (स्थिर करने के लिए `0.7.0`), `PUBLIC_ORIGIN`, `WEB_LISTEN` / `WEB_PORT`, `PROVIDER_MASTER_KEY_PATH`, `ADMIN_USERNAME` और वैकल्पिक `ALLOWED_PRIVATE_UPSTREAMS`।
 
 सेवा शुरू करें और बना हुआ अस्थायी प्रशासक पासवर्ड पढ़ें:
 
