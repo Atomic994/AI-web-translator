@@ -31,6 +31,7 @@ function searchRank(terms: string[], query: string) {
 
 export default function LanguagePairPicker({ source, target, onSourceChange, onTargetChange, recentSource = noRecent, recentTarget = noRecent, disabled, quick, swap }: Props) {
   const { t, i18n } = useTranslation();
+  const dir = i18n.dir() === "rtl" ? "rtl" : "ltr";
   const id = useId();
   const bar = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -74,9 +75,12 @@ export default function LanguagePairPicker({ source, target, onSourceChange, onT
       const button = group.querySelector<HTMLButtonElement>(".language-trigger");
       const line = group.querySelector<HTMLElement>(".language-indicator");
       if (!button || !line) return;
-      const start = group.getBoundingClientRect().left;
+      const groupRect = group.getBoundingClientRect();
       const target = button.getBoundingClientRect();
-      const x = `${target.left - start}px`;
+      const rtl = getComputedStyle(group).direction === "rtl";
+      const anchor = rtl ? groupRect.right : groupRect.left;
+      const coordinate = (rect: DOMRect) => rtl ? rect.right - anchor : rect.left - anchor;
+      const x = `${coordinate(target)}px`;
       const width = `${target.width}px`;
       if (!animate && group.style.getPropertyValue("--language-indicator-x") === x &&
           group.style.getPropertyValue("--language-indicator-width") === width) return;
@@ -91,14 +95,13 @@ export default function LanguagePairPicker({ source, target, onSourceChange, onT
       const timing = { duration: 360, easing: "cubic-bezier(.22, .65, .29, 1)" };
       if (Math.abs(from.left - target.left) < 1 && Math.abs(from.width - target.width) < 1) {
         // On narrow screens every language occupies the same button.
-        const inset = getComputedStyle(group).direction === "rtl" ? .64 : 0;
         line.animate([
-          { transform: `translateX(${target.left - start + inset * target.width}px) scaleX(.36)` },
+          { transform: `translateX(${x}) scaleX(.36)` },
           rest,
         ], timing);
       } else {
         line.animate([
-          { transform: `translateX(${from.left - start}px) scaleX(${from.width / target.width})` },
+          { transform: `translateX(${coordinate(from)}px) scaleX(${from.width / target.width})` },
           rest,
         ], timing);
       }
@@ -182,7 +185,7 @@ export default function LanguagePairPicker({ source, target, onSourceChange, onT
       </div>
     </Popover.Anchor>
     <Popover.Portal>
-      <Popover.Content id={id} className="language-picker" aria-labelledby={`${id}-title`} align="start" sideOffset={0} collisionPadding={8}
+      <Popover.Content id={id} dir={dir} className="language-picker" aria-labelledby={`${id}-title`} align="start" sideOffset={0} collisionPadding={8}
         onOpenAutoFocus={event => { event.preventDefault(); focusPanel(); }}
         onCloseAutoFocus={event => {
           event.preventDefault();
@@ -198,7 +201,7 @@ export default function LanguagePairPicker({ source, target, onSourceChange, onT
         }}
         onKeyDown={event => { if (event.key === "Escape") event.stopPropagation(); }}>
         <div className="language-picker-heading">
-          <Popover.Close className="language-picker-close" aria-label={text("close")}><ArrowLeft size={19} aria-hidden="true" /></Popover.Close>
+          <Popover.Close className="language-picker-close" aria-label={text("close")}><ArrowLeft className="directional" size={19} aria-hidden="true" /></Popover.Close>
           <label className="language-picker-search">
             <Search size={17} aria-hidden="true" />
             <input ref={input} type="search" aria-label={text("search")} placeholder={text("search")} value={keyword}

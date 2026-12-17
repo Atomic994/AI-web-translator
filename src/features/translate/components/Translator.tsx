@@ -28,6 +28,7 @@ interface Catalog {
 export default function Translator({ restored }: { restored?: HistoryItem }) {
   const { i18n, t } = useTranslation();
   const zh = isChineseUi(i18n.language);
+  const dir = i18n.dir() === "rtl" ? "rtl" : "ltr";
   const l = uiLabel;
   const { prefs, save } = useSession();
   const navigate = useNavigate();
@@ -220,7 +221,7 @@ export default function Translator({ restored }: { restored?: HistoryItem }) {
           <SlidersHorizontal size={17} aria-hidden="true" />{t("v3.workbench.tools")}
         </Popover.Trigger>
         <Popover.Portal>
-          <Popover.Content ref={optionsPanel} className="translation-options-menu" align="end" sideOffset={7} collisionPadding={10}
+          <Popover.Content ref={optionsPanel} dir={dir} className="translation-options-menu" align="end" sideOffset={7} collisionPadding={10}
             tabIndex={-1} onOpenAutoFocus={event => {
               event.preventDefault();
               optionsPanel.current?.focus({ preventScroll: true });

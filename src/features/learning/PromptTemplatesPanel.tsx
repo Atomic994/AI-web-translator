@@ -169,7 +169,7 @@ export default function PromptTemplatesPanel() {
       </HelpHint>
     </div>
     <button type="button" className="disclosure-button" aria-expanded={builtinsOpen} onClick={() => setBuiltinsOpen(value => !value)}>
-      <ChevronRight size={16} aria-hidden="true" />
+      <ChevronRight className="directional" size={16} aria-hidden="true" />
       {builtinsOpen ? l("收起内置提示词模板", "Hide built-in prompt templates") : l("展开内置提示词模板", "Show built-in prompt templates")}
       <span className="muted">· {builtinActions.length}</span>
     </button>

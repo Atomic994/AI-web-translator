@@ -95,7 +95,7 @@ export default function DomainTemplatesPanel() {
       </HelpHint>
     </div>
     <button type="button" className="disclosure-button" aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>
-      <ChevronRight size={16} aria-hidden="true" />
+      <ChevronRight className="directional" size={16} aria-hidden="true" />
       {expanded ? l("收起领域模板列表", "Hide domain templates") : l("展开领域模板列表", "Show domain templates")}
       <span className="muted">· {items.length}</span>
     </button>

@@ -26,7 +26,8 @@ function navigationSection(path: string) {
 }
 
 export function WorkspaceHeader({ name, user, path, onLogout }: { name: string; user?: Identity; path: string; onLogout?: () => void }) {
-  const { t } = useTranslation();
+  const { i18n, t } = useTranslation();
+  const dir = i18n.dir() === "rtl" ? "rtl" : "ltr";
   const section = navigationSection(path);
   const brandParts = defaultBrandParts(name);
   return <header className="app-header">
@@ -70,7 +71,7 @@ export function WorkspaceHeader({ name, user, path, onLogout }: { name: string; 
           <BookOpen size={18} aria-hidden="true" /><span>{t("v3.workbench.library")}</span>
         </Link>
       </nav>
-      {user ? <DropdownMenu.Root>
+      {user ? <DropdownMenu.Root dir={dir}>
         <DropdownMenu.Trigger className="account-trigger" aria-label={t("v3.workbench.accountMenu", { username: user.username })}>
           <span className="account-avatar"><UserRound size={17} aria-hidden="true" /></span>
           <span className="account-name">{user.username}</span>
@@ -87,7 +88,7 @@ export function WorkspaceHeader({ name, user, path, onLogout }: { name: string; 
               <Link to="/settings"><Settings size={17} aria-hidden="true" />{t("v3.navigation.settings")}</Link>
             </DropdownMenu.Item>
             <DropdownMenu.Item className="account-menu-item" onSelect={onLogout}>
-              <LogOut size={17} aria-hidden="true" />{t("v3.navigation.signOut")}
+              <LogOut className="directional" size={17} aria-hidden="true" />{t("v3.navigation.signOut")}
             </DropdownMenu.Item>
           </DropdownMenu.Content>
         </DropdownMenu.Portal>

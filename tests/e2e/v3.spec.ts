@@ -185,8 +185,9 @@ test("classic is the default, explicit palettes survive refresh and account swit
     await expect(page.getByRole("heading", { name: "Sign in" })).toHaveCSS("color", "rgb(8, 66, 160)");
     await expect(icon).toHaveAttribute("href", /favicon-classic\.svg$/);
     const guestTheme = page.getByRole("combobox", { name: "Theme", exact: true });
-    await expect(guestTheme.locator("option")).toHaveCount(9);
-    await guestTheme.selectOption("rose");
+    await guestTheme.click();
+    await expect(page.getByRole("option")).toHaveCount(9);
+    await page.getByRole("option", { name: "Rose", exact: true }).click();
     await page.reload();
     await expect(html(page)).toHaveAttribute("data-palette", "rose");
     await expect(page.getByRole("heading", { name: "Sign in" })).toHaveCSS("color", "rgb(161, 55, 96)");
@@ -315,7 +316,8 @@ test("a theme chosen before sign-in is applied and saved to the signing-in accou
     const username = await createMember(page, admin);
     expect((await page.request.post("/api/auth/logout", { headers })).ok()).toBeTruthy();
     await page.goto("/login");
-    await page.getByRole("combobox", { name: "Theme", exact: true }).selectOption("ocean");
+    await page.getByRole("combobox", { name: "Theme", exact: true }).click();
+    await page.getByRole("option", { name: "Ocean teal", exact: true }).click();
     await page.reload();
     await expect(html(page)).toHaveAttribute("data-palette", "ocean");
     await signIn(page, username);
@@ -447,9 +449,11 @@ test("startup works with storage disabled and at 320px in Chinese and RTL", asyn
   await page.goto("/login");
   await expect(html(page)).toHaveAttribute("data-palette", "classic");
   const colors = page.getByRole("combobox", { name: "Theme", exact: true });
-  await colors.selectOption("system");
+  await colors.click();
+  await page.getByRole("option", { name: "Warm orange", exact: true }).click();
   await expect(html(page)).toHaveClass("dark");
-  await colors.selectOption("lavender");
+  await colors.click();
+  await page.getByRole("option", { name: "Light · Lavender", exact: true }).click();
   await expect(html(page)).toHaveAttribute("data-palette", "lavender");
   await expect(html(page)).not.toHaveClass("dark");
 
@@ -457,18 +461,103 @@ test("startup works with storage disabled and at 320px in Chinese and RTL", asyn
   await page.getByRole("option", { name: "简体中文", exact: true }).click();
   await expect(html(page)).toHaveAttribute("lang", "zh-CN");
   await expect(page.getByRole("heading", { name: "登录", exact: true })).toBeVisible();
-  await page.locator(".auth-options button[role=combobox]").click();
-  await page.getByRole("option", { name: "中文（粤语）", exact: true }).click();
+  await page.locator(".auth-options button[role=combobox]").first().click();
+  await page.getByRole("option", { name: "粵語", exact: true }).click();
   await expect(html(page)).toHaveAttribute("lang", "yue");
   await expect(page.getByRole("heading", { name: "登入", exact: true })).toBeVisible();
   await expect(page.locator(".auth-brand")).toHaveText("譯枱 · TransStack");
-  await page.locator(".auth-options button[role=combobox]").click();
+  await page.locator(".auth-options button[role=combobox]").first().click();
   await page.getByRole("option", { name: "العربية", exact: true }).click();
   await expect(html(page)).toHaveAttribute("dir", "rtl");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   await page.context().addCookies([adminState]);
   await page.goto("/settings");
   await expect(page.getByRole("heading", { name: "Account settings" })).toBeVisible();
+});
+
+test("Arabic login mirrors the desktop backdrop and keeps controls at the inline end", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("i18nextLng", "ar"));
+  await page.setViewportSize({ width: 834, height: 720 });
+  await page.goto("/login");
+  await expect(html(page)).toHaveAttribute("dir", "rtl");
+  await expect(page.getByRole("heading", { name: "تسجيل الدخول", exact: true })).toBeVisible();
+
+  const backdrop = page.locator(".auth-backdrop");
+  const body = page.locator(".auth-body");
+  const options = page.locator(".auth-options");
+  const content = page.locator(".auth-content");
+  await expect.poll(async () => {
+    const [backdropBox, bodyBox, optionsBox] = await Promise.all([
+      backdrop.boundingBox(), body.boundingBox(), options.boundingBox(),
+    ]);
+    return !!backdropBox && !!bodyBox && !!optionsBox
+      && backdropBox.x > 1
+      && Math.abs(backdropBox.x + backdropBox.width - 834) < 1
+      && bodyBox.x < 1
+      && bodyBox.x + bodyBox.width <= backdropBox.x + 1
+      && Math.abs(bodyBox.x + bodyBox.width - backdropBox.x) < 1
+      && Math.abs(optionsBox.x - 24) < 1;
+  }).toBe(true);
+  const [bodyBox, contentBox] = await Promise.all([body.boundingBox(), content.boundingBox()]);
+  expect(bodyBox).not.toBeNull();
+  expect(contentBox).not.toBeNull();
+  expect(Math.abs(contentBox!.x + contentBox!.width / 2 - (bodyBox!.x + bodyBox!.width / 2))).toBeLessThan(1);
+  await expect(content).toHaveCSS("direction", "rtl");
+  await expect(options).toHaveCSS("direction", "rtl");
+
+  await page.setViewportSize({ width: 665, height: 720 });
+  await expect.poll(async () => {
+    const [optionsBox, contentBox] = await Promise.all([options.boundingBox(), content.boundingBox()]);
+    return !!optionsBox && !!contentBox
+      && Math.abs(optionsBox.x - 16) < 1
+      && Math.abs(contentBox.x + contentBox.width / 2 - 332.5) < 1;
+  }).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(665);
+});
+
+test("login selectors align their menus and Chinese locale names stay concise", async ({ page }) => {
+  await page.setViewportSize({ width: 378, height: 737 });
+  await page.goto("/login");
+  const language = page.getByRole("combobox", { name: "Interface language" });
+  const theme = page.getByRole("combobox", { name: "Theme", exact: true });
+
+  const languageBox = await language.boundingBox();
+  expect(languageBox).not.toBeNull();
+  await language.click();
+  const languageMenu = page.locator('[data-slot="select-content"]');
+  await expect.poll(async () => {
+    const menuBox = await languageMenu.boundingBox();
+    return !!menuBox && Math.abs(menuBox.x - languageBox!.x) < 1 && Math.abs(menuBox.width - languageBox!.width) < 1;
+  }).toBe(true);
+  const languageLabels = (await page.getByRole("option").allTextContents()).map(text => text.trim());
+  expect(languageLabels).toEqual(expect.arrayContaining(["简体中文", "繁體中文", "粵語"]));
+  expect(languageLabels).not.toContain("中文（粤语）");
+  await page.keyboard.press("Escape");
+  await expect(languageMenu).toHaveCount(0);
+
+  const themeBox = await theme.boundingBox();
+  expect(themeBox).not.toBeNull();
+  expect(themeBox!.width).toBeLessThan(languageBox!.width);
+  await theme.click();
+  const themeMenu = page.locator('[data-slot="select-content"]');
+  await expect.poll(async () => {
+    const menuBox = await themeMenu.boundingBox();
+    return !!menuBox && Math.abs(menuBox.x - themeBox!.x) < 1 && Math.abs(menuBox.width - themeBox!.width) < 1;
+  }).toBe(true);
+  await expect(page.getByRole("option")).toHaveCount(9);
+  await page.getByRole("option", { name: "Rose", exact: true }).click();
+  await expect(html(page)).toHaveAttribute("data-palette", "rose");
+
+  await page.context().addCookies([adminState]);
+  await page.goto("/settings?section=appearance");
+  await expect(page.getByRole("heading", { name: "Account settings" })).toBeVisible();
+  const localeSelect = page.getByLabel("Interface language");
+  await expect(localeSelect).toBeVisible();
+  const localeLabels = (await localeSelect.locator("option").allTextContents()).map(text => text.trim());
+  expect(localeLabels).toEqual(expect.arrayContaining(["简体中文", "繁體中文", "粵語"]));
+  expect(localeLabels).not.toContain("中文（中国）");
+  expect(localeLabels).not.toContain("中文（台灣）");
+  expect(localeLabels).not.toContain("中文（粤语）");
 });
 
 test("account settings reconcile the model list, persist speech and migrate only selected legacy data", async ({ page, playwright }) => {

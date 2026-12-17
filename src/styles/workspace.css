@@ -204,7 +204,7 @@
 .language-indicator {
   position: absolute;
   inset-block-start: 0;
-  left: 0;
+  inset-inline-start: 0;
   width: var(--language-indicator-width, 0px);
   height: 100%;
   border-radius: 2px;
@@ -212,6 +212,7 @@
   transform: translateX(var(--language-indicator-x, 0px));
   transform-origin: left center;
 }
+.language-side:dir(rtl) .language-indicator { transform-origin: right center; }
 .dictionary-panel { animation: panel-enter 180ms ease-out; }
 @keyframes popup-enter { from { opacity: 0; transform: translateY(-8px); } }
 @keyframes popup-leave { to { opacity: 0; transform: translateY(-3px); } }
@@ -394,4 +395,3 @@
   .translation-card .translation-columns { grid-template-columns: 1fr; }
   :root[data-palette=classic] [data-workbench] .translation-panel textarea { min-height: 142px; }
 }
-.language-picker:dir(rtl) .language-picker-close svg { transform: scaleX(-1); }

@@ -24,7 +24,8 @@ import PromptTemplatesPanel from "@/features/learning/PromptTemplatesPanel";
 
 const legacyStorage = ["poixe_translate_preferences", "poixe_translate_pinned_models"];
 const uiLocales = ["", "ar", "de", "en", "es", "fr", "hi", "id", "it", "ja", "ko", "nl", "pt", "ru", "zh-CN", "zh-TW", "yue"];
-const uiLocaleName = (code: string) => code === "yue" ? "中文（粤语）" : new Intl.DisplayNames([code], { type: "language" }).of(code);
+const uiLocaleNames: Record<string, string> = { "zh-CN": "简体中文", "zh-TW": "繁體中文", yue: "粵語" };
+const uiLocaleName = (code: string) => uiLocaleNames[code] ?? new Intl.DisplayNames([code], { type: "language" }).of(code);
 const projectUrl = "https://github.com/Atomic994/TransStack";
 const groups = { appearance: Languages, translation: SlidersHorizontal, ocr: ScanText, voice: AudioLines, privacy: ShieldCheck, data: Database, account: LockKeyhole, legacy: Archive, about: Info };
 type Group = keyof typeof groups;
@@ -292,9 +293,9 @@ export default function SettingsPage() {
       <dl className="about-details">
         <div><dt>{a("aboutVersion")}</dt><dd><span className="status-chip">v{appVersion}</span></dd></div>
         <div><dt>{a("aboutSource")}</dt><dd><a href={projectUrl} target="_blank" rel="noreferrer">github.com/Atomic994/TransStack
-          <ExternalLink size={15} aria-hidden="true" /></a></dd></div>
+          <ExternalLink className="directional" size={15} aria-hidden="true" /></a></dd></div>
         <div><dt>{a("aboutLicense")}</dt><dd><a href={`${projectUrl}/blob/main/LICENSE`} target="_blank" rel="noreferrer">MIT License
-          <ExternalLink size={15} aria-hidden="true" /></a></dd></div>
+          <ExternalLink className="directional" size={15} aria-hidden="true" /></a></dd></div>
       </dl>
       <p className="muted">{a("aboutLicenseNote")}</p>
     </section>}
