@@ -22,7 +22,8 @@
   <a href="#部署方式">部署方式</a> ·
   <a href="#主要功能">主要功能</a> ·
   <a href="#docker-部署">Docker 部署</a> ·
-  <a href="#cloudflare-workers">Cloudflare Workers</a> ·
+  <a href="#cloudflare-pages">Cloudflare Pages</a> ·
+  <a href="#cloudflare-workers-d1">Worker + D1</a> ·
   <a href="#vercel">Vercel</a> ·
   <a href="#github-pages">GitHub Pages</a> ·
   <a href="https://github.com/Atomic994/TransStack/releases">版本发布</a>
@@ -36,14 +37,16 @@ README 提供 16 种语言版本，可在页首语言栏切换。
 
 ## 部署方式
 
-| 平台 | 个人版 Local（免登录） | 服务器版 Server（账号与邀请码） |
-| --- | --- | --- |
-| Docker | `docker compose -f docker-compose.local.yml pull` 后启动 | `docker compose pull` 后启动，SQLite 保存到数据卷 |
-| Cloudflare | `npm run build:local` + 静态资源 | `npm run build` + Workers + D1 |
-| Vercel | 构建 `npm run build:local`，输出 `dist-local` | 需外接 Docker 或 Cloudflare，并通过同源 `/api` 转发 |
-| GitHub Pages | 通过 Actions 手动发布个人版演示 | 不支持账号与扩展，可使用 Docker 或 Cloudflare |
+| 项目形态 | 平台 | 后端 | 说明 |
+| --- | --- | --- | --- |
+| 个人版（纯静态） | Cloudflare Pages | 无 | `npm run build:local` 后发布 `dist-local/`；免登录，资料保存在浏览器 |
+| 个人版（纯静态） | Vercel、GitHub Pages、Docker Local | 无 | 只部署前端静态文件 |
+| 完全版（前端 + 后端） | Cloudflare Worker + D1 | 有 | Worker 提供前端和 `/api`，D1 保存账号、历史、额度和设置 |
+| 完全版（前端 + 后端） | Docker Server | 有 | 前端、API 和 SQLite 持久卷 |
 
-两版都支持「设置 → 资料管理」中的 JSON 导出、预览和合并。完整说明见 [部署手册](docs/DEPLOYMENT.md) 和 [迁移指南](docs/MIGRATION.md)。
+Cloudflare Pages 只用于个人版静态站点，没有后端。需要登录、邀请码、云端历史、额度管理或浏览器扩展配对时，使用 Cloudflare Worker + D1 或 Docker Server。两版都支持「设置 → 资料管理」中的 JSON 导出、预览和合并，完整说明见 [部署手册](docs/DEPLOYMENT.md) 和 [迁移指南](docs/MIGRATION.md)。
+
+也可以让 AI Agent 按上述流程部署：Vercel 的 [`deploy-to-vercel`](https://github.com/vercel-labs/agent-skills)、Cloudflare 的 [Cloudflare Skills](https://github.com/cloudflare/skills)，以及 GitHub 的 [Copilot coding agent](https://docs.github.com/en/copilot/concepts/agents/coding-agent/about-coding-agent)。执行前请检查 Agent 生成的命令和权限。
 
 ### 个人版与服务器版
 
@@ -56,7 +59,7 @@ README 提供 16 种语言版本，可在页首语言栏切换。
 | 云端历史与用量统计 | 无服务器统计 | 支持关闭云端历史，保留主动收藏和用量统计 |
 | 文本、OCR、PDF、模型对照、AI 词典 | 支持 | 支持 |
 | 浏览器扩展 | 不支持配对 | 支持配对、划词、正文双语和 PDF 入口 |
-| 部署 | Docker 静态站、Cloudflare、Vercel、GitHub Pages | Docker + SQLite 或 Cloudflare Workers + D1 |
+| 部署 | Docker Local、Cloudflare Pages、Vercel、GitHub Pages（均无后端） | Docker Server 或 Cloudflare Worker + D1（有后端） |
 
 ## 主要功能
 
@@ -206,9 +209,46 @@ docker exec transstack npm --silent run admin:initial-password
 
 公网或局域网访问应配置 HTTPS，并把 `PUBLIC_ORIGIN` 改成实际访问地址。升级前备份 SQLite 和主密钥，沿用原 Compose 项目名、数据卷和主密钥，更新版本后执行 `docker compose pull && docker compose up -d --wait`。本版包含 `0010`–`0014` 数据库迁移，启动时自动应用。
 
-## Cloudflare Workers
+<a id="cloudflare-pages"></a>
+## Cloudflare Pages（个人版，纯静态）
 
-一个 Worker 同时提供静态资源和 API，账号数据存入 D1：
+Cloudflare Pages 只托管静态前端，没有 `/api`、D1、登录、账号、邀请码、云端历史、额度或浏览器扩展配对。模型配置、历史、收藏、生词本和术语表都保存在当前浏览器。
+
+### 控制台连接 Git 部署
+
+1. 将仓库 Fork 到自己的 GitHub 账号（或使用自己的 Git 仓库），登录 Cloudflare Dashboard。
+2. 进入 **Workers & Pages → Create → Pages → Connect to Git**，授权并选择 TransStack 仓库。
+3. 项目名称可填 `transstack`（或其他唯一名称），生产分支选择 `main`。
+4. 构建设置选择 Framework preset `Vite`；Build command 填 `npm run build:local`；Build output directory 填 `dist-local`；Root directory 留空。
+5. 在环境变量中添加 `NODE_VERSION=24.15.0`。
+6. 点击 **Save and Deploy**，等待构建完成，打开 `https://<项目名>.pages.dev`。
+7. 之后推送到 `main` 会自动重新构建；其他分支和 PR 会生成预览。绑定自定义域名后，请使用固定 HTTPS 域名以保留当前浏览器的存储来源。
+
+也可以在本地构建后用 Wrangler 上传：
+
+```sh
+npm ci
+npm run build:local
+npx wrangler pages deploy dist-local --project-name transstack
+```
+
+首次使用先执行 `npx wrangler login`；`--project-name` 按实际创建的 Pages 项目名称替换。
+
+<a id="cloudflare-workers-d1"></a>
+## Cloudflare Worker + D1（完全版，含后端）
+
+只有这一条 Cloudflare 路线包含后端。Worker 同时提供 `dist/` 静态资源和 `/api`，D1 保存账号、邀请码、历史、收藏、生词本、术语表、额度和站点设置，并支持浏览器扩展配对。
+
+配置在 `wrangler.jsonc`，Worker 名称为 `transstack`。部署要点：
+
+1. 安装并构建：`npm ci && npm run build`。
+2. 执行 `npx wrangler login`。首次部署先用 `npx wrangler d1 create ai-web-translator` 创建 D1，把返回的 `database_id` 填入 `wrangler.jsonc`，并把 `vars.PUBLIC_ORIGIN` 改成实际 HTTPS 地址。
+3. 应用远程迁移：`npx wrangler d1 migrations apply DB --remote`。
+4. 配置密钥：`npx wrangler secret put PROVIDER_MASTER_KEY`（随机 32 字节 Base64URL）；首次可用 `npx wrangler secret put ADMIN_PASSWORD` 设置管理员初始密码（12–128 位），登录后删除该 Secret。`ADMIN_USERNAME` 可选，默认 `admin`。
+5. 先运行 `npx wrangler deploy --dry-run` 检查，再执行 `npx wrangler deploy`。
+6. 打开 Worker 地址登录并修改密码。建议按 Workers Paid 规划，并验收 Argon2、SSE、CPU 和内存表现。
+
+本地验证：
 
 ```sh
 npm ci
@@ -218,28 +258,36 @@ npx wrangler d1 migrations apply DB --local
 npm run dev:worker
 ```
 
-在 `.dev.vars` 中填写随机的 32 字节 Base64URL `PROVIDER_MASTER_KEY`、测试用 `ADMIN_PASSWORD`，可选 `ADMIN_USERNAME`。本地地址为 `http://localhost:8787`。线上部署时把 `PROVIDER_MASTER_KEY`、`ADMIN_PASSWORD` 配为 Worker Secrets，执行 D1 迁移后再启动。详见 [Cloudflare 部署说明](docs/DEPLOYMENT.md#workersd1-与-static-assets)。
+在 `.dev.vars` 中填写测试用的 `PROVIDER_MASTER_KEY`、`ADMIN_PASSWORD`（可选 `ADMIN_USERNAME`），访问 `http://localhost:8787`。
 
-## Vercel
+### 与 GitHub 同步
 
-Vercel 用于部署个人版，仓库中的 `vercel.json` 已包含构建配置：
+- **Cloudflare Workers Builds（推荐）**：在 Cloudflare Dashboard 打开 Worker `transstack` 的 **Settings → Builds & Deployments → Connect Git**（新项目可在 **Workers & Pages → Create → Import a repository**），选择 GitHub 仓库、生产分支 `main` 和仓库根目录。Build command 填 `npm run build`，Deploy command 填 `npx wrangler deploy`，并添加 `NODE_VERSION=24.15.0`。推送到 `main` 后自动构建部署；有新的 D1 迁移时，先在部署前执行 `npx wrangler d1 migrations apply DB --remote`。
+- **GitHub Actions**：在仓库 **Settings → Secrets and variables → Actions** 添加 `CLOUDFLARE_API_TOKEN` 和 `CLOUDFLARE_ACCOUNT_ID`，让工作流在 `main` push 时依次执行 `npm ci`、`npm run build`、`npx wrangler d1 migrations apply DB --remote`、`npx wrangler deploy`。可使用 `cloudflare/wrangler-action@v3`，并把 Token 限制到当前账号的 Workers 和 D1 权限。
+- **静态个人版**：Cloudflare Pages 直接连接 GitHub 仓库后，推送 `main` 会自动执行 `npm run build:local` 并发布 `dist-local/`，但不会创建 Worker 或 D1 后端。
+
+<a id="vercel"></a>
+## Vercel（个人版，纯静态）
+
+Vercel 构建的是个人版静态站点，没有后端。仓库中的 `vercel.json` 已设置 `npm ci`、`npm run build:local` 和 `dist-local`：
 
 1. 在 Vercel 导入 `Atomic994/TransStack`，Root Directory 保持仓库根目录，Framework Preset 选择 Vite。
-2. Install Command 为 `npm ci`，Build Command 为 `npm run build:local`，Output Directory 为 `dist-local`。
+2. 确认 Install Command 为 `npm ci`，Build Command 为 `npm run build:local`，Output Directory 为 `dist-local`。
 3. 点击 Deploy，打开生成的 HTTPS 地址。
 4. 在站内「设置 → 翻译偏好」填写浏览器可直连的模型接口和会话 Key。
 
-不同域名和预览环境使用各自独立的浏览器存储。账号、邀请码、云端历史、额度和浏览器扩展需要服务器版。详见 [Vercel 部署说明](docs/DEPLOYMENT.md#vercel)。
+不同域名和预览环境使用各自独立的浏览器存储。Vercel 部署不包含 `/api`、登录、邀请码、云端历史、额度或浏览器扩展配对；这些需要 Cloudflare Worker + D1 或 Docker Server。需要外接后端时，按 [部署手册](docs/DEPLOYMENT.md#vercel) 的 Vercel rewrites 方案配置。
 
-## GitHub Pages
+<a id="github-pages"></a>
+## GitHub Pages（个人版，纯静态）
 
-仓库中的 `.github/workflows/deploy-pages.yml` 可将个人版发布为公开演示：
+GitHub Pages 也只发布个人版静态前端，没有后端：
 
 1. 打开仓库 **Settings → Pages**，把 **Build and deployment → Source** 设为 **GitHub Actions**。
 2. 进入 **Actions → Deploy TransStack personal demo → Run workflow**，选择 `main` 运行。
 3. 等待 `build` 和 `deploy` 完成，访问 `https://<用户名>.github.io/TransStack/`。
 
-公开演示请只使用合成资料。需要账号、额度或扩展时使用 Docker 或 Cloudflare 服务器版。详见 [GitHub Pages 部署说明](docs/DEPLOYMENT.md#github-pages)。
+公开演示请只使用合成资料。仓库中的 Docker 发布工作流会构建包含后端的 Server 镜像和个人版镜像，但 GitHub Pages 本身不运行后端；需要账号、额度或扩展时使用 Cloudflare Worker + D1 或 Docker Server。详见 [GitHub Pages 部署说明](docs/DEPLOYMENT.md#github-pages)。
 
 ## 参考项目
 

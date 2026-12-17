@@ -22,7 +22,8 @@
   <a href="#editions">Edities</a> ·
   <a href="#features">Functies</a> ·
   <a href="#docker">Docker</a> ·
-  <a href="#cloudflare">Cloudflare</a> ·
+  <a href="#cloudflare-pages">Cloudflare Pages</a> ·
+  <a href="#cloudflare-workers-and-d1">Worker + D1</a> ·
   <a href="#vercel">Vercel</a> ·
   <a href="#github-pages">GitHub Pages</a> ·
   <a href="https://github.com/Atomic994/TransStack/releases">Releases</a>
@@ -43,9 +44,22 @@ TransStack is een AI-vertaalwerkruimte voor meerdere modellen, gebaseerd op het 
 | Gebruiksstatistieken en cloudgeschiedenis | Geen rapportage op de server | Gebruiksstatistieken; cloudgeschiedenis kan worden uitgeschakeld |
 | Tekst, OCR, PDF, vergelijking en AI-woordenboek | Ondersteund | Ondersteund |
 | Browserextensie | Niet beschikbaar | Koppeling, selectietools, artikelvertaling en PDF-ingang |
-| Implementatie | Docker, Cloudflare, Vercel of GitHub Pages | Docker met SQLite of Cloudflare Workers met D1 |
+| Implementatie | Docker Local, Cloudflare Pages, Vercel of GitHub Pages (zonder backend) | Docker Server of Cloudflare Worker + D1 (met backend) |
 
 Beide edities exporteren, bekijken en voegen persoonlijke JSON-gegevens samen via **Instellingen → Persoonlijke gegevens**. Zie de [implementatiegids](docs/DEPLOYMENT.md) en de [migratiegids](docs/MIGRATION.md).
+
+## Implementatieopties
+
+| Editie | Platform | Backend | Opmerkingen |
+| --- | --- | --- | --- |
+| Persoonlijk (statisch) | Cloudflare Pages | Geen | `npm run build:local` publiceert `dist-local/`; geen login, gegevens blijven in de browser |
+| Persoonlijk (statisch) | Vercel, GitHub Pages, Docker Local | Geen | Alleen statische frontend |
+| Volledig (frontend + backend) | Cloudflare Worker + D1 | Ja | Worker levert frontend en `/api`; D1 slaat accounts, geschiedenis, quota en instellingen op |
+| Volledig (frontend + backend) | Docker Server | Ja | Frontend, API en permanente SQLite-volume |
+
+Cloudflare Pages is alleen voor de statische Persoonlijke editie en heeft geen backend. Gebruik Cloudflare Worker + D1 of Docker Server voor login, uitnodigingen, cloudgeschiedenis, quota of koppeling van de browserextensie.
+
+Je kunt ook een AI-agent deze stappen laten volgen: Vercels [`deploy-to-vercel`](https://github.com/vercel-labs/agent-skills), [Cloudflare Skills](https://github.com/cloudflare/skills) en GitHubs [Copilot coding agent](https://docs.github.com/en/copilot/concepts/agents/coding-agent/about-coding-agent). Controleer de voorgestelde opdrachten en machtigingen voordat je ze uitvoert.
 
 <a id="features"></a>
 ## Functies
@@ -151,10 +165,44 @@ Open `http://localhost:8687`, log in met `ADMIN_USERNAME` en wijzig het wachtwoo
 
 Gebruik HTTPS voor openbare of LAN-toegang en stem `PUBLIC_ORIGIN` af op de browser-URL. Maak bij upgrades een back-up van SQLite en de hoofdsleutel, behoud de projectnaam, het volume en de hoofdsleutel, werk de versie bij en voer `docker compose pull && docker compose up -d --wait` uit. SQLite-migraties `0010`–`0014` lopen bij het starten.
 
-<a id="cloudflare"></a>
-## Cloudflare Workers en D1
+<a id="cloudflare-pages"></a>
+## Cloudflare Pages (Persoonlijk, statisch)
 
-Eén Worker levert statische bestanden en de API, met gegevens in D1:
+Cloudflare Pages host alleen statische bestanden. Het heeft geen `/api`, D1, login, accounts, uitnodigingen, cloudgeschiedenis, quota of extensiekoppeling. Modelinstellingen, geschiedenis, favorieten, woordenschat en glossaria blijven in de huidige browser.
+
+1. Fork de repository naar je GitHub-account (of gebruik je eigen Git-repository) en open het Cloudflare-dashboard.
+2. Ga naar **Workers & Pages → Create → Pages → Connect to Git**, autoriseer GitHub en selecteer TransStack.
+3. Voer een projectnaam in zoals `transstack` en stel de productiebranch in op `main`.
+4. Gebruik de framework-preset `Vite`, stel **Build command** in op `npm run build:local`, **Build output directory** op `dist-local` en laat **Root directory** leeg.
+5. Voeg de omgevingsvariabele `NODE_VERSION=24.15.0` toe.
+6. Klik op **Save and Deploy**, wacht op de build en open `https://<project>.pages.dev`.
+7. Pushes naar `main` worden automatisch opnieuw geïmplementeerd; andere branches en PR's krijgen preview-implementaties. Gebruik na het toevoegen van een aangepast domein een vast HTTPS-domein zodat de browseropslag op één origin blijft.
+
+Of bouw lokaal en upload met Wrangler:
+
+```sh
+npm ci
+npm run build:local
+npx wrangler pages deploy dist-local --project-name transstack
+```
+
+Voer eerst `npx wrangler login` uit en vervang `--project-name` door het Pages-project dat je hebt gemaakt.
+
+<a id="cloudflare-workers-and-d1"></a>
+## Cloudflare Worker + D1 (Volledige editie, met backend)
+
+Dit is de enige Cloudflare-route met een backend. Eén Worker levert `dist/` en `/api`; D1 slaat accounts, uitnodigingen, geschiedenis, favorieten, woordenschat, glossaria, quota en instellingen op en maakt koppeling van de browserextensie mogelijk.
+
+De configuratie staat in `wrangler.jsonc`, met Worker-naam `transstack`:
+
+1. Installeer en bouw: `npm ci && npm run build`.
+2. Voer `npx wrangler login` uit. Maak voor een nieuwe implementatie D1 aan met `npx wrangler d1 create ai-web-translator`, kopieer de geretourneerde `database_id` naar `wrangler.jsonc` en stel `vars.PUBLIC_ORIGIN` in op de echte HTTPS-origin.
+3. Pas migraties toe: `npx wrangler d1 migrations apply DB --remote`.
+4. Stel secrets in: `npx wrangler secret put PROVIDER_MASTER_KEY` (willekeurige 32 bytes in Base64URL) en voor de eerste configuratie `npx wrangler secret put ADMIN_PASSWORD` (12–128 tekens). Verwijder `ADMIN_PASSWORD` na het inloggen. `ADMIN_USERNAME` is optioneel en standaard `admin`.
+5. Voer `npx wrangler deploy --dry-run` uit en daarna `npx wrangler deploy`.
+6. Log in en wijzig het wachtwoord. Plan met Workers Paid en controleer Argon2, SSE, CPU en geheugen.
+
+Lokale controle:
 
 ```sh
 npm ci
@@ -164,27 +212,36 @@ npx wrangler d1 migrations apply DB --local
 npm run dev:worker
 ```
 
-Stel in `.dev.vars` een willekeurige 32-byte Base64URL-`PROVIDER_MASTER_KEY`, een test-`ADMIN_PASSWORD` en optioneel `ADMIN_USERNAME` in. Lokale URL: `http://localhost:8787`. Configureer voor productie beide geheimen als Worker-secrets en pas eerst D1-migraties toe. Zie [Cloudflare-implementatie](docs/DEPLOYMENT.md#workersd1-与-static-assets).
+Zet een test-`PROVIDER_MASTER_KEY`, `ADMIN_PASSWORD` en optioneel `ADMIN_USERNAME` in `.dev.vars` en open `http://localhost:8787`.
+
+### Synchronisatie met GitHub
+
+- **Cloudflare Workers Builds (aanbevolen)**: open Worker `transstack` → **Settings → Builds & Deployments → Connect Git** (of **Workers & Pages → Create → Import a repository**), kies de GitHub-repository, productiebranch `main` en repository-root. Stel Build command in op `npm run build`, Deploy command op `npx wrangler deploy` en voeg `NODE_VERSION=24.15.0` toe. Pushes naar `main` worden automatisch gebouwd en geïmplementeerd. Voer bij nieuwe D1-migraties vóór implementatie `npx wrangler d1 migrations apply DB --remote` uit.
+- **GitHub Actions**: voeg `CLOUDFLARE_API_TOKEN` en `CLOUDFLARE_ACCOUNT_ID` toe onder **Settings → Secrets and variables → Actions**. Laat een workflow bij pushes naar `main` `npm ci`, `npm run build`, `npx wrangler d1 migrations apply DB --remote` en `npx wrangler deploy` uitvoeren. Je kunt `cloudflare/wrangler-action@v3` gebruiken en het token beperken tot Workers en D1 van dit account.
+- **Statische Persoonlijke editie**: verbind dezelfde GitHub-repository met Cloudflare Pages; pushes naar `main` voeren `npm run build:local` uit en publiceren `dist-local/`. Dit maakt geen Worker of D1-backend aan.
 
 <a id="vercel"></a>
-## Vercel
+## Vercel (Persoonlijk, statisch)
 
-Vercel host de Persoonlijke Lokale editie; `vercel.json` stelt al `npm ci`, `npm run build:local` en `dist-local` in.
+Vercel bouwt alleen de statische Persoonlijke editie. Het bestand `vercel.json` in de repository stelt `npm ci`, `npm run build:local` en `dist-local` in:
 
-1. Importeer `Atomic994/TransStack`, behoud de repository-root en kies Vite.
-2. Implementeer en open de HTTPS-URL.
-3. Configureer een model-endpoint en sessiesleutel in **Instellingen → Vertaalvoorkeuren**.
+1. Importeer `Atomic994/TransStack` in Vercel, behoud de repository-root en kies Vite.
+2. Controleer Install Command `npm ci`, Build Command `npm run build:local` en Output Directory `dist-local`.
+3. Implementeer en open de HTTPS-URL.
+4. Configureer een model-endpoint en sessiesleutel in **Instellingen → Vertaalvoorkeuren**.
 
-Elke origin heeft aparte browseropslag; accounts, quota en de extensie vereisen de servereditie. Zie [Vercel-implementatie](docs/DEPLOYMENT.md#vercel).
+Elke origin heeft aparte browseropslag. Een Vercel-implementatie heeft geen `/api`, login, uitnodigingen, cloudgeschiedenis, quota of extensiekoppeling; gebruik daarvoor Cloudflare Worker + D1 of Docker Server. Volg voor een extern backend de Vercel-rewrites-instelling in de [implementatiegids](docs/DEPLOYMENT.md#vercel).
 
 <a id="github-pages"></a>
-## GitHub Pages
+## GitHub Pages (Persoonlijk, statisch)
+
+GitHub Pages publiceert ook alleen de statische frontend van de Persoonlijke editie:
 
 1. Stel **Settings → Pages → Source** in op **GitHub Actions**.
 2. Voer **Actions → Deploy TransStack personal demo → Run workflow** uit op `main`.
 3. Open na `build` en `deploy` `https://<owner>.github.io/TransStack/`.
 
-Gebruik alleen synthetische gegevens in de openbare demo. Zie [GitHub Pages-implementatie](docs/DEPLOYMENT.md#github-pages).
+Gebruik alleen synthetische gegevens in de openbare demo. De Docker-releaseworkflow bouwt zowel de Server-image (met backend) als de Persoonlijke image, maar GitHub Pages zelf draait geen backend. Gebruik Cloudflare Worker + D1 of Docker Server voor accounts, quota of de extensie. Zie [GitHub Pages-implementatie](docs/DEPLOYMENT.md#github-pages).
 
 ## Referenties en licentie
 

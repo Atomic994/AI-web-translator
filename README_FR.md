@@ -22,7 +22,8 @@
   <a href="#editions">Éditions</a> ·
   <a href="#features">Fonctionnalités</a> ·
   <a href="#docker">Docker</a> ·
-  <a href="#cloudflare">Cloudflare</a> ·
+  <a href="#cloudflare-pages">Cloudflare Pages</a> ·
+  <a href="#cloudflare-workers-and-d1">Worker + D1</a> ·
   <a href="#vercel">Vercel</a> ·
   <a href="#github-pages">GitHub Pages</a> ·
   <a href="https://github.com/Atomic994/TransStack/releases">Versions</a>
@@ -43,9 +44,22 @@ TransStack est un espace de travail de traduction IA multi-modèles basé sur le
 | Statistiques d’utilisation et historique cloud | Aucun rapport côté serveur | Statistiques d’utilisation ; l’historique cloud peut être désactivé |
 | Texte, OCR, PDF, comparaison et dictionnaire IA | Pris en charge | Pris en charge |
 | Extension de navigateur | Indisponible | Appairage, outils de sélection, traduction d’articles et accès au PDF |
-| Déploiement | Docker, Cloudflare, Vercel ou GitHub Pages | Docker avec SQLite ou Cloudflare Workers avec D1 |
+| Déploiement | Docker Local, Cloudflare Pages, Vercel ou GitHub Pages (sans backend) | Docker Server ou Cloudflare Worker + D1 (avec backend) |
 
 Les deux éditions exportent, prévisualisent et fusionnent le JSON de données personnelles depuis **Paramètres → Données personnelles**. Consultez le [guide de déploiement](docs/DEPLOYMENT.md) et le [guide de migration](docs/MIGRATION.md).
+
+## Options de déploiement
+
+| Édition | Plateforme | Backend | Remarques |
+| --- | --- | --- | --- |
+| Personnelle (statique) | Cloudflare Pages | Aucun | `npm run build:local` publie `dist-local/` ; pas de connexion, les données restent dans le navigateur |
+| Personnelle (statique) | Vercel, GitHub Pages, Docker Local | Aucun | Frontend statique uniquement |
+| Complète (frontend + backend) | Cloudflare Worker + D1 | Oui | Le Worker sert le frontend et `/api` ; D1 stocke comptes, historique, quotas et paramètres |
+| Complète (frontend + backend) | Docker Server | Oui | Frontend, API et volume SQLite persistant |
+
+Cloudflare Pages est réservé à l’édition Personnelle statique et ne dispose d’aucun backend. Utilisez Cloudflare Worker + D1 ou Docker Server pour la connexion, les invitations, l’historique cloud, les quotas ou l’appairage de l’extension de navigateur.
+
+Vous pouvez aussi demander à un agent IA de suivre ces étapes : [`deploy-to-vercel`](https://github.com/vercel-labs/agent-skills) de Vercel, [Cloudflare Skills](https://github.com/cloudflare/skills) et le [Copilot coding agent](https://docs.github.com/en/copilot/concepts/agents/coding-agent/about-coding-agent) de GitHub. Vérifiez les commandes et autorisations proposées par l’agent avant de les exécuter.
 
 <a id="features"></a>
 ## Fonctionnalités
@@ -151,10 +165,44 @@ Ouvrez `http://localhost:8687`, connectez-vous avec `ADMIN_USERNAME` et changez 
 
 Utilisez HTTPS pour un accès public ou LAN et faites correspondre `PUBLIC_ORIGIN` à l’URL du navigateur. Pour mettre à niveau, sauvegardez SQLite et la clé maître, conservez le nom de projet, le volume et la clé maître, mettez à jour la version puis exécutez `docker compose pull && docker compose up -d --wait`. Les migrations SQLite `0010`–`0014` s’exécutent au démarrage.
 
-<a id="cloudflare"></a>
-## Cloudflare Workers et D1
+<a id="cloudflare-pages"></a>
+## Cloudflare Pages (Personnelle, statique)
 
-Un seul Worker sert les ressources statiques et l’API, avec les données dans D1 :
+Cloudflare Pages héberge uniquement des fichiers statiques. Il ne fournit ni `/api`, ni D1, ni connexion, ni comptes, ni invitations, ni historique cloud, ni quotas, ni appairage de l’extension. Les paramètres de modèles, l’historique, les favoris, le vocabulaire et les glossaires restent dans le navigateur actuel.
+
+1. Dupliquez le dépôt sur votre compte GitHub (ou utilisez votre propre dépôt Git) et ouvrez le tableau de bord Cloudflare.
+2. Allez dans **Workers & Pages → Create → Pages → Connect to Git**, autorisez GitHub et sélectionnez TransStack.
+3. Saisissez un nom de projet tel que `transstack` et définissez la branche de production sur `main`.
+4. Choisissez le préréglage de framework `Vite`, définissez **Build command** sur `npm run build:local`, **Build output directory** sur `dist-local` et laissez **Root directory** vide.
+5. Ajoutez la variable d’environnement `NODE_VERSION=24.15.0`.
+6. Cliquez sur **Save and Deploy**, attendez la fin de la compilation puis ouvrez `https://<project>.pages.dev`.
+7. Les envois vers `main` redéploient automatiquement ; les autres branches et PR génèrent des déploiements de prévisualisation. Après avoir ajouté un domaine personnalisé, utilisez un domaine HTTPS fixe pour conserver le stockage du navigateur sur une même origine.
+
+Vous pouvez aussi compiler localement et téléverser avec Wrangler :
+
+```sh
+npm ci
+npm run build:local
+npx wrangler pages deploy dist-local --project-name transstack
+```
+
+Exécutez d’abord `npx wrangler login` et remplacez `--project-name` par le projet Pages que vous avez créé.
+
+<a id="cloudflare-workers-and-d1"></a>
+## Cloudflare Worker + D1 (Édition complète, avec backend)
+
+C’est la seule voie Cloudflare dotée d’un backend. Un seul Worker sert `dist/` et `/api` ; D1 stocke les comptes, invitations, historiques, favoris, vocabulaires, glossaires, quotas et paramètres, et permet l’appairage de l’extension de navigateur.
+
+La configuration se trouve dans `wrangler.jsonc`, avec le nom de Worker `transstack` :
+
+1. Installez et compilez : `npm ci && npm run build`.
+2. Exécutez `npx wrangler login`. Pour un nouveau déploiement, créez D1 avec `npx wrangler d1 create ai-web-translator`, copiez l’identifiant `database_id` renvoyé dans `wrangler.jsonc` et définissez `vars.PUBLIC_ORIGIN` sur l’origine HTTPS réelle.
+3. Appliquez les migrations : `npx wrangler d1 migrations apply DB --remote`.
+4. Définissez les secrets : `npx wrangler secret put PROVIDER_MASTER_KEY` (32 octets aléatoires en Base64URL) et, pour la première configuration, `npx wrangler secret put ADMIN_PASSWORD` (12–128 caractères). Supprimez `ADMIN_PASSWORD` après la connexion. `ADMIN_USERNAME` est facultatif et vaut `admin` par défaut.
+5. Exécutez `npx wrangler deploy --dry-run`, puis `npx wrangler deploy`.
+6. Connectez-vous et changez le mot de passe. Prévoyez Workers Paid et vérifiez Argon2, SSE, le CPU et la mémoire.
+
+Vérification locale :
 
 ```sh
 npm ci
@@ -164,27 +212,36 @@ npx wrangler d1 migrations apply DB --local
 npm run dev:worker
 ```
 
-Définissez une `PROVIDER_MASTER_KEY` aléatoire de 32 octets en Base64URL, un `ADMIN_PASSWORD` de test et un `ADMIN_USERNAME` facultatif dans `.dev.vars`. URL locale : `http://localhost:8787`. Pour la production, configurez les deux secrets comme secrets Worker et appliquez d’abord les migrations D1. Voir [déploiement Cloudflare](docs/DEPLOYMENT.md#workersd1-与-static-assets).
+Placez un `PROVIDER_MASTER_KEY` de test, un `ADMIN_PASSWORD` et un `ADMIN_USERNAME` facultatif dans `.dev.vars`, puis ouvrez `http://localhost:8787`.
+
+### Synchronisation avec GitHub
+
+- **Cloudflare Workers Builds (recommandé)** : ouvrez le Worker `transstack` → **Settings → Builds & Deployments → Connect Git** (ou **Workers & Pages → Create → Import a repository**), choisissez le dépôt GitHub, la branche de production `main` et la racine du dépôt. Définissez Build command sur `npm run build`, Deploy command sur `npx wrangler deploy` et ajoutez `NODE_VERSION=24.15.0`. Les envois vers `main` sont compilés et déployés automatiquement. En cas de nouvelle migration D1, exécutez `npx wrangler d1 migrations apply DB --remote` avant le déploiement.
+- **GitHub Actions** : ajoutez `CLOUDFLARE_API_TOKEN` et `CLOUDFLARE_ACCOUNT_ID` dans **Settings → Secrets and variables → Actions**. Lancez un workflow lors des envois vers `main` qui exécute `npm ci`, `npm run build`, `npx wrangler d1 migrations apply DB --remote` et `npx wrangler deploy`. Vous pouvez utiliser `cloudflare/wrangler-action@v3` et limiter le jeton aux autorisations Workers et D1 de ce compte.
+- **Édition Personnelle statique** : connectez le même dépôt GitHub à Cloudflare Pages ; les envois vers `main` exécutent `npm run build:local` et publient `dist-local/`. Cela ne crée ni Worker ni backend D1.
 
 <a id="vercel"></a>
-## Vercel
+## Vercel (Personnelle, statique)
 
-Vercel héberge l’édition Personnelle Locale ; `vercel.json` définit déjà `npm ci`, `npm run build:local` et `dist-local`.
+Vercel compile uniquement l’édition Personnelle statique. Le fichier `vercel.json` du dépôt définit `npm ci`, `npm run build:local` et `dist-local` :
 
-1. Importez `Atomic994/TransStack`, conservez la racine du dépôt et choisissez Vite.
-2. Déployez et ouvrez l’URL HTTPS.
-3. Configurez un point de terminaison de modèle et une clé de session dans **Paramètres → Préférences de traduction**.
+1. Importez `Atomic994/TransStack` dans Vercel, conservez la racine du dépôt et choisissez Vite.
+2. Confirmez Install Command `npm ci`, Build Command `npm run build:local` et Output Directory `dist-local`.
+3. Déployez et ouvrez l’URL HTTPS.
+4. Configurez un point de terminaison de modèle et une clé de session dans **Paramètres → Préférences de traduction**.
 
-Chaque origine possède son propre stockage navigateur ; les comptes, quotas et l’extension nécessitent l’édition Serveur. Voir [déploiement Vercel](docs/DEPLOYMENT.md#vercel).
+Chaque origine dispose de son propre stockage navigateur. Un déploiement Vercel ne comprend ni `/api`, ni connexion, ni invitations, ni historique cloud, ni quotas, ni appairage de l’extension ; utilisez Cloudflare Worker + D1 ou Docker Server pour ces fonctions. Pour rattacher un backend externe, suivez la configuration des rewrites Vercel dans le [guide de déploiement](docs/DEPLOYMENT.md#vercel).
 
 <a id="github-pages"></a>
-## GitHub Pages
+## GitHub Pages (Personnelle, statique)
+
+GitHub Pages ne publie lui aussi que le frontend statique de l’édition Personnelle :
 
 1. Définissez **Settings → Pages → Source** sur **GitHub Actions**.
 2. Lancez **Actions → Deploy TransStack personal demo → Run workflow** sur `main`.
 3. Après `build` et `deploy`, ouvrez `https://<owner>.github.io/TransStack/`.
 
-Utilisez uniquement des données synthétiques sur la démo publique. Voir [déploiement GitHub Pages](docs/DEPLOYMENT.md#github-pages).
+Utilisez uniquement des données synthétiques sur la démo publique. Le workflow de publication Docker construit l’image Server (avec backend) et l’image Personnelle, mais GitHub Pages n’exécute pas de backend. Utilisez Cloudflare Worker + D1 ou Docker Server pour les comptes, les quotas ou l’extension. Voir [déploiement GitHub Pages](docs/DEPLOYMENT.md#github-pages).
 
 ## Références et licence
 

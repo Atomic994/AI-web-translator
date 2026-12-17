@@ -22,7 +22,8 @@
   <a href="#editions">에디션</a> ·
   <a href="#features">기능</a> ·
   <a href="#docker">Docker</a> ·
-  <a href="#cloudflare">Cloudflare</a> ·
+  <a href="#cloudflare-pages">Cloudflare Pages</a> ·
+  <a href="#cloudflare-workers-and-d1">Worker + D1</a> ·
   <a href="#vercel">Vercel</a> ·
   <a href="#github-pages">GitHub Pages</a> ·
   <a href="https://github.com/Atomic994/TransStack/releases">릴리스</a>
@@ -43,9 +44,22 @@ TransStack은 MIT 라이선스인 Poixe Translate 프로젝트를 기반으로 A
 | 사용량 통계 및 클라우드 기록 | 서버 측 통계 없음 | 사용량 통계. 클라우드 기록은 끌 수 있음 |
 | 텍스트, OCR, PDF, 모델 비교, AI 사전 | 지원 | 지원 |
 | 브라우저 확장 프로그램 | 사용 불가 | 페어링, 선택 도구, 문서 번역, PDF 진입점 |
-| 배포 | Docker, Cloudflare, Vercel, GitHub Pages | SQLite를 포함한 Docker 또는 D1을 포함한 Cloudflare Workers |
+| 배포 | Docker Local, Cloudflare Pages, Vercel, GitHub Pages(백엔드 없음) | Docker Server 또는 Cloudflare Worker + D1(백엔드 포함) |
 
 두 버전 모두 **설정 → 개인 데이터**에서 개인 데이터 JSON을 내보내고, 미리 보고, 병합할 수 있습니다. [배포 가이드](docs/DEPLOYMENT.md)와 [마이그레이션 가이드](docs/MIGRATION.md)도 참고하세요.
+
+## 배포 옵션
+
+| 에디션 | 플랫폼 | 백엔드 | 참고 |
+| --- | --- | --- | --- |
+| 개인용(정적) | Cloudflare Pages | 없음 | `npm run build:local`로 `dist-local/` 게시. 로그인 없음, 데이터는 브라우저에 보관 |
+| 개인용(정적) | Vercel, GitHub Pages, Docker Local | 없음 | 정적 프런트엔드만 제공 |
+| 전체(프런트엔드 + 백엔드) | Cloudflare Worker + D1 | 있음 | Worker가 프런트엔드와 `/api`를 제공하고 D1이 계정, 기록, 할당량, 설정을 저장 |
+| 전체(프런트엔드 + 백엔드) | Docker Server | 있음 | 프런트엔드, API, 영구 SQLite 볼륨 |
+
+Cloudflare Pages는 정적 개인용 에디션 전용이며 백엔드가 없습니다. 로그인, 초대, 클라우드 기록, 할당량 또는 브라우저 확장 프로그램 페어링이 필요하면 Cloudflare Worker + D1 또는 Docker Server를 사용하세요.
+
+AI 에이전트에게 이 단계를 따르게 할 수도 있습니다. Vercel의 [`deploy-to-vercel`](https://github.com/vercel-labs/agent-skills), [Cloudflare Skills](https://github.com/cloudflare/skills), GitHub의 [Copilot coding agent](https://docs.github.com/en/copilot/concepts/agents/coding-agent/about-coding-agent)를 참고하세요. 실행하기 전에 에이전트가 제안한 명령과 권한을 검토하세요.
 
 <a id="features"></a>
 ## 기능
@@ -151,10 +165,44 @@ docker compose exec transstack npm --silent run admin:initial-password
 
 공개 또는 LAN 액세스에는 HTTPS를 사용하고 `PUBLIC_ORIGIN`을 브라우저 URL과 일치시키세요. 업그레이드 시 SQLite와 마스터 키를 백업하고 프로젝트 이름, 볼륨, 마스터 키를 유지한 채 버전을 갱신한 뒤 `docker compose pull && docker compose up -d --wait`를 실행합니다. SQLite 마이그레이션 `0010`–`0014`는 시작 시 실행됩니다.
 
-<a id="cloudflare"></a>
-## Cloudflare Workers 및 D1
+<a id="cloudflare-pages"></a>
+## Cloudflare Pages(개인용, 정적)
 
-하나의 Worker가 정적 자산과 API를 제공하며 데이터는 D1에 저장됩니다.
+Cloudflare Pages는 정적 파일만 호스팅합니다. `/api`, D1, 로그인, 계정, 초대, 클라우드 기록, 할당량, 확장 프로그램 페어링은 제공하지 않습니다. 모델 설정, 기록, 즐겨찾기, 어휘, 용어집은 현재 브라우저에 저장됩니다.
+
+1. 저장소를 GitHub 계정으로 포크하거나 자신의 Git 저장소를 사용한 뒤 Cloudflare Dashboard를 엽니다.
+2. **Workers & Pages → Create → Pages → Connect to Git**으로 이동해 GitHub를 승인하고 TransStack을 선택합니다.
+3. `transstack` 같은 프로젝트 이름을 입력하고 프로덕션 브랜치를 `main`으로 설정합니다.
+4. 프레임워크 프리셋 `Vite`를 선택하고 **Build command**를 `npm run build:local`, **Build output directory**를 `dist-local`로 설정하며 **Root directory**는 비워 둡니다.
+5. 환경 변수 `NODE_VERSION=24.15.0`을 추가합니다.
+6. **Save and Deploy**를 클릭하고 빌드가 끝나면 `https://<project>.pages.dev`를 엽니다.
+7. `main`에 푸시하면 자동으로 다시 배포되고, 다른 브랜치와 PR은 미리보기 배포가 생성됩니다. 사용자 지정 도메인을 추가한 뒤에는 브라우저 저장소가 한 오리진에 유지되도록 고정 HTTPS 도메인을 사용하세요.
+
+로컬에서 빌드한 뒤 Wrangler로 업로드할 수도 있습니다:
+
+```sh
+npm ci
+npm run build:local
+npx wrangler pages deploy dist-local --project-name transstack
+```
+
+먼저 `npx wrangler login`을 실행하고 `--project-name`을 생성한 Pages 프로젝트 이름으로 바꾸세요.
+
+<a id="cloudflare-workers-and-d1"></a>
+## Cloudflare Worker + D1(전체 에디션, 백엔드 포함)
+
+백엔드가 있는 Cloudflare 경로는 이것뿐입니다. 하나의 Worker가 `dist/`와 `/api`를 제공하고, D1이 계정, 초대, 기록, 즐겨찾기, 어휘, 용어집, 할당량, 설정을 저장하며 브라우저 확장 프로그램 페어링을 지원합니다.
+
+설정은 `wrangler.jsonc`에 있으며 Worker 이름은 `transstack`입니다:
+
+1. 설치 및 빌드: `npm ci && npm run build`.
+2. `npx wrangler login`을 실행합니다. 새 배포라면 `npx wrangler d1 create ai-web-translator`로 D1을 만들고 반환된 `database_id`를 `wrangler.jsonc`에 복사한 뒤 `vars.PUBLIC_ORIGIN`을 실제 HTTPS 오리진으로 설정합니다.
+3. 마이그레이션 적용: `npx wrangler d1 migrations apply DB --remote`.
+4. 비밀 설정: `npx wrangler secret put PROVIDER_MASTER_KEY`(무작위 32바이트 Base64URL), 첫 설정에는 `npx wrangler secret put ADMIN_PASSWORD`(12–128자). 로그인 후 `ADMIN_PASSWORD`를 삭제합니다. `ADMIN_USERNAME`은 선택 사항이며 기본값은 `admin`입니다.
+5. `npx wrangler deploy --dry-run`을 실행한 뒤 `npx wrangler deploy`를 실행합니다.
+6. 로그인하고 비밀번호를 변경합니다. Workers Paid를 기준으로 계획하고 Argon2, SSE, CPU, 메모리를 검증하세요.
+
+로컬 검증:
 
 ```sh
 npm ci
@@ -164,27 +212,36 @@ npx wrangler d1 migrations apply DB --local
 npm run dev:worker
 ```
 
-`.dev.vars`에 무작위 32바이트 Base64URL `PROVIDER_MASTER_KEY`, 테스트용 `ADMIN_PASSWORD`, 선택 사항인 `ADMIN_USERNAME`을 설정하세요. 로컬 URL은 `http://localhost:8787`입니다. 프로덕션에서는 두 비밀을 Worker 비밀로 설정하고 먼저 D1 마이그레이션을 적용하세요. 자세한 내용은 [Cloudflare 배포](docs/DEPLOYMENT.md#workersd1-与-static-assets)를 참조하세요.
+`.dev.vars`에 테스트용 `PROVIDER_MASTER_KEY`, `ADMIN_PASSWORD`, 선택 사항인 `ADMIN_USERNAME`을 넣고 `http://localhost:8787`을 엽니다.
+
+### GitHub 동기화
+
+- **Cloudflare Workers Builds(권장)**: Worker `transstack` → **Settings → Builds & Deployments → Connect Git**(또는 **Workers & Pages → Create → Import a repository**)을 열고 GitHub 저장소, 프로덕션 브랜치 `main`, 저장소 루트를 선택합니다. Build command를 `npm run build`, Deploy command를 `npx wrangler deploy`로 설정하고 `NODE_VERSION=24.15.0`을 추가합니다. `main`에 푸시하면 자동으로 빌드 및 배포됩니다. 새 D1 마이그레이션이 있으면 배포 전에 `npx wrangler d1 migrations apply DB --remote`를 실행하세요.
+- **GitHub Actions**: **Settings → Secrets and variables → Actions**에 `CLOUDFLARE_API_TOKEN`과 `CLOUDFLARE_ACCOUNT_ID`를 추가합니다. `main` 푸시 시 `npm ci`, `npm run build`, `npx wrangler d1 migrations apply DB --remote`, `npx wrangler deploy`를 실행하는 워크플로를 만드세요. `cloudflare/wrangler-action@v3`를 사용할 수 있으며 토큰을 이 계정의 Workers 및 D1 권한으로 제한하세요.
+- **정적 개인용 에디션**: 같은 GitHub 저장소를 Cloudflare Pages에 연결하면 `main` 푸시 시 `npm run build:local`을 실행하고 `dist-local/`을 게시합니다. Worker나 D1 백엔드는 생성되지 않습니다.
 
 <a id="vercel"></a>
-## Vercel
+## Vercel(개인용, 정적)
 
-Vercel은 개인용 Local 버전을 호스팅합니다. `vercel.json`에는 이미 `npm ci`, `npm run build:local`, `dist-local`이 설정되어 있습니다.
+Vercel은 정적 개인용 에디션만 빌드합니다. 저장소의 `vercel.json`은 `npm ci`, `npm run build:local`, `dist-local`을 설정합니다:
 
-1. `Atomic994/TransStack`을 가져오고 저장소 루트를 유지한 채 Vite를 선택합니다.
-2. 배포한 뒤 HTTPS URL을 엽니다.
-3. **설정 → 번역 기본 설정**에서 모델 엔드포인트와 세션 키를 설정합니다.
+1. Vercel에서 `Atomic994/TransStack`을 가져오고 저장소 루트를 유지한 채 Vite를 선택합니다.
+2. Install Command `npm ci`, Build Command `npm run build:local`, Output Directory `dist-local`을 확인합니다.
+3. 배포한 뒤 HTTPS URL을 엽니다.
+4. **설정 → 번역 기본 설정**에서 모델 엔드포인트와 세션 키를 설정합니다.
 
-각 오리진은 브라우저 저장소가 분리되어 있습니다. 계정, 할당량, 확장 프로그램에는 서버 버전이 필요합니다. 자세한 내용은 [Vercel 배포](docs/DEPLOYMENT.md#vercel)를 참고하세요.
+오리진마다 브라우저 저장소가 분리됩니다. Vercel 배포에는 `/api`, 로그인, 초대, 클라우드 기록, 할당량, 확장 프로그램 페어링이 없습니다. 이를 위해서는 Cloudflare Worker + D1 또는 Docker Server를 사용하세요. 외부 백엔드를 연결하려면 [배포 가이드](docs/DEPLOYMENT.md#vercel)의 Vercel rewrites 설정을 따르세요.
 
 <a id="github-pages"></a>
-## GitHub Pages
+## GitHub Pages(개인용, 정적)
+
+GitHub Pages도 정적 개인용 프런트엔드만 게시합니다:
 
 1. **Settings → Pages → Source**를 **GitHub Actions**로 설정합니다.
 2. `main`에서 **Actions → Deploy TransStack personal demo → Run workflow**를 실행합니다.
 3. `build`와 `deploy` 후 `https://<owner>.github.io/TransStack/`을 엽니다.
 
-공개 데모에서는 합성 데이터만 사용하세요. 자세한 내용은 [GitHub Pages 배포](docs/DEPLOYMENT.md#github-pages)를 참고하세요.
+공개 데모에서는 합성 데이터만 사용하세요. Docker 릴리스 워크플로는 Server 이미지(백엔드 포함)와 Personal 이미지를 모두 빌드하지만, GitHub Pages 자체는 백엔드를 실행하지 않습니다. 계정, 할당량 또는 확장 프로그램에는 Cloudflare Worker + D1 또는 Docker Server를 사용하세요. 자세한 내용은 [GitHub Pages 배포](docs/DEPLOYMENT.md#github-pages)를 참고하세요.
 
 ## 참고 프로젝트 및 라이선스
 
