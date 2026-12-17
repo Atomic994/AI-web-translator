@@ -80,7 +80,7 @@ Strategi yang tersedia adalah hanya API OCR, API OCR dengan cadangan AI, dan API
 
 ### Ekstensi browser
 
-Versi ekstensi adalah `0.7.0`, sama dengan server. Fiturnya meliputi terjemahan manual, terjemahan seleksi melalui menu konteks, pintasan, atau tombol per tab, pencarian istilah, simpan ke kosakata, terjemahan artikel dwibahasa, preferensi situs, dan akses tetap ke ruang kerja PDF situs. Mendukung Chrome, Edge, dan Firefox desktop:
+Versi ekstensi adalah `0.7.1`, sama dengan server. Fiturnya meliputi terjemahan manual, terjemahan seleksi melalui menu konteks, pintasan, atau tombol per tab, pencarian istilah, simpan ke kosakata, terjemahan artikel dwibahasa, preferensi situs, dan akses tetap ke ruang kerja PDF situs. Mendukung Chrome, Edge, dan Firefox desktop:
 
 ```sh
 npm run build:extension
@@ -105,8 +105,8 @@ Buka `http://localhost:8687/login` dengan `admin` / `password`. Pratinjau menggu
 
 Image mendukung Linux `amd64` dan `arm64` pada port `8687`. Rilis memperbarui tag versi dan `latest`:
 
-- Server: `ghcr.io/atomic994/transstack:0.7.0`
-- Personal: `ghcr.io/atomic994/transstack-local:0.7.0`
+- Server: `ghcr.io/atomic994/transstack:0.7.1`
+- Personal: `ghcr.io/atomic994/transstack-local:0.7.1`
 
 ### Edisi personal
 
@@ -137,7 +137,7 @@ fi
 sudo chown 1000 secrets/provider_master_key
 ```
 
-Nilai `.env` penting: `TRANSSTACK_VERSION=latest` (`0.7.0` untuk mematok versi), `PUBLIC_ORIGIN`, `WEB_LISTEN` / `WEB_PORT`, `PROVIDER_MASTER_KEY_PATH`, `ADMIN_USERNAME`, dan `ALLOWED_PRIVATE_UPSTREAMS` opsional.
+Nilai `.env` penting: `TRANSSTACK_VERSION=latest` (`0.7.1` untuk mematok versi), `PUBLIC_ORIGIN`, `WEB_LISTEN` / `WEB_PORT`, `PROVIDER_MASTER_KEY_PATH`, `ADMIN_USERNAME`, dan `ALLOWED_PRIVATE_UPSTREAMS` opsional.
 
 Jalankan layanan dan baca kata sandi administrator sementara yang dibuat:
 
