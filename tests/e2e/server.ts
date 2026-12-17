@@ -1,4 +1,5 @@
 import { createServer } from "node:http";
+import { createServer as createHttpsServer } from "node:https";
 import { readFileSync } from "node:fs";
 import { isIPv4 } from "node:net";
 import { extname } from "node:path";
@@ -14,6 +15,7 @@ import { fixtureResponse, key, masterKey, mockOrigin, password } from "../fixtur
 import { browserAdminSession, fixturePhoto, unsplashCollection, unsplashKey, unsplashOrigin } from "../unsplash-fixture.ts";
 
 const preview = process.argv.includes("--preview");
+const securePreview = preview && (process.argv.includes("--https") || process.env.TRANSLATOR_PREVIEW_HTTPS === "1");
 const previewEgress = preview ? nodeEgress() : null;
 const port = preview ? Number(process.env.TRANSLATOR_PREVIEW_PORT ?? 8687) : 5270;
 const lanHost = preview ? process.env.TRANSLATOR_PREVIEW_LAN_IP?.trim() : undefined;
@@ -60,7 +62,7 @@ function textFixture(text: string) {
 
 async function handleRequest(request: Request, origin: string) {
   const path = new URL(request.url).pathname;
-  if (path === "/__fixtures/help.html" || path === "/__fixtures/help.js") {
+  if (/^\/__fixtures\/(?:help|v8|flow|region|stress)\.(?:html|js)$/.test(path)) {
     return new Response(readFileSync(`tests/extension/${path.split("/").pop()}`), {
       headers: { "Content-Type": types[extname(path)], "X-Content-Type-Options": "nosniff" },
     });
@@ -73,19 +75,22 @@ async function handleRequest(request: Request, origin: string) {
     }
     return Response.json(extensionRequests);
   }
+  let previewTrace: { path: string; body: unknown; status?: number } | undefined;
   if (preview && request.method === "POST" &&
-      ["/api/extension/v1/translate", "/api/extension/v1/batch"].includes(path)) {
-    extensionRequests.push({ path, body: await request.clone().json() });
+      ["/api/extension/v1/translate", "/api/extension/v1/batch", "/api/extension/v1/vocabulary"].includes(path)) {
+    previewTrace = { path, body: await request.clone().json() };
+    extensionRequests.push(previewTrace as { path: string; body: unknown });
     if (extensionRequests.length > 300) extensionRequests.shift();
   }
-  if (path.startsWith("/api/")) return api.fetch(request, { db, origin, masterKey,
-    clientIp: incoming => incoming.headers.get("user-agent") ?? "browser-fixture",
-    validateUpstream(url) {
-      if (url.origin === mockOrigin || url.origin === unsplashOrigin) return;
-      if (previewEgress) return previewEgress.validateUpstream(url);
-      throw new Error("unapproved fixture");
-    },
-    upstream: async (input, options) => {
+  if (path.startsWith("/api/")) {
+    const response = await api.fetch(request, { db, origin, masterKey,
+      clientIp: incoming => incoming.headers.get("user-agent") ?? "browser-fixture",
+      validateUpstream(url) {
+        if (url.origin === mockOrigin || url.origin === unsplashOrigin) return;
+        if (previewEgress) return previewEgress.validateUpstream(url);
+        throw new Error("unapproved fixture");
+      },
+      upstream: async (input, options) => {
       const url = new URL(String(input));
       if (url.origin === unsplashOrigin) {
         const headers = new Headers(options?.headers);
@@ -140,10 +145,15 @@ async function handleRequest(request: Request, origin: string) {
         return textFixture("## Sample practice story\n\nA translator kept a notebook of new words. Every morning, they practiced a sentence before work.");
       }
       if (body.model === "fixture-alt") return textFixture("您好，世界！");
-      const delay = serialized.includes("Extension hold fixture") ? 5000 : serialized.includes("Slow fixture") ? 400 : 100;
+      const delay = serialized.includes("Extension hold fixture") ? 3500 : serialized.includes("Slow fixture") ? 400 : 100;
       return fixtureResponse(new URL(String(input)).pathname, options?.signal ?? undefined, delay);
-    },
-  });
+      },
+    });
+    if (previewTrace) {
+      previewTrace.status = response.status;
+    }
+    return response;
+  }
   const asset = path.startsWith("/assets/") || standaloneAssets.has(path)
     || /^\/(?:login-cover\/[\w-]+\.svg|favicon-[a-z]+\.(?:png|svg))$/.test(path);
   if (asset && !path.slice(1).split("/").every(part => /^[\w.-]+$/.test(part) && part !== "." && part !== "..")) {
@@ -157,8 +167,15 @@ async function handleRequest(request: Request, origin: string) {
 }
 
 function listen(hostname: string, originHost: string) {
-  const origin = `http://${originHost}:${port}`;
-  serve({ hostname, port, createServer, fetch: request => handleRequest(request, origin) }, () => {
+  const origin = `${securePreview ? "https" : "http"}://${originHost}:${port}`;
+  const transport = securePreview ? {
+    createServer: createHttpsServer,
+    serverOptions: {
+      cert: readFileSync("tests/fixtures/https/cert.pem"),
+      key: readFileSync("tests/fixtures/https/key.pem"),
+    },
+  } : { createServer };
+  serve({ hostname, port, ...transport, fetch: request => handleRequest(request, origin) } as Parameters<typeof serve>[0], () => {
     if (preview) console.log(`Local translator preview: ${origin}`);
   });
 }

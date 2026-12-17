@@ -134,7 +134,7 @@ extension.post("/cancel", async c => {
 
 const savedVocabulary = z.strictObject({
   word: text(120), sourceLanguage: z.union([z.literal("auto"), target]), meaningLanguage: target,
-  definition: z.string().trim().max(4000), context: z.string().trim().max(2000).default(""),
+  definition: z.string().trim().max(4000).optional(), context: z.string().trim().max(2000).optional(),
 });
 const vocabularyFields = "id,word,source_lang,meaning_lang,definition,context,created_at,updated_at";
 
@@ -142,15 +142,20 @@ extension.post("/vocabulary", async c => {
   const device = await currentDevice(c);
   const input = await json(c, savedVocabulary, 12 * 1024);
   const sourceLanguage = input.sourceLanguage === "auto"
-    ? detectLanguage(input.word) ?? detectLanguage(input.definition) ?? input.meaningLanguage : input.sourceLanguage;
+    ? detectLanguage(input.word) ?? detectLanguage(input.definition ?? "") ?? input.meaningLanguage : input.sourceLanguage;
   if (!sourceLanguage) throw new Fault(400, "invalid_language");
   const normalized = input.word.normalize("NFC").trim().toLowerCase();
   const now = Date.now();
+  const hasDefinition = input.definition !== undefined ? 1 : 0;
+  const hasContext = input.context !== undefined ? 1 : 0;
   await c.env.db.run(`INSERT INTO vocabulary(id,user_id,word_normalized,word,source_lang,meaning_lang,definition,phonetic,examples,context,created_at,updated_at)
     VALUES (?,?,?,?,?,?,?,'','',?,?,?) ON CONFLICT(user_id,word_normalized,source_lang) DO UPDATE SET
-      word=excluded.word,meaning_lang=excluded.meaning_lang,definition=excluded.definition,context=excluded.context,updated_at=excluded.updated_at`,
+      word=excluded.word,meaning_lang=excluded.meaning_lang,
+      definition=CASE WHEN ? THEN excluded.definition ELSE definition END,
+      context=CASE WHEN ? THEN excluded.context ELSE context END,
+      updated_at=excluded.updated_at`,
   crypto.randomUUID(), device.id, normalized, input.word.trim(), sourceLanguage, input.meaningLanguage,
-  input.definition, input.context, now, now);
+  input.definition ?? "", input.context ?? "", now, now, hasDefinition, hasContext);
   return c.json(await first(c.env.db, `SELECT ${vocabularyFields} FROM vocabulary
     WHERE user_id=? AND word_normalized=? AND source_lang=?`, device.id, normalized, sourceLanguage), 201);
 });

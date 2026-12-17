@@ -33,6 +33,7 @@ button:disabled { opacity: .55; cursor: default; }
 .field-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
 .field-grid label:first-child:nth-last-child(3) { grid-column:1 / -1; }
 .meta-row { display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; min-height:20px; }
+.pair-tools { display:grid; grid-template-columns:auto minmax(0,1fr); gap:6px; align-items:center; }
 .result-card, .page-card, .session-card { display:grid; gap:8px; padding:10px; border:1px solid var(--line); border-radius:9px; background:#fff; }
 .session-card { margin:0; font-size:.9rem; }
 .field-label { display:block; color:#536078; font-size:.78rem; font-weight:600; text-transform:uppercase; letter-spacing:.03em; }

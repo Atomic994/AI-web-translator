@@ -1,6 +1,7 @@
 import { browser, hostPermission, parseOrigin } from "./platform.js";
 import { read, write } from "./state.js";
 import { LANGUAGES } from "./languages.js";
+import { applySitePreferencePatch, normalizeSitePreferencePatch } from "./core.js";
 
 const base64 = bytes => btoa(String.fromCharCode(...bytes)).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
 const endpoint = "/api/extension/v1";
@@ -36,7 +37,9 @@ export async function request(current, path, { body, signal, auth = true } = {})
     if (!response.ok) {
       const error = await response.json().catch(() => undefined);
       if (!auth && path === "/status" && response.status === 404) throw new Error("backend_required");
-      throw new Error(error?.error?.code ?? "network_error");
+      const failure = new Error(error?.error?.code ?? "network_error");
+      failure.httpStatus = response.status;
+      throw failure;
     }
     return response;
   } catch (error) {
@@ -167,14 +170,12 @@ function siteKey(value) {
 }
 
 function normalizeSitePreference(value = {}) {
-  const preference = {};
-  if (typeof value.targetLanguage === "string" && value.targetLanguage) {
+  if (Object.hasOwn(value, "targetLanguage") && value.targetLanguage !== "" && value.targetLanguage !== null &&
+      value.targetLanguage !== undefined) {
+    if (typeof value.targetLanguage !== "string") throw new Error("invalid_language");
     if (!LANGUAGES.some(item => item.code === value.targetLanguage)) throw new Error("invalid_language");
-    preference.targetLanguage = value.targetLanguage;
   }
-  if (["original", "bilingual", "translation"].includes(value.displayMode)) preference.displayMode = value.displayMode;
-  if (typeof value.disableSelection === "boolean") preference.disableSelection = value.disableSelection;
-  return preference;
+  return normalizeSitePreferencePatch(value);
 }
 
 export async function sitePreference(origin) {
@@ -186,7 +187,7 @@ export async function saveSitePreference(origin, value) {
   return serialize(async () => {
     const key = siteKey(origin);
     const current = await read();
-    const preference = { ...(current.sites?.[key] ?? {}), ...normalizeSitePreference(value) };
+    const preference = applySitePreferencePatch(current.sites?.[key] ?? {}, normalizeSitePreference(value));
     const sites = { ...(current.sites ?? {}), [key]: preference };
     await write({ ...current, sites });
     return preference;

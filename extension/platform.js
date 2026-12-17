@@ -1,5 +1,5 @@
 export const browser = globalThis.browser ?? globalThis.chrome;
-export const chinese = navigator.language.toLowerCase().startsWith("zh");
+export const chinese = /^(?:zh|yue)(?:-|$)/i.test(navigator.language ?? "");
 export const l = (zh, en) => chinese ? zh : en;
 import { development } from "./build-flags.js";
 
@@ -36,6 +36,11 @@ export function userMessage(code) {
     server_update_required: ["此译桌实例版本较旧，尚未开放这项学习功能。请更新服务器，或继续使用基础翻译。", "This TransStack instance is older and does not offer this learning feature. Update the server or continue with basic translation."],
     invalid_language: ["请选择受支持的语言。", "Choose a supported language."],
     no_selection: ["请在正文中选中文字，再发起划词翻译。", "Select text on the page before translating."],
+    no_paragraph: ["指针或焦点不在可安全翻译的正文段上；可改用划词、右键或区域选择。",
+      "The pointer or focus is not on a safe article paragraph. Use selection, the context menu or region selection."],
+    not_paired: ["设备尚未配对，无法打开文档工作台。请先在扩展设置中完成配对。",
+      "This device is not paired, so the document workbench cannot open. Pair in extension settings first."],
+    article_running: ["请先停止或恢复当前正文任务。", "Stop or restore the current article task first."],
     cancelled: ["已停止。", "Stopped."],
     input_too_large: ["所选文字超出限制。请缩短选区后重试。", "The selected text exceeds the limit. Shorten the selection and try again."],
     quota_exceeded: ["已达到每日额度或同时翻译数量上限。", "The daily quota or concurrency limit has been reached."],

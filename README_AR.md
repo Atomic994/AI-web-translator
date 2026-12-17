@@ -80,7 +80,7 @@
 
 ### إضافة المتصفح
 
-إصدار الإضافة هو `0.6.8`، مطابق للخادم. وتوفّر الترجمة اليدوية، وترجمة التحديد عبر قائمة السياق أو الاختصارات أو زر لكل علامة تبويب، والبحث عن المصطلحات، والحفظ في المفردات، وترجمة المقالات ثنائية اللغة، وتفضيلات كل موقع، ومدخلًا ثابتًا إلى مساحة عمل PDF في الموقع. وهي تدعم Chrome وEdge وFirefox على سطح المكتب:
+إصدار الإضافة هو `0.6.9`، مطابق للخادم. وتوفّر الترجمة اليدوية، وترجمة التحديد عبر قائمة السياق أو الاختصارات أو زر لكل علامة تبويب، والبحث عن المصطلحات، والحفظ في المفردات، وترجمة المقالات ثنائية اللغة، وتفضيلات كل موقع، ومدخلًا ثابتًا إلى مساحة عمل PDF في الموقع. وهي تدعم Chrome وEdge وFirefox على سطح المكتب:
 
 ```sh
 npm run build:extension
@@ -105,8 +105,8 @@ npm run preview:local
 
 تدعم الصور Linux ‏`amd64` و`arm64` على المنفذ `8687`. وتحدّث الإصدارات وسم الإصدار و`latest`:
 
-- الخادم: `ghcr.io/atomic994/transstack:0.6.8`
-- الشخصي: `ghcr.io/atomic994/transstack-local:0.6.8`
+- الخادم: `ghcr.io/atomic994/transstack:0.6.9`
+- الشخصي: `ghcr.io/atomic994/transstack-local:0.6.9`
 
 ### النسخة الشخصية
 
@@ -137,7 +137,7 @@ fi
 sudo chown 1000 secrets/provider_master_key
 ```
 
-أهم قيم `.env`: ‏`TRANSSTACK_VERSION=latest` (أو `0.6.8` لتثبيت الإصدار)، و`PUBLIC_ORIGIN`، و`WEB_LISTEN` / `WEB_PORT`، و`PROVIDER_MASTER_KEY_PATH`، و`ADMIN_USERNAME`، و`ALLOWED_PRIVATE_UPSTREAMS` الاختياري.
+أهم قيم `.env`: ‏`TRANSSTACK_VERSION=latest` (أو `0.6.9` لتثبيت الإصدار)، و`PUBLIC_ORIGIN`، و`WEB_LISTEN` / `WEB_PORT`، و`PROVIDER_MASTER_KEY_PATH`، و`ADMIN_USERNAME`، و`ALLOWED_PRIVATE_UPSTREAMS` الاختياري.
 
 شغّل الخدمة واقرأ كلمة مرور المسؤول المؤقتة المُنشأة:
 

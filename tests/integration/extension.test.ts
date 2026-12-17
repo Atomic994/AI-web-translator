@@ -86,6 +86,27 @@ test("extension pairing is scoped and atomic, and admitted requests never save c
     { id: "ok", text: "<b>纯文本</b>" }]);
   assert.equal((await call(prefix + "/batch", "POST", { ...batch, segments }, bearer)).status, 409);
   assert.equal(upstreamRequests, 2);
+  const saveVocabulary = (fields: Record<string, unknown>) => call(prefix + "/vocabulary", "POST", {
+    word: "Bestellung", sourceLanguage: "de", meaningLanguage: "zh-CN", ...fields,
+  }, bearer);
+  const firstSaved = await saveVocabulary({ definition: "订单" });
+  assert.equal(firstSaved.status, 201);
+  assert.equal((await firstSaved.json()).context, "");
+  const contextOnly = await saveVocabulary({ context: "Guten Tag. Diese Bestellung ist ein Test." });
+  assert.equal(contextOnly.status, 201);
+  const contextSaved = await contextOnly.json();
+  assert.equal(contextSaved.definition, "订单");
+  assert.equal(contextSaved.context, "Guten Tag. Diese Bestellung ist ein Test.");
+  const definitionOnly = await saveVocabulary({ definition: "订货" });
+  assert.equal(definitionOnly.status, 201);
+  const definitionSaved = await definitionOnly.json();
+  assert.equal(definitionSaved.definition, "订货");
+  assert.equal(definitionSaved.context, "Guten Tag. Diese Bestellung ist ein Test.");
+  const clearedContext = await saveVocabulary({ context: "" });
+  assert.equal(clearedContext.status, 201);
+  const finalWord = await clearedContext.json();
+  assert.equal(finalWord.definition, "订货");
+  assert.equal(finalWord.context, "");
   assert.deepEqual(await (await call("/history", "GET", undefined, website)).json(), []);
   const usage = await db.all<{ requests: number; chars: number }>("SELECT requests,chars FROM usage_daily WHERE scope!='site'");
   assert.equal(usage.length, 1);

@@ -83,6 +83,7 @@ async function showShortcuts() {
     const all = await browser.commands.getAll();
     const names = {
       "translate-selection": l("翻译选区", "Translate selection"),
+      "translate-paragraph": l("翻译指针/焦点段落", "Translate paragraph at pointer or focus"),
       "toggle-article": l("正文模式 / 恢复原文", "Article mode / restore original"),
     };
     shortcuts.replaceChildren(...all.filter(item => names[item.name]).map(item => {
