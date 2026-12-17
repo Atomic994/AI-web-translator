@@ -35,7 +35,7 @@ test("login background isolates credentials and changes the public photo only af
           return new Response("private upstream body", { status: 401 });
         }
         if (url.pathname.startsWith("/collections/")) {
-          assert.equal(url.searchParams.get("per_page"), "12");
+          assert.equal(url.searchParams.get("per_page"), "30");
           if (url.pathname.includes("/empty/")) return Response.json([]);
           if (url.pathname.includes("/quota/")) return new Response(null, { status: 429 });
           if (url.pathname.includes("/redirect/")) return Response.redirect("https://unapproved.example");
@@ -90,7 +90,7 @@ test("login background isolates credentials and changes the public photo only af
   }
   assert.equal((await call(settingsPath, "PATCH", {}, admin, "https://unapproved.example")).status, 403);
   const initial = await fresh();
-  assert.deepEqual(initial, { revision: 0, configured: false, enabled: false, collectionId: "" });
+  assert.deepEqual(initial, { revision: 0, configured: false, enabled: false, collectionId: "", mode: "local" });
   assert.equal((await site()).loginPhoto, undefined);
   await error(await probe(unsplashCollection), 400, "unsplash_key_required");
   await error(await probe("https://unapproved.example", unsplashKey), 400, "invalid_input");
@@ -100,8 +100,10 @@ test("login background isolates credentials and changes the public photo only af
   await error(await probe("redirect", unsplashKey), 502, "unsplash_unavailable");
   await error(await probe("offline", unsplashKey), 502, "unsplash_unavailable");
   await error(await probe("slow", unsplashKey), 502, "unsplash_timeout");
-  assert.deepEqual(await (await probe("empty", unsplashKey)).json(), { photos: [], empty: "unsplash_empty_collection" });
-  assert.deepEqual(await (await probe("invalid", unsplashKey)).json(), { photos: [], empty: "unsplash_no_suitable_photos" });
+  assert.deepEqual(await (await probe("empty", unsplashKey)).json(),
+    { photos: [], empty: "unsplash_empty_collection", total: 0, skipped: 0 });
+  assert.deepEqual(await (await probe("invalid", unsplashKey)).json(),
+    { photos: [], empty: "unsplash_no_suitable_photos", total: 1, skipped: 1 });
   const preview = await (await probe(unsplashCollection, unsplashKey)).json();
   assert.equal(preview.photos[0].id, unsplashId);
   assert.match(preview.photos[0].imageUrl, /^https:\/\/images\.unsplash\.com\/.+ixid=fixture-tracking/);
@@ -148,7 +150,7 @@ test("login background isolates credentials and changes the public photo only af
   assert.equal((await fresh()).configured, true);
   assert.equal((await site()).loginPhoto, undefined);
   assert.equal((await save({ revision: 4, enabled: false, collectionId: "", clearKey: true })).status, 200);
-  assert.deepEqual(await fresh(), { revision: 5, enabled: false, configured: false, collectionId: "" });
+  assert.deepEqual(await fresh(), { revision: 5, enabled: false, configured: false, collectionId: "", mode: "local" });
   const audit = JSON.stringify(await db.all("SELECT * FROM audit WHERE event LIKE 'login_background%'"));
   assert.doesNotMatch(audit, /fixture-unsplash-access-key|fixture-replacement-key|download_location/);
   assert.match(audit, /login_background_key_removed/);

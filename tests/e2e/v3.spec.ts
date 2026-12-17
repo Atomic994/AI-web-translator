@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { text } from "node:stream/consumers";
+import { deflateSync } from "node:zlib";
 import { expect, test, type APIRequestContext, type Page, type Playwright } from "@playwright/test";
 import { password } from "../fixtures.ts";
 import { browserAdminSession, unsplashCollection, unsplashKey } from "../unsplash-fixture.ts";
@@ -12,6 +13,36 @@ const remoteCover = "https://images.unsplash.com/**";
 const coverFixture = "tests/unsplash-cover.webp";
 const adminState = { name: "translator", value: browserAdminSession, url: origin };
 const html = (page: Page) => page.locator("html");
+
+function fixturePng(width: number, height: number) {
+  function crc32(bytes: Buffer) {
+    let value = 0xffffffff;
+    for (const byte of bytes) {
+      value ^= byte;
+      for (let bit = 0; bit < 8; bit++) value = value & 1 ? 0xedb88320 ^ (value >>> 1) : value >>> 1;
+    }
+    return (value ^ 0xffffffff) >>> 0;
+  }
+  function chunk(type: string, data: Buffer) {
+    const name = Buffer.from(type);
+    const length = Buffer.alloc(4);
+    length.writeUInt32BE(data.length);
+    const checksum = Buffer.alloc(4);
+    checksum.writeUInt32BE(crc32(Buffer.concat([name, data])));
+    return Buffer.concat([length, name, data, checksum]);
+  }
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header[8] = 8;
+  header[9] = 2;
+  const row = Buffer.alloc(1 + width * 3, 112);
+  row[0] = 0;
+  const pixels = Buffer.alloc(row.length * height);
+  for (let y = 0; y < height; y++) row.copy(pixels, y * row.length);
+  return Buffer.concat([Buffer.from("89504e470d0a1a0a", "hex"), chunk("IHDR", header),
+    chunk("IDAT", deflateSync(pixels)), chunk("IEND", Buffer.alloc(0))]);
+}
 
 function adminRequest(playwright: Playwright) {
   return playwright.request.newContext({ baseURL: origin, extraHTTPHeaders: { ...headers, Cookie: `translator=${browserAdminSession}` } });
@@ -595,6 +626,41 @@ test("speech preview uses a compatible voice, handles silent startup and stops w
   await expect(text).toHaveValue(/^Hello!/);
 });
 
+test("a custom login background enforces the published image standard and is served locally", async ({ page, browser }) => {
+  await page.context().addCookies([adminState]);
+  const visitor = await browser.newContext({ baseURL: origin, viewport: { width: 1440, height: 900 } });
+  try {
+    await page.goto("/admin?tab=settings&section=background");
+    const chooser = page.getByLabel("Choose a background image");
+    await chooser.setInputFiles({ name: "too-small.png", mimeType: "image/png", buffer: fixturePng(800, 1000) });
+    await expect(page.getByRole("alert")).toContainText("dimensions or aspect ratio");
+    await chooser.setInputFiles({ name: "custom-background.png", mimeType: "image/png", buffer: fixturePng(1440, 1920) });
+    await expect(page.getByText("Source 1440 × 1920")).toBeVisible();
+    await page.getByRole("button", { name: "Upload and apply" }).click();
+    await expect(page.getByText("The custom login background was uploaded and is active.")).toBeVisible();
+    await expect(page.getByText("Custom background active", { exact: true })).toBeVisible();
+    const site = await visitor.request.get("/api/site").then(response => response.json());
+    expect(site.loginPhoto.source).toBe("custom");
+    expect(site.loginPhoto.imageUrl).toMatch(/^\/api\/login-background\/images\/[a-f0-9]{64}\.webp$/);
+    expect(site.loginPhotos).toHaveLength(1);
+    const login = await visitor.newPage();
+    await login.goto("/login");
+    const image = login.locator(".auth-image");
+    await expect(image).toHaveAttribute("src", site.loginPhoto.imageUrl);
+    await expect.poll(() => image.evaluate(element => (element as HTMLImageElement).naturalWidth)).toBe(1440);
+    await expect(login.locator(".photo-credit")).toHaveCount(0);
+  } finally {
+    const response = await page.request.get("/api/admin/login-background");
+    if (response.ok()) {
+      const settings = await response.json();
+      await page.request.patch("/api/admin/login-background", {
+        headers, data: { revision: settings.revision, collectionId: settings.collectionId, enabled: false },
+      });
+    }
+    await visitor.close();
+  }
+});
+
 test("Unsplash coexists with built-in previews and falls back on CDN errors and timeouts", async ({ page, browser }) => {
   test.setTimeout(120_000);
   await page.context().addCookies([adminState]);
@@ -612,45 +678,55 @@ test("Unsplash coexists with built-in previews and falls back on CDN errors and 
     await expect(page.getByRole("heading", { name: "Built-in desktop crop preview" })).toBeVisible();
     await expect.poll(() => page.locator(".unsplash-preview img").first()
       .evaluate(image => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
-    const prefer = page.getByRole("checkbox", { name: "Prefer Unsplash when available" });
+    const prefer = page.getByRole("checkbox", { name: "Prefer the Unsplash collection when available" });
     await prefer.check();
     const key = page.getByLabel("Unsplash Access Key", { exact: true });
     await expect(key).toHaveAttribute("type", "password");
     await key.fill(unsplashKey);
     await page.getByLabel("Collection ID").fill(unsplashCollection);
     await page.getByRole("button", { name: "Test connection" }).click();
-    const candidate = page.getByRole("button", { name: /Fixture Photographer/ });
+    await expect(page.getByRole("group", { name: "Collection photos" }).getByRole("button")).toHaveCount(2);
+    const candidate = page.getByRole("button", { name: /Fixture Photographer/ }).first();
     await expect(candidate).toBeVisible();
     expect((await visitor.request.get("/api/site").then(response => response.json())).loginPhoto).toBeUndefined();
     await candidate.click();
     await expect(page.getByRole("heading", { name: "Desktop crop preview", exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Save and apply" }).click();
-    await expect(page.getByText("The Unsplash background is published.")).toBeVisible();
+    await expect(page.getByText("Saved and published 2 cached backgrounds.")).toBeVisible();
     await expect(key).toBeEmpty();
     await expect(localPreview).toHaveAttribute("aria-pressed", "true");
 
     const login = await visitor.newPage();
     const images: string[] = [];
+    const remoteRequests: string[] = [];
     let mode: "ok" | "broken" | "slow" = "ok";
     let release = () => {};
-    await login.route(remoteCover, async route => {
+    await login.route("**/api/login-background/images/*.webp", async route => {
       images.push(route.request().url());
       if (mode === "slow") await new Promise<void>(resolve => { release = resolve; });
       if (mode !== "ok") await route.abort().catch(() => {});
       else await route.fulfill(response);
     });
+    login.on("request", request => {
+      if (request.url().startsWith("https://images.unsplash.com/")) remoteRequests.push(request.url());
+    });
     await login.goto("/login");
     await expect(login.getByRole("link", { name: "Fixture Photographer" })).toHaveAttribute("href", /utm_source=ai-web-translator/);
     expect(images).toHaveLength(1);
-    expect(images[0]).toContain("ixid=fixture-tracking");
+    expect(images[0]).toContain("/api/login-background/images/");
+    expect(remoteRequests).toEqual([]);
+    const firstCachedImage = await login.locator(".auth-image").getAttribute("src");
     mode = "broken";
     await login.reload();
     await expect(login.locator(".auth-image")).toHaveAttribute("src", /\/login-cover\/between-languages\.svg/);
     expect(images).toHaveLength(2);
+    expect(images[1]).not.toBe(images[0]);
+    expect(await login.locator(".auth-image").getAttribute("src")).not.toBe(firstCachedImage);
     mode = "slow";
     await login.reload({ waitUntil: "domcontentloaded" });
     await expect(login.locator(".auth-image")).toHaveAttribute("src", /\/login-cover\/reading-desk\.svg/);
     await expect(login.getByRole("link", { name: "Fixture Photographer" })).toHaveCount(0);
+    expect(images).toHaveLength(3);
     release();
     await signIn(login, "e2e-admin");
     await expect(login.getByRole("heading", { name: "Text translation" })).toBeVisible();

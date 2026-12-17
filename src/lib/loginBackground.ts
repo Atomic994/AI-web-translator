@@ -11,7 +11,8 @@ export function localLoginSrc(cover: LocalLoginCover) {
 }
 
 export function sizedLoginPhoto(photo: LoginPhoto, width: number) {
-  const url = new URL(photo.imageUrl);
+  if (photo.imageUrl.startsWith("/api/login-background/images/")) return photo.imageUrl;
+  const url = new URL(photo.imageUrl, window.location.origin);
   url.searchParams.set("w", String(Math.min(width, photo.width)));
   return url.href;
 }

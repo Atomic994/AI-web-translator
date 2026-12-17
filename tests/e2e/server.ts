@@ -12,7 +12,15 @@ import { nodeEgress } from "../../server/src/entry/node-egress.ts";
 import { digest, encryptSecret, hashPassword } from "../../server/src/security.ts";
 import { capabilities } from "../../server/src/providers.ts";
 import { fixtureResponse, key, masterKey, mockOrigin, password } from "../fixtures.ts";
-import { browserAdminSession, fixturePhoto, unsplashCollection, unsplashKey, unsplashOrigin } from "../unsplash-fixture.ts";
+import {
+  browserAdminSession,
+  fixturePhoto,
+  fixtureWebp,
+  unsplashCdnOrigin,
+  unsplashCollection,
+  unsplashKey,
+  unsplashOrigin,
+} from "../unsplash-fixture.ts";
 
 const preview = process.argv.includes("--preview");
 const securePreview = preview && (process.argv.includes("--https") || process.env.TRANSLATOR_PREVIEW_HTTPS === "1");
@@ -86,7 +94,7 @@ async function handleRequest(request: Request, origin: string) {
     const response = await api.fetch(request, { db, origin, masterKey,
       clientIp: incoming => incoming.headers.get("user-agent") ?? "browser-fixture",
       validateUpstream(url) {
-        if (url.origin === mockOrigin || url.origin === unsplashOrigin) return;
+        if (url.origin === mockOrigin || url.origin === unsplashOrigin || url.origin === unsplashCdnOrigin) return;
         if (previewEgress) return previewEgress.validateUpstream(url);
         throw new Error("unapproved fixture");
       },
@@ -95,10 +103,17 @@ async function handleRequest(request: Request, origin: string) {
       if (url.origin === unsplashOrigin) {
         const headers = new Headers(options?.headers);
         if (headers.get("Authorization") !== `Client-ID ${unsplashKey}` || headers.get("Accept-Version") !== "v1") return new Response(null, { status: 401 });
-        if (url.pathname === `/collections/${unsplashCollection}/photos`) return Response.json([fixturePhoto()]);
-        if (url.pathname === `/photos/${fixturePhoto().id}`) return Response.json(fixturePhoto());
-        if (url.pathname === `/photos/${fixturePhoto().id}/download`) return Response.json({ ok: true });
+        if (url.pathname === `/collections/${unsplashCollection}/photos`) {
+          return Response.json([fixturePhoto(), fixturePhoto("fixture-cover-two")]);
+        }
+        const photo = /^\/photos\/([A-Za-z0-9_-]+)$/.exec(url.pathname);
+        if (photo) return Response.json(fixturePhoto(photo[1]));
+        if (/^\/photos\/[A-Za-z0-9_-]+\/download$/.test(url.pathname)) return Response.json({ ok: true });
         return new Response(null, { status: 404 });
+      }
+      if (url.origin === unsplashCdnOrigin) {
+        const bytes = url.pathname.includes("fixture-cover-two") ? fixtureWebp(1600, 2000) : fixtureWebp();
+        return new Response(bytes, { headers: { "Content-Type": "image/webp", "Content-Length": String(bytes.length) } });
       }
       if (previewEgress && url.origin !== mockOrigin) {
         return await previewEgress.upstream(input, options) as unknown as Response;

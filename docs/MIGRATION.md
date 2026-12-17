@@ -12,7 +12,9 @@ docker compose cp transstack:/data/snapshot-2026-12-11.sqlite ./backups/
 
 记录 Git 提交、迁移版本、备份时间、数据库校验和及主密钥版本。数据库可能含历史、收藏和密码哈希，需要加密备份与访问限制。供应商主密钥通过独立 Secret 备份。
 
-v3 的 `0005_login_background.sql` 追加 Unsplash 配置和发布尝试表。SQLite 与 D1 备份可包含加密的 Access Key。跨平台恢复需要原本配对的 `PROVIDER_MASTER_KEY`。应用回滚先切回本地背景，保留这次追加的 schema 与迁移记录。
+v3 的 `0005_login_background.sql` 追加 Unsplash 配置和发布尝试表。`0015_login_background_cache.sql` 增加自定义背景和已缓存 Unsplash 图片的 BLOB 表；SQLite 与 D1 备份现在也会包含这些背景图，因此备份体积会随已缓存图集增大。SQLite 与 D1 备份可包含加密的 Access Key。跨平台恢复需要原本配对的 `PROVIDER_MASTER_KEY`。应用回滚前先切回本地背景；回滚版本会忽略新增的缓存表，并保留这次追加的 schema 与迁移记录。
+
+登录背景缓存以图片内容的 SHA-256 去重，并按 `(collection_id, photo_id)` 建立映射。成功发布新图集或清除 Unsplash 配置时，会在同一数据库事务内清理旧映射；发布图集、自定义背景或清除配置时还会清理不再被引用的图片。常规清理任务每 10 分钟移除超过 24 小时且不属于当前已配置 collection 或当前自定义背景的缓存，因此未发布的暂存图集最多保留 24 小时。
 
 还原先在新的 Compose project 验证。使用同一版本镜像、独立端口和独立命名卷。将快照作为完整数据库复制进入空的 `/data` 卷，确保 UID 1000 可写。若要覆盖现有库，先停止服务，完整备份旧数据库及伴随的 `-wal`、`-shm` 文件，再用停机快照替换三者。避免旧 WAL 附到新数据库。
 

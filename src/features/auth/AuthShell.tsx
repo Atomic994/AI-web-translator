@@ -13,7 +13,7 @@ export default function AuthShell({ site, loadImage, children }: { site?: Public
   const { i18n } = useTranslation();
   const { pathname } = useLocation();
   return <main className="auth-shell main-content">
-    <LoginBackdrop key={pathname} photo={site?.loginPhoto} loadImage={loadImage} />
+    <LoginBackdrop key={pathname} photos={site?.loginPhotos ?? (site?.loginPhoto ? [site.loginPhoto] : [])} loadImage={loadImage} />
     <div className="auth-body">
       <div className="auth-options"><LanguageSelector /><ThemeSelector /></div>
       <div className="auth-content">

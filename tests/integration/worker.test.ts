@@ -10,7 +10,15 @@ import { readSSE } from "../../shared/sse.ts";
 import { protocols } from "../../shared/contracts.ts";
 import { personalBundle } from "../../shared/personalData.ts";
 import { fixtureResponse, key, masterKey, mockOrigin, mockText, origin, password } from "../fixtures.ts";
-import { fixturePhoto, unsplashCollection, unsplashId, unsplashKey, unsplashOrigin } from "../unsplash-fixture.ts";
+import {
+  fixturePhoto,
+  fixtureWebp,
+  unsplashCdnOrigin,
+  unsplashCollection,
+  unsplashId,
+  unsplashKey,
+  unsplashOrigin,
+} from "../unsplash-fixture.ts";
 
 test("workerd + D1 upgrades legacy favorites, hashes passwords, serializes invites and streams four protocols", async t => {
   execFileSync(process.execPath, ["node_modules/wrangler/bin/wrangler.js", "deploy", "--dry-run", "--outdir", ".wrangler/integration-bundle"], {
@@ -58,6 +66,10 @@ test("workerd + D1 upgrades legacy favorites, hashes passwords, serializes invit
               return new Response(null, {status: 204});
             }
             return new Response(null, {status: 404});
+          }
+          if (url.origin === ${JSON.stringify(unsplashCdnOrigin)}) {
+            const bytes = Uint8Array.from(atob(${JSON.stringify(Buffer.from(fixtureWebp()).toString("base64"))}), char => char.charCodeAt(0));
+            return new Response(bytes, {headers: {"Content-Type": "image/webp", "Content-Length": String(bytes.length)}});
           }
           if (url.origin !== ${JSON.stringify(mockOrigin)}) return new Response(null, {status: 403});
           const key = request.headers.get("authorization")?.slice(7) || request.headers.get("x-api-key") || request.headers.get("x-goog-api-key");
@@ -222,7 +234,27 @@ test("workerd + D1 upgrades legacy favorites, hashes passwords, serializes invit
   assert.doesNotMatch(site, /fixture-unsplash-access-key|download_location|collectionId/);
   const disabled = await dispatch(background, "PATCH", { revision: 1, collectionId: unsplashCollection, enabled: false }, admin);
   assert.equal(disabled.status, 200, await disabled.clone().text());
-  assert.doesNotMatch(await (await dispatch("/api/site")).text(), /loginPhoto/);
+  assert.equal(((await (await dispatch("/api/site")).json()) as { loginPhotos: unknown[] }).loginPhotos.length, 0);
+  const cachePreview = await dispatch(`${background}/test`, "POST",
+    { collectionId: unsplashCollection, accessKey: unsplashKey }, admin);
+  assert.equal(cachePreview.status, 200, await cachePreview.clone().text());
+  const cacheCandidate = ((await cachePreview.json()) as { photos: { cacheToken: string }[] }).photos[0]!;
+  const cachedResponse = await dispatch(`${background}/cache`, "POST",
+    { token: cacheCandidate.cacheToken, accessKey: unsplashKey }, admin);
+  assert.equal(cachedResponse.status, 200, await cachedResponse.clone().text());
+  const cachedPhoto = ((await cachedResponse.json()) as { photo: { id: string; imageUrl: string } }).photo;
+  assert.match(cachedPhoto.imageUrl, /^\/api\/login-background\/images\/[a-f0-9]{64}\.webp$/);
+  const cachedPublished = await dispatch(background, "PATCH", { revision: 2, collectionId: unsplashCollection,
+    enabled: true, photoIds: [unsplashId], photoId: unsplashId }, admin);
+  assert.equal(cachedPublished.status, 200, await cachedPublished.clone().text());
+  const cachedSite = await (await dispatch("/api/site")).json() as {
+    loginPhotos: { id: string; imageUrl: string }[];
+  };
+  assert.equal(cachedSite.loginPhotos[0]?.imageUrl, cachedPhoto.imageUrl);
+  const cachedImage = await dispatch(cachedPhoto.imageUrl);
+  assert.equal(cachedImage.status, 200, await cachedImage.clone().text());
+  assert.equal(cachedImage.headers.get("Cache-Control"), "public, max-age=31536000, immutable");
+  assert.deepEqual(new Uint8Array(await cachedImage.arrayBuffer()), fixtureWebp());
   assert.equal((await register("worker-alice", await create(1).then(row => row.code))).status, 409);
   assert.equal((await dispatch("/api/admin/providers", "GET", undefined, b)).status, 403);
   assert.equal((await dispatch("/api/me/preferences", "PATCH", { historyEnabled: true }, a)).status, 200);

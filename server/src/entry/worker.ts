@@ -22,7 +22,7 @@ export default {
       initialAdmin: env.ADMIN_PASSWORD === undefined ? undefined : { username: env.ADMIN_USERNAME ?? "admin", password: env.ADMIN_PASSWORD },
       upstream: (input, init) => fetch(input, init),
       validateUpstream: workerEgress(env.UPSTREAM_ORIGINS),
-      validateLoginPhotoUpstream: workerEgress("https://api.unsplash.com"),
+      validateLoginPhotoUpstream: workerEgress("https://api.unsplash.com,https://images.unsplash.com"),
       clientIp: () => request.headers.get("CF-Connecting-IP") ?? "local",
       waitUntil: promise => context.waitUntil(promise),
     });

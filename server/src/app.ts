@@ -7,7 +7,7 @@ import { first } from "./db/index.ts";
 import { translation } from "./translation.ts";
 import { learning } from "./learning.ts";
 import { personal } from "./personal.ts";
-import { loginBackground, publishedLoginPhoto } from "./login-background.ts";
+import { loginBackground, publicLoginBackgroundImage, publishedLoginPhotos } from "./login-background.ts";
 import { extension, extensionDevices } from "./extension.ts";
 import { adminOcr, ocr } from "./ocr.ts";
 
@@ -37,11 +37,13 @@ api.get("/health/ready", async c => {
   if (!/^[A-Za-z0-9_-]{43}$/.test(c.env.masterKey.trim()) || !c.env.origin) throw new Fault(503, "configuration_missing");
   return c.json({ ok: true });
 });
+api.get("/login-background/images/:file", publicLoginBackgroundImage);
 api.get("/site", async c => {
   const site = await settings(c.env.db);
   // Background failures have no bearing on the public registration policy.
-  const loginPhoto = await publishedLoginPhoto(c.env.db).catch(() => undefined);
-  return c.json({ name: site.name, registration: site.registration, loginPhoto });
+  const loginPhotos = await publishedLoginPhotos(c.env.db).catch(() => []);
+  return c.json({ name: site.name, registration: site.registration, loginPhotos,
+    ...(loginPhotos[0] ? { loginPhoto: loginPhotos[0] } : {}) });
 });
 api.route("/auth", auth);
 api.use("*", async (c, next) => {

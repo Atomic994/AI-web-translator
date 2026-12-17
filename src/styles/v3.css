@@ -141,6 +141,10 @@
 .unsplash-preview-form i:last-child { background: var(--primary); }
 .unsplash-preview figcaption { padding: 8px 12px; }
 .unsplash-actions { flex-wrap: wrap; }
+.background-standards { display: grid; gap: 4px; margin: 0; padding-inline-start: 1.25rem; color: var(--muted-foreground); }
+.custom-upload-row { display: grid; gap: 6px; min-width: 0; }
+.custom-upload-row input { min-width: 0; max-width: 100%; }
+.custom-background .unsplash-preview { margin: 0; }
 @media (max-width: 767px) {
   .settings-heading { padding-inline: 12px; gap: 6px; }
   .settings-heading h1 { font-size: 1rem; }

@@ -132,6 +132,15 @@ export function page(c: Ctx) {
   return { limit, offset };
 }
 export async function cleanup(db: Database, now = Date.now()) {
+  const background = await first<{ photos: string | null }>(db, "SELECT photos FROM login_background WHERE id=1");
+  let customImageId = "";
+  try {
+    const photos = JSON.parse(background?.photos ?? "[]") as { source?: string; cacheId?: string }[];
+    const custom = Array.isArray(photos) ? photos.find(photo => photo?.source === "custom"
+      && /^[a-f0-9]{64}$/.test(photo.cacheId ?? "")) : undefined;
+    customImageId = custom?.cacheId ?? "";
+  } catch { /* Invalid published metadata already falls back to built-in covers. */ }
+  const cacheCutoff = now - DAY;
   await db.batch([
     ["DELETE FROM sessions WHERE token_hash IN (SELECT token_hash FROM sessions WHERE expires_at<? OR last_seen_at<? LIMIT 500)", now, now - 7 * DAY],
     ["DELETE FROM reset_tokens WHERE token_hash IN (SELECT token_hash FROM reset_tokens WHERE expires_at<? LIMIT 500)", now],
@@ -142,5 +151,10 @@ export async function cleanup(db: Database, now = Date.now()) {
     ["DELETE FROM extension_devices WHERE id IN (SELECT id FROM extension_devices WHERE expires_at<=? LIMIT 500)", now],
     ["DELETE FROM history WHERE id IN (SELECT id FROM history WHERE favorite=0 AND expires_at<=? LIMIT 500)", now],
     ["UPDATE translation_requests SET status='error' WHERE rowid IN (SELECT rowid FROM translation_requests WHERE status='running' AND lease_until<=? LIMIT 500)", now],
+    [`DELETE FROM login_background_collection_photos WHERE cached_at<?
+      AND collection_id NOT IN (SELECT collection_id FROM login_background WHERE id=1 AND collection_id<>'')`, cacheCutoff],
+    [`DELETE FROM login_background_images WHERE created_at<? AND id<>?
+      AND NOT EXISTS(SELECT 1 FROM login_background_collection_photos p WHERE p.image_id=login_background_images.id)`,
+      cacheCutoff, customImageId],
   ]);
 }
