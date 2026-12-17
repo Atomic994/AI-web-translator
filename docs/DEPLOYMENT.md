@@ -252,7 +252,7 @@ TRANSSTACK_PAGES_BASE=/TransStack/ npm run build:local
 
 CI 执行 lint、构建、单元测试、双运行时集成、Wrangler 本地迁移、dry-run、Playwright 和 Compose 构建。
 
-发布 Docker 版本时，在 `main` 更新 `package.json`、`package-lock.json`，将 Compose 默认版本和文档示例同步到本次发布号。提交后推送与 `package.json` 一致的 `vMAJOR.MINOR.PATCH` 标签。镜像构建和烟测通过后，在同名 [GitHub Release](https://github.com/Atomic994/TransStack/releases) 写明变更、镜像标签和升级步骤。补写旧版本时选择已有标签。
+发布版本时，在 `main` 同步更新 `package.json`、`package-lock.json`、`extension/version.json` 和文档中的固定版本示例，并新增 `docs/releases/vX.Y.Z.md`。Compose 与 `.env.example` 默认保持 `latest`；需要固定部署版本时，在 `.env` 设置 `TRANSSTACK_VERSION` 或 `TRANSSTACK_LOCAL_VERSION`。提交并推送后，创建与 `package.json` 一致的 `vMAJOR.MINOR.PATCH` 标签并推送；标签会触发镜像构建和烟测。镜像与烟测通过后，在同名 [GitHub Release](https://github.com/Atomic994/TransStack/releases) 使用发布说明创建版本发布。补写旧版本时选择已有标签。
 
 下一次经授权的版本标签会触发 **Publish TransStack Docker image**。服务器镜像沿用 `ghcr.io/<owner>/transstack:<version>`，个人版使用独立的 `ghcr.io/<owner>/transstack-local:<version>`。两者都检查 Linux `amd64` 与 `arm64` 清单，并在各自架构的 GitHub runner 上启动 Compose 烟测。发布使用仓库的 `GITHUB_TOKEN` 及作业的 `packages: write` 权限。GHCR 新包首次发布后由包管理员检查可见性。
 
