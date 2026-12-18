@@ -1,7 +1,7 @@
 {
   "name": "translate",
   "private": true,
-  "version": "0.7.2",
+  "version": "0.7.3",
   "type": "module",
   "scripts": {
     "dev": "vite --port 5170",
@@ -23,6 +23,7 @@
     "test:e2e": "playwright test",
     "test:v6": "playwright test --config playwright.v6.config.ts",
     "dev:worker": "wrangler dev",
+    "deploy": "wrangler d1 migrations apply DB --remote && wrangler deploy",
     "export:portable": "node --experimental-transform-types scripts/export-portable.ts"
   },
   "dependencies": {

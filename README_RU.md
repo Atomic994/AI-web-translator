@@ -94,7 +94,7 @@ Cloudflare Pages предназначен только для статическ
 
 ### Расширение браузера
 
-Версия расширения — `0.7.2`, как и у сервера. Оно поддерживает ручной перевод, перевод выделенного текста через контекстное меню, сочетания клавиш или кнопку на вкладке, поиск терминов, сохранение в словарь, двуязычный перевод статей, настройки для сайтов и закреплённый вход в PDF-рабочую область сайта. Поддерживаются настольные Chrome, Edge и Firefox:
+Версия расширения — `0.7.3`, как и у сервера. Оно поддерживает ручной перевод, перевод выделенного текста через контекстное меню, сочетания клавиш или кнопку на вкладке, поиск терминов, сохранение в словарь, двуязычный перевод статей, настройки для сайтов и закреплённый вход в PDF-рабочую область сайта. Поддерживаются настольные Chrome, Edge и Firefox:
 
 ```sh
 npm run build:extension
@@ -119,8 +119,8 @@ npm run preview:local
 
 Образы поддерживают Linux `amd64` и `arm64` на порту `8687`. Релизы обновляют тег версии и `latest`:
 
-- Сервер: `ghcr.io/atomic994/transstack:0.7.2`
-- Персональная: `ghcr.io/atomic994/transstack-local:0.7.2`
+- Сервер: `ghcr.io/atomic994/transstack:0.7.3`
+- Персональная: `ghcr.io/atomic994/transstack-local:0.7.3`
 
 ### Персональная редакция
 
@@ -151,7 +151,7 @@ fi
 sudo chown 1000 secrets/provider_master_key
 ```
 
-Ключевые значения `.env`: `TRANSSTACK_VERSION=latest` (`0.7.2` для фиксации), `PUBLIC_ORIGIN`, `WEB_LISTEN` / `WEB_PORT`, `PROVIDER_MASTER_KEY_PATH`, `ADMIN_USERNAME` и необязательный `ALLOWED_PRIVATE_UPSTREAMS`.
+Ключевые значения `.env`: `TRANSSTACK_VERSION=latest` (`0.7.3` для фиксации), `PUBLIC_ORIGIN`, `WEB_LISTEN` / `WEB_PORT`, `PROVIDER_MASTER_KEY_PATH`, `ADMIN_USERNAME` и необязательный `ALLOWED_PRIVATE_UPSTREAMS`.
 
 Запустите сервис и прочитайте сгенерированный временный пароль администратора:
 
@@ -199,7 +199,7 @@ npx wrangler pages deploy dist-local --project-name transstack
 2. Выполните `npx wrangler login`. Для нового развёртывания создайте D1 командой `npx wrangler d1 create ai-web-translator`, скопируйте возвращённый `database_id` в `wrangler.jsonc` и укажите реальный HTTPS-источник в `vars.PUBLIC_ORIGIN`.
 3. Примените миграции: `npx wrangler d1 migrations apply DB --remote`.
 4. Задайте секреты: `npx wrangler secret put PROVIDER_MASTER_KEY` (случайные 32 байта в Base64URL) и для первой настройки `npx wrangler secret put ADMIN_PASSWORD` (12–128 символов). Удалите `ADMIN_PASSWORD` после входа. `ADMIN_USERNAME` необязателен, значение по умолчанию — `admin`.
-5. Выполните `npx wrangler deploy --dry-run`, затем `npx wrangler deploy`.
+5. Выполните `npx wrangler deploy --dry-run`, затем `npm run deploy` (применяет удалённые миграции D1 и разворачивает Worker).
 6. Войдите и смените пароль. Планируйте Workers Paid и проверьте Argon2, SSE, CPU и память.
 
 Локальная проверка:
@@ -216,7 +216,7 @@ npm run dev:worker
 
 ### Синхронизация с GitHub
 
-- **Cloudflare Workers Builds (рекомендуется)**: откройте Worker `transstack` → **Settings → Builds & Deployments → Connect Git** (или **Workers & Pages → Create → Import a repository**), выберите репозиторий GitHub, производственную ветку `main` и корень репозитория. Укажите Build command `npm run build`, Deploy command `npx wrangler deploy` и добавьте `NODE_VERSION=24.15.0`. Пуши в `main` автоматически собираются и разворачиваются. При новых миграциях D1 выполните `npx wrangler d1 migrations apply DB --remote` перед развёртыванием.
+- **Cloudflare Workers Builds (рекомендуется)**: откройте Worker `transstack` → **Settings → Builds & Deployments → Connect Git** (или **Workers & Pages → Create → Import a repository**), выберите репозиторий GitHub, производственную ветку `main` и корень репозитория. Укажите Build command `npm run build`, Deploy command `npm run deploy` и добавьте `NODE_VERSION=24.15.0`. Пуши в `main` автоматически собираются, применяют миграции D1 и разворачиваются; предоставьте токену сборки право `Account → D1 → Edit`.
 - **GitHub Actions**: добавьте `CLOUDFLARE_API_TOKEN` и `CLOUDFLARE_ACCOUNT_ID` в **Settings → Secrets and variables → Actions**. Запускайте workflow при пушах в `main`, который выполняет `npm ci`, `npm run build`, `npx wrangler d1 migrations apply DB --remote` и `npx wrangler deploy`. Можно использовать `cloudflare/wrangler-action@v3` и ограничить токен правами Workers и D1 для этого аккаунта.
 - **Статическая персональная редакция**: подключите тот же репозиторий GitHub к Cloudflare Pages; при пушах в `main` выполняются `npm run build:local` и публикация `dist-local/`. Worker и бэкенд D1 при этом не создаются.
 

@@ -94,7 +94,7 @@ Strategi yang tersedia adalah hanya API OCR, API OCR dengan cadangan AI, dan API
 
 ### Ekstensi browser
 
-Versi ekstensi adalah `0.7.2`, sama dengan server. Fiturnya meliputi terjemahan manual, terjemahan seleksi melalui menu konteks, pintasan, atau tombol per tab, pencarian istilah, simpan ke kosakata, terjemahan artikel dwibahasa, preferensi situs, dan akses tetap ke ruang kerja PDF situs. Mendukung Chrome, Edge, dan Firefox desktop:
+Versi ekstensi adalah `0.7.3`, sama dengan server. Fiturnya meliputi terjemahan manual, terjemahan seleksi melalui menu konteks, pintasan, atau tombol per tab, pencarian istilah, simpan ke kosakata, terjemahan artikel dwibahasa, preferensi situs, dan akses tetap ke ruang kerja PDF situs. Mendukung Chrome, Edge, dan Firefox desktop:
 
 ```sh
 npm run build:extension
@@ -119,8 +119,8 @@ Buka `http://localhost:8687/login` dengan `admin` / `password`. Pratinjau menggu
 
 Image mendukung Linux `amd64` dan `arm64` pada port `8687`. Rilis memperbarui tag versi dan `latest`:
 
-- Server: `ghcr.io/atomic994/transstack:0.7.2`
-- Personal: `ghcr.io/atomic994/transstack-local:0.7.2`
+- Server: `ghcr.io/atomic994/transstack:0.7.3`
+- Personal: `ghcr.io/atomic994/transstack-local:0.7.3`
 
 ### Edisi personal
 
@@ -151,7 +151,7 @@ fi
 sudo chown 1000 secrets/provider_master_key
 ```
 
-Nilai `.env` penting: `TRANSSTACK_VERSION=latest` (`0.7.2` untuk mematok versi), `PUBLIC_ORIGIN`, `WEB_LISTEN` / `WEB_PORT`, `PROVIDER_MASTER_KEY_PATH`, `ADMIN_USERNAME`, dan `ALLOWED_PRIVATE_UPSTREAMS` opsional.
+Nilai `.env` penting: `TRANSSTACK_VERSION=latest` (`0.7.3` untuk mematok versi), `PUBLIC_ORIGIN`, `WEB_LISTEN` / `WEB_PORT`, `PROVIDER_MASTER_KEY_PATH`, `ADMIN_USERNAME`, dan `ALLOWED_PRIVATE_UPSTREAMS` opsional.
 
 Jalankan layanan dan baca kata sandi administrator sementara yang dibuat:
 
@@ -199,7 +199,7 @@ Konfigurasi ada di `wrangler.jsonc`, dengan nama Worker `transstack`:
 2. Jalankan `npx wrangler login`. Untuk penerapan baru, buat D1 dengan `npx wrangler d1 create ai-web-translator`, salin `database_id` yang dikembalikan ke `wrangler.jsonc`, dan atur `vars.PUBLIC_ORIGIN` ke origin HTTPS sebenarnya.
 3. Terapkan migrasi: `npx wrangler d1 migrations apply DB --remote`.
 4. Atur rahasia: `npx wrangler secret put PROVIDER_MASTER_KEY` (32 byte acak dalam Base64URL) dan, untuk penyiapan awal, `npx wrangler secret put ADMIN_PASSWORD` (12–128 karakter). Hapus `ADMIN_PASSWORD` setelah masuk. `ADMIN_USERNAME` opsional dan defaultnya `admin`.
-5. Jalankan `npx wrangler deploy --dry-run`, lalu `npx wrangler deploy`.
+5. Jalankan `npx wrangler deploy --dry-run`, lalu `npm run deploy` (menerapkan migrasi D1 jarak jauh lalu menerapkan).
 6. Masuk dan ubah kata sandi. Rencanakan dengan Workers Paid dan uji Argon2, SSE, CPU, serta memori.
 
 Verifikasi lokal:
@@ -216,7 +216,7 @@ Masukkan `PROVIDER_MASTER_KEY` uji, `ADMIN_PASSWORD`, dan `ADMIN_USERNAME` opsio
 
 ### Sinkronisasi dengan GitHub
 
-- **Cloudflare Workers Builds (direkomendasikan)**: buka Worker `transstack` → **Settings → Builds & Deployments → Connect Git** (atau **Workers & Pages → Create → Import a repository**), pilih repositori GitHub, branch produksi `main`, dan akar repositori. Atur Build command ke `npm run build`, Deploy command ke `npx wrangler deploy`, dan tambahkan `NODE_VERSION=24.15.0`. Push ke `main` akan dibangun dan diterapkan otomatis. Untuk migrasi D1 baru, jalankan `npx wrangler d1 migrations apply DB --remote` sebelum penerapan.
+- **Cloudflare Workers Builds (direkomendasikan)**: buka Worker `transstack` → **Settings → Builds & Deployments → Connect Git** (atau **Workers & Pages → Create → Import a repository**), pilih repositori GitHub, branch produksi `main`, dan akar repositori. Atur Build command ke `npm run build`, Deploy command ke `npm run deploy`, dan tambahkan `NODE_VERSION=24.15.0`. Push ke `main` akan dibangun, menerapkan migrasi D1, dan diterapkan otomatis; beri token API build izin `Account → D1 → Edit`.
 - **GitHub Actions**: tambahkan `CLOUDFLARE_API_TOKEN` dan `CLOUDFLARE_ACCOUNT_ID` di **Settings → Secrets and variables → Actions**. Jalankan alur kerja saat push ke `main` yang mengeksekusi `npm ci`, `npm run build`, `npx wrangler d1 migrations apply DB --remote`, dan `npx wrangler deploy`. Anda dapat memakai `cloudflare/wrangler-action@v3` dan membatasi token ke Workers serta D1 untuk akun ini.
 - **Edisi Personal statis**: hubungkan repositori GitHub yang sama ke Cloudflare Pages; push ke `main` menjalankan `npm run build:local` dan menerbitkan `dist-local/`. Ini tidak membuat Worker atau backend D1.
 

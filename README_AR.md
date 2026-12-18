@@ -94,7 +94,7 @@
 
 ### إضافة المتصفح
 
-إصدار الإضافة هو `0.7.2`، مطابق للخادم. وتوفّر الترجمة اليدوية، وترجمة التحديد عبر قائمة السياق أو الاختصارات أو زر لكل علامة تبويب، والبحث عن المصطلحات، والحفظ في المفردات، وترجمة المقالات ثنائية اللغة، وتفضيلات كل موقع، ومدخلًا ثابتًا إلى مساحة عمل PDF في الموقع. وهي تدعم Chrome وEdge وFirefox على سطح المكتب:
+إصدار الإضافة هو `0.7.3`، مطابق للخادم. وتوفّر الترجمة اليدوية، وترجمة التحديد عبر قائمة السياق أو الاختصارات أو زر لكل علامة تبويب، والبحث عن المصطلحات، والحفظ في المفردات، وترجمة المقالات ثنائية اللغة، وتفضيلات كل موقع، ومدخلًا ثابتًا إلى مساحة عمل PDF في الموقع. وهي تدعم Chrome وEdge وFirefox على سطح المكتب:
 
 ```sh
 npm run build:extension
@@ -119,8 +119,8 @@ npm run preview:local
 
 تدعم الصور Linux ‏`amd64` و`arm64` على المنفذ `8687`. وتحدّث الإصدارات وسم الإصدار و`latest`:
 
-- الخادم: `ghcr.io/atomic994/transstack:0.7.2`
-- الشخصي: `ghcr.io/atomic994/transstack-local:0.7.2`
+- الخادم: `ghcr.io/atomic994/transstack:0.7.3`
+- الشخصي: `ghcr.io/atomic994/transstack-local:0.7.3`
 
 ### النسخة الشخصية
 
@@ -151,7 +151,7 @@ fi
 sudo chown 1000 secrets/provider_master_key
 ```
 
-أهم قيم `.env`: ‏`TRANSSTACK_VERSION=latest` (أو `0.7.2` لتثبيت الإصدار)، و`PUBLIC_ORIGIN`، و`WEB_LISTEN` / `WEB_PORT`، و`PROVIDER_MASTER_KEY_PATH`، و`ADMIN_USERNAME`، و`ALLOWED_PRIVATE_UPSTREAMS` الاختياري.
+أهم قيم `.env`: ‏`TRANSSTACK_VERSION=latest` (أو `0.7.3` لتثبيت الإصدار)، و`PUBLIC_ORIGIN`، و`WEB_LISTEN` / `WEB_PORT`، و`PROVIDER_MASTER_KEY_PATH`، و`ADMIN_USERNAME`، و`ALLOWED_PRIVATE_UPSTREAMS` الاختياري.
 
 شغّل الخدمة واقرأ كلمة مرور المسؤول المؤقتة المُنشأة:
 
@@ -199,7 +199,7 @@ npx wrangler pages deploy dist-local --project-name transstack
 2. نفّذ `npx wrangler login`. لنشر جديد أنشئ D1 عبر `npx wrangler d1 create ai-web-translator`، وانسخ `database_id` الناتج إلى `wrangler.jsonc`، واضبط `vars.PUBLIC_ORIGIN` على أصل HTTPS الفعلي.
 3. طبّق الترحيلات: `npx wrangler d1 migrations apply DB --remote`.
 4. اضبط الأسرار: `npx wrangler secret put PROVIDER_MASTER_KEY` (32 بايت عشوائيًا بترميز Base64URL)، وللإعداد الأول `npx wrangler secret put ADMIN_PASSWORD` (12–128 حرفًا). احذف `ADMIN_PASSWORD` بعد تسجيل الدخول. `ADMIN_USERNAME` اختياري وقيمته الافتراضية `admin`.
-5. نفّذ `npx wrangler deploy --dry-run` ثم `npx wrangler deploy`.
+5. نفّذ `npx wrangler deploy --dry-run` ثم `npm run deploy` (يطبّق ترحيلات D1 البعيدة ثم ينشر).
 6. سجّل الدخول وغيّر كلمة المرور. خطّط باستخدام Workers Paid واختبر Argon2 وSSE والمعالج والذاكرة.
 
 التحقق المحلي:
@@ -216,7 +216,7 @@ npm run dev:worker
 
 ### المزامنة مع GitHub
 
-- **Cloudflare Workers Builds (موصى به)**: افتح Worker ‏`transstack` ← **Settings → Builds & Deployments → Connect Git** (أو **Workers & Pages → Create → Import a repository**)، واختر مستودع GitHub وفرع الإنتاج `main` وجذر المستودع. اضبط Build command على `npm run build` وDeploy command على `npx wrangler deploy`، وأضف `NODE_VERSION=24.15.0`. تُبنى وتُنشر التغييرات تلقائيًا عند الدفع إلى `main`. عند وجود ترحيلات D1 جديدة نفّذ `npx wrangler d1 migrations apply DB --remote` قبل النشر.
+- **Cloudflare Workers Builds (موصى به)**: افتح Worker ‏`transstack` ← **Settings → Builds & Deployments → Connect Git** (أو **Workers & Pages → Create → Import a repository**)، واختر مستودع GitHub وفرع الإنتاج `main` وجذر المستودع. اضبط Build command على `npm run build` وDeploy command على `npm run deploy`، وأضف `NODE_VERSION=24.15.0`. تُبنى التغييرات وتطبّق ترحيلات D1 وتُنشر تلقائيًا عند الدفع إلى `main`؛ امنح رمز API الخاص بالبناء صلاحية `Account → D1 → Edit`.
 - **GitHub Actions**: أضف `CLOUDFLARE_API_TOKEN` و`CLOUDFLARE_ACCOUNT_ID` في **Settings → Secrets and variables → Actions**. شغّل سير عمل عند الدفع إلى `main` ينفّذ `npm ci` و`npm run build` و`npx wrangler d1 migrations apply DB --remote` و`npx wrangler deploy`. يمكنك استخدام `cloudflare/wrangler-action@v3` وقصر الرمز على صلاحيات Workers وD1 لهذا الحساب.
 - **النسخة الشخصية الثابتة**: اربط مستودع GitHub نفسه بـ Cloudflare Pages؛ عند الدفع إلى `main` يُنفّذ `npm run build:local` ويُنشر `dist-local/`. لا ينشئ ذلك Worker أو خادم D1 خلفيًا.
 

@@ -94,7 +94,7 @@ OpenAI Chat Completions、OpenAI Responses、Anthropic Messages、Google Gemini�
 
 ### ブラウザ拡張機能
 
-拡張機能のバージョンはサーバーと同じ `0.7.2` です。手動翻訳、コンテキストメニュー・ショートカット・タブボタンからの選択翻訳、用語検索、語彙への保存、記事のバイリンガル翻訳、サイトごとの設定、ウェブサイトの PDF ワークスペースへの固定入口を提供します。デスクトップ版 Chrome、Edge、Firefox に対応しています。
+拡張機能のバージョンはサーバーと同じ `0.7.3` です。手動翻訳、コンテキストメニュー・ショートカット・タブボタンからの選択翻訳、用語検索、語彙への保存、記事のバイリンガル翻訳、サイトごとの設定、ウェブサイトの PDF ワークスペースへの固定入口を提供します。デスクトップ版 Chrome、Edge、Firefox に対応しています。
 
 ```sh
 npm run build:extension
@@ -119,8 +119,8 @@ npm run preview:local
 
 イメージは Linux `amd64` と `arm64`、ポート `8687` に対応しています。リリースでバージョンタグと `latest` が更新されます。
 
-- サーバー版: `ghcr.io/atomic994/transstack:0.7.2`
-- 個人版: `ghcr.io/atomic994/transstack-local:0.7.2`
+- サーバー版: `ghcr.io/atomic994/transstack:0.7.3`
+- 個人版: `ghcr.io/atomic994/transstack-local:0.7.3`
 
 ### 個人版
 
@@ -151,7 +151,7 @@ fi
 sudo chown 1000 secrets/provider_master_key
 ```
 
-主な `.env` の値は `TRANSSTACK_VERSION=latest`（固定する場合は `0.7.2`）、`PUBLIC_ORIGIN`、`WEB_LISTEN` / `WEB_PORT`、`PROVIDER_MASTER_KEY_PATH`、`ADMIN_USERNAME`、任意の `ALLOWED_PRIVATE_UPSTREAMS` です。
+主な `.env` の値は `TRANSSTACK_VERSION=latest`（固定する場合は `0.7.3`）、`PUBLIC_ORIGIN`、`WEB_LISTEN` / `WEB_PORT`、`PROVIDER_MASTER_KEY_PATH`、`ADMIN_USERNAME`、任意の `ALLOWED_PRIVATE_UPSTREAMS` です。
 
 サービスを起動し、生成された一時管理者パスワードを確認します。
 
@@ -199,7 +199,7 @@ npx wrangler pages deploy dist-local --project-name transstack
 2. `npx wrangler login` を実行します。新規デプロイでは `npx wrangler d1 create ai-web-translator` で D1 を作成し、返された `database_id` を `wrangler.jsonc` にコピーし、`vars.PUBLIC_ORIGIN` を実際の HTTPS オリジンに設定します。
 3. マイグレーションを適用：`npx wrangler d1 migrations apply DB --remote`。
 4. シークレットを設定：`npx wrangler secret put PROVIDER_MASTER_KEY`（ランダムな 32 バイトの Base64URL）、初回設定では `npx wrangler secret put ADMIN_PASSWORD`（12〜128 文字）。サインイン後に `ADMIN_PASSWORD` を削除します。`ADMIN_USERNAME` は任意で、既定値は `admin` です。
-5. `npx wrangler deploy --dry-run` を実行してから `npx wrangler deploy` を実行します。
+5. `npx wrangler deploy --dry-run` を実行してから `npm run deploy` を実行します（リモートの D1 マイグレーションを適用してからデプロイします）。
 6. サインインしてパスワードを変更します。Workers Paid を前提に計画し、Argon2、SSE、CPU、メモリを検証してください。
 
 ローカル検証：
@@ -216,7 +216,7 @@ npm run dev:worker
 
 ### GitHub との同期
 
-- **Cloudflare Workers Builds（推奨）**：Worker `transstack` を開き、**Settings → Builds & Deployments → Connect Git**（新規なら **Workers & Pages → Create → Import a repository**）から GitHub リポジトリ、本番ブランチ `main`、リポジトリルートを選択します。Build command を `npm run build`、Deploy command を `npx wrangler deploy` に設定し、`NODE_VERSION=24.15.0` を追加します。`main` へのプッシュで自動的にビルドとデプロイが行われます。新しい D1 マイグレーションがある場合は、デプロイ前に `npx wrangler d1 migrations apply DB --remote` を実行してください。
+- **Cloudflare Workers Builds（推奨）**：Worker `transstack` を開き、**Settings → Builds & Deployments → Connect Git**（新規なら **Workers & Pages → Create → Import a repository**）から GitHub リポジトリ、本番ブランチ `main`、リポジトリルートを選択します。Build command を `npm run build`、Deploy command を `npm run deploy` に設定し、`NODE_VERSION=24.15.0` を追加します。`main` へのプッシュで自動的にビルド、D1 マイグレーションの適用、デプロイが行われます。ビルド用 API トークンに `Account → D1 → Edit` 権限を付与してください。
 - **GitHub Actions**：**Settings → Secrets and variables → Actions** に `CLOUDFLARE_API_TOKEN` と `CLOUDFLARE_ACCOUNT_ID` を追加します。`main` へのプッシュで `npm ci`、`npm run build`、`npx wrangler d1 migrations apply DB --remote`、`npx wrangler deploy` を実行するワークフローを設定します。`cloudflare/wrangler-action@v3` を使い、トークンをこのアカウントの Workers と D1 に限定できます。
 - **静的個人版**：同じ GitHub リポジトリを Cloudflare Pages に接続します。`main` へのプッシュで `npm run build:local` が実行され、`dist-local/` が公開されます。Worker や D1 バックエンドは作成されません。
 

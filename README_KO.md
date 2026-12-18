@@ -94,7 +94,7 @@ OpenAI Chat Completions, OpenAI Responses, Anthropic Messages, Google Gemini 및
 
 ### 브라우저 확장 프로그램
 
-확장 프로그램 버전은 서버와 동일한 `0.7.2`입니다. 수동 번역, 컨텍스트 메뉴·단축키·탭 버튼을 통한 선택 번역, 용어 검색, 어휘 저장, 문서 이중 언어 번역, 사이트별 설정, 웹사이트 PDF 작업 공간으로의 고정 진입점을 제공합니다. 데스크톱 Chrome, Edge, Firefox를 지원합니다.
+확장 프로그램 버전은 서버와 동일한 `0.7.3`입니다. 수동 번역, 컨텍스트 메뉴·단축키·탭 버튼을 통한 선택 번역, 용어 검색, 어휘 저장, 문서 이중 언어 번역, 사이트별 설정, 웹사이트 PDF 작업 공간으로의 고정 진입점을 제공합니다. 데스크톱 Chrome, Edge, Firefox를 지원합니다.
 
 ```sh
 npm run build:extension
@@ -119,8 +119,8 @@ npm run preview:local
 
 이미지는 Linux `amd64`, `arm64` 및 포트 `8687`을 지원합니다. 릴리스는 버전 태그와 `latest`를 갱신합니다.
 
-- 서버: `ghcr.io/atomic994/transstack:0.7.2`
-- 개인용: `ghcr.io/atomic994/transstack-local:0.7.2`
+- 서버: `ghcr.io/atomic994/transstack:0.7.3`
+- 개인용: `ghcr.io/atomic994/transstack-local:0.7.3`
 
 ### 개인용 버전
 
@@ -151,7 +151,7 @@ fi
 sudo chown 1000 secrets/provider_master_key
 ```
 
-주요 `.env` 값: `TRANSSTACK_VERSION=latest`(고정하려면 `0.7.2`), `PUBLIC_ORIGIN`, `WEB_LISTEN` / `WEB_PORT`, `PROVIDER_MASTER_KEY_PATH`, `ADMIN_USERNAME`, 선택 사항인 `ALLOWED_PRIVATE_UPSTREAMS`.
+주요 `.env` 값: `TRANSSTACK_VERSION=latest`(고정하려면 `0.7.3`), `PUBLIC_ORIGIN`, `WEB_LISTEN` / `WEB_PORT`, `PROVIDER_MASTER_KEY_PATH`, `ADMIN_USERNAME`, 선택 사항인 `ALLOWED_PRIVATE_UPSTREAMS`.
 
 서비스를 시작하고 생성된 임시 관리자 비밀번호를 확인합니다.
 
@@ -199,7 +199,7 @@ npx wrangler pages deploy dist-local --project-name transstack
 2. `npx wrangler login`을 실행합니다. 새 배포라면 `npx wrangler d1 create ai-web-translator`로 D1을 만들고 반환된 `database_id`를 `wrangler.jsonc`에 복사한 뒤 `vars.PUBLIC_ORIGIN`을 실제 HTTPS 오리진으로 설정합니다.
 3. 마이그레이션 적용: `npx wrangler d1 migrations apply DB --remote`.
 4. 비밀 설정: `npx wrangler secret put PROVIDER_MASTER_KEY`(무작위 32바이트 Base64URL), 첫 설정에는 `npx wrangler secret put ADMIN_PASSWORD`(12–128자). 로그인 후 `ADMIN_PASSWORD`를 삭제합니다. `ADMIN_USERNAME`은 선택 사항이며 기본값은 `admin`입니다.
-5. `npx wrangler deploy --dry-run`을 실행한 뒤 `npx wrangler deploy`를 실행합니다.
+5. `npx wrangler deploy --dry-run`을 실행한 뒤 `npm run deploy`를 실행합니다(원격 D1 마이그레이션을 적용한 후 배포합니다).
 6. 로그인하고 비밀번호를 변경합니다. Workers Paid를 기준으로 계획하고 Argon2, SSE, CPU, 메모리를 검증하세요.
 
 로컬 검증:
@@ -216,7 +216,7 @@ npm run dev:worker
 
 ### GitHub 동기화
 
-- **Cloudflare Workers Builds(권장)**: Worker `transstack` → **Settings → Builds & Deployments → Connect Git**(또는 **Workers & Pages → Create → Import a repository**)을 열고 GitHub 저장소, 프로덕션 브랜치 `main`, 저장소 루트를 선택합니다. Build command를 `npm run build`, Deploy command를 `npx wrangler deploy`로 설정하고 `NODE_VERSION=24.15.0`을 추가합니다. `main`에 푸시하면 자동으로 빌드 및 배포됩니다. 새 D1 마이그레이션이 있으면 배포 전에 `npx wrangler d1 migrations apply DB --remote`를 실행하세요.
+- **Cloudflare Workers Builds(권장)**: Worker `transstack` → **Settings → Builds & Deployments → Connect Git**(또는 **Workers & Pages → Create → Import a repository**)을 열고 GitHub 저장소, 프로덕션 브랜치 `main`, 저장소 루트를 선택합니다. Build command를 `npm run build`, Deploy command를 `npm run deploy`로 설정하고 `NODE_VERSION=24.15.0`을 추가합니다. `main`에 푸시하면 자동으로 빌드, D1 마이그레이션 적용, 배포가 진행됩니다. 빌드 API 토큰에 `Account → D1 → Edit` 권한을 부여하세요.
 - **GitHub Actions**: **Settings → Secrets and variables → Actions**에 `CLOUDFLARE_API_TOKEN`과 `CLOUDFLARE_ACCOUNT_ID`를 추가합니다. `main` 푸시 시 `npm ci`, `npm run build`, `npx wrangler d1 migrations apply DB --remote`, `npx wrangler deploy`를 실행하는 워크플로를 만드세요. `cloudflare/wrangler-action@v3`를 사용할 수 있으며 토큰을 이 계정의 Workers 및 D1 권한으로 제한하세요.
 - **정적 개인용 에디션**: 같은 GitHub 저장소를 Cloudflare Pages에 연결하면 `main` 푸시 시 `npm run build:local`을 실행하고 `dist-local/`을 게시합니다. Worker나 D1 백엔드는 생성되지 않습니다.
 

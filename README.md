@@ -95,7 +95,7 @@ Cloudflare Pages 只用于个人版静态站点，没有后端。需要登录、
 
 ### 浏览器扩展
 
-浏览器扩展当前版本为 `0.7.2`，与服务器版本一致。支持手动输入翻译、划词/右键/快捷键、按标签页开启的划词按钮、查词和保存生词本、正文逐段双语、站点偏好，以及打开网站 PDF 工作台的固定入口。扩展翻译不写入云端历史，仅支持 Server 版配对。
+浏览器扩展当前版本为 `0.7.3`，与服务器版本一致。支持手动输入翻译、划词/右键/快捷键、按标签页开启的划词按钮、查词和保存生词本、正文逐段双语、站点偏好，以及打开网站 PDF 工作台的固定入口。扩展翻译不写入云端历史，仅支持 Server 版配对。
 
 支持桌面 Chrome、Edge 和 Firefox：
 
@@ -130,8 +130,8 @@ npm run preview:local
 
 镜像支持 Linux `amd64` 和 `arm64`，默认端口为 `8687`。每次发布同步更新 `latest` 和对应版本号：
 
-- 服务器版：`ghcr.io/atomic994/transstack:0.7.2`
-- 个人版：`ghcr.io/atomic994/transstack-local:0.7.2`
+- 服务器版：`ghcr.io/atomic994/transstack:0.7.3`
+- 个人版：`ghcr.io/atomic994/transstack-local:0.7.3`
 
 ### 个人版
 
@@ -176,7 +176,7 @@ sudo chown 1000 secrets/provider_master_key
 
 | 变量 | 默认值与用途 |
 | --- | --- |
-| `TRANSSTACK_VERSION` | `latest`，可改为 `0.7.2` 固定版本 |
+| `TRANSSTACK_VERSION` | `latest`，可改为 `0.7.3` 固定版本 |
 | `PUBLIC_ORIGIN` | `http://localhost:8687`，填写浏览器实际访问的完整地址 |
 | `WEB_LISTEN` / `WEB_PORT` | `127.0.0.1` / `8687` |
 | `PROVIDER_MASTER_KEY_PATH` | `./secrets/provider_master_key`，用于加密模型和 OCR 密钥 |
@@ -245,7 +245,7 @@ npx wrangler pages deploy dist-local --project-name transstack
 2. 执行 `npx wrangler login`。首次部署先用 `npx wrangler d1 create ai-web-translator` 创建 D1，把返回的 `database_id` 填入 `wrangler.jsonc`，并把 `vars.PUBLIC_ORIGIN` 改成实际 HTTPS 地址。
 3. 应用远程迁移：`npx wrangler d1 migrations apply DB --remote`。
 4. 配置密钥：`npx wrangler secret put PROVIDER_MASTER_KEY`（随机 32 字节 Base64URL）；首次可用 `npx wrangler secret put ADMIN_PASSWORD` 设置管理员初始密码（12–128 位），登录后删除该 Secret。`ADMIN_USERNAME` 可选，默认 `admin`。
-5. 先运行 `npx wrangler deploy --dry-run` 检查，再执行 `npx wrangler deploy`。
+5. 先运行 `npx wrangler deploy --dry-run` 检查，再执行 `npm run deploy`（自动应用远程 D1 迁移后部署）。
 6. 打开 Worker 地址登录并修改密码。建议按 Workers Paid 规划，并验收 Argon2、SSE、CPU 和内存表现。
 
 本地验证：
@@ -262,7 +262,7 @@ npm run dev:worker
 
 ### 与 GitHub 同步
 
-- **Cloudflare Workers Builds（推荐）**：在 Cloudflare Dashboard 打开 Worker `transstack` 的 **Settings → Builds & Deployments → Connect Git**（新项目可在 **Workers & Pages → Create → Import a repository**），选择 GitHub 仓库、生产分支 `main` 和仓库根目录。Build command 填 `npm run build`，Deploy command 填 `npx wrangler deploy`，并添加 `NODE_VERSION=24.15.0`。推送到 `main` 后自动构建部署；有新的 D1 迁移时，先在部署前执行 `npx wrangler d1 migrations apply DB --remote`。
+- **Cloudflare Workers Builds（推荐）**：在 Cloudflare Dashboard 打开 Worker `transstack` 的 **Settings → Builds & Deployments → Connect Git**（新项目可在 **Workers & Pages → Create → Import a repository**），选择 GitHub 仓库、生产分支 `main` 和仓库根目录。Build command 填 `npm run build`，Deploy command 填 `npm run deploy`，并添加 `NODE_VERSION=24.15.0`。推送到 `main` 后自动构建、应用 D1 迁移并部署；请为构建 API Token 添加 `Account → D1 → Edit` 权限。
 - **GitHub Actions**：在仓库 **Settings → Secrets and variables → Actions** 添加 `CLOUDFLARE_API_TOKEN` 和 `CLOUDFLARE_ACCOUNT_ID`，让工作流在 `main` push 时依次执行 `npm ci`、`npm run build`、`npx wrangler d1 migrations apply DB --remote`、`npx wrangler deploy`。可使用 `cloudflare/wrangler-action@v3`，并把 Token 限制到当前账号的 Workers 和 D1 权限。
 - **静态个人版**：Cloudflare Pages 直接连接 GitHub 仓库后，推送 `main` 会自动执行 `npm run build:local` 并发布 `dist-local/`，但不会创建 Worker 或 D1 后端。
 

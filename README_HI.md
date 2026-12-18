@@ -94,7 +94,7 @@ OpenAI Chat Completions, OpenAI Responses, Anthropic Messages, Google Gemini औ
 
 ### ब्राउज़र एक्सटेंशन
 
-एक्सटेंशन का संस्करण `0.7.2` है, जो सर्वर के समान है। यह मैन्युअल अनुवाद, कॉन्टेक्स्ट मेनू, शॉर्टकट या प्रति-टैब बटन से चयन अनुवाद, शब्द खोज, शब्दावली में सहेजना, द्विभाषी लेख अनुवाद, साइट प्राथमिकताएँ और वेबसाइट के PDF कार्यक्षेत्र तक स्थिर पहुँच देता है। यह डेस्कटॉप Chrome, Edge और Firefox का समर्थन करता है:
+एक्सटेंशन का संस्करण `0.7.3` है, जो सर्वर के समान है। यह मैन्युअल अनुवाद, कॉन्टेक्स्ट मेनू, शॉर्टकट या प्रति-टैब बटन से चयन अनुवाद, शब्द खोज, शब्दावली में सहेजना, द्विभाषी लेख अनुवाद, साइट प्राथमिकताएँ और वेबसाइट के PDF कार्यक्षेत्र तक स्थिर पहुँच देता है। यह डेस्कटॉप Chrome, Edge और Firefox का समर्थन करता है:
 
 ```sh
 npm run build:extension
@@ -119,8 +119,8 @@ npm run preview:local
 
 इमेज Linux `amd64` और `arm64` तथा पोर्ट `8687` का समर्थन करती हैं। रिलीज़ संस्करण टैग और `latest` अपडेट करती हैं:
 
-- सर्वर: `ghcr.io/atomic994/transstack:0.7.2`
-- व्यक्तिगत: `ghcr.io/atomic994/transstack-local:0.7.2`
+- सर्वर: `ghcr.io/atomic994/transstack:0.7.3`
+- व्यक्तिगत: `ghcr.io/atomic994/transstack-local:0.7.3`
 
 ### व्यक्तिगत संस्करण
 
@@ -151,7 +151,7 @@ fi
 sudo chown 1000 secrets/provider_master_key
 ```
 
-मुख्य `.env` मान: `TRANSSTACK_VERSION=latest` (स्थिर करने के लिए `0.7.2`), `PUBLIC_ORIGIN`, `WEB_LISTEN` / `WEB_PORT`, `PROVIDER_MASTER_KEY_PATH`, `ADMIN_USERNAME` और वैकल्पिक `ALLOWED_PRIVATE_UPSTREAMS`।
+मुख्य `.env` मान: `TRANSSTACK_VERSION=latest` (स्थिर करने के लिए `0.7.3`), `PUBLIC_ORIGIN`, `WEB_LISTEN` / `WEB_PORT`, `PROVIDER_MASTER_KEY_PATH`, `ADMIN_USERNAME` और वैकल्पिक `ALLOWED_PRIVATE_UPSTREAMS`।
 
 सेवा शुरू करें और बना हुआ अस्थायी प्रशासक पासवर्ड पढ़ें:
 
@@ -199,7 +199,7 @@ Cloudflare का यह एकमात्र रास्ता है जि�
 2. `npx wrangler login` चलाएँ। नए परिनियोजन के लिए `npx wrangler d1 create ai-web-translator` से D1 बनाएँ, मिला हुआ `database_id` `wrangler.jsonc` में कॉपी करें और `vars.PUBLIC_ORIGIN` को वास्तविक HTTPS ओरिजिन पर सेट करें।
 3. माइग्रेशन लागू करें: `npx wrangler d1 migrations apply DB --remote`.
 4. सीक्रेट सेट करें: `npx wrangler secret put PROVIDER_MASTER_KEY` (यादृच्छिक 32-बाइट Base64URL) और पहली बार सेटअप के लिए `npx wrangler secret put ADMIN_PASSWORD` (12–128 अक्षर)। साइन इन के बाद `ADMIN_PASSWORD` हटाएँ। `ADMIN_USERNAME` वैकल्पिक है और डिफ़ॉल्ट `admin` है।
-5. `npx wrangler deploy --dry-run` चलाएँ, फिर `npx wrangler deploy`.
+5. `npx wrangler deploy --dry-run` चलाएँ, फिर `npm run deploy` (रिमोट D1 माइग्रेशन लागू करके परिनियोजित करता है)।
 6. साइन इन करें और पासवर्ड बदलें। Workers Paid की योजना बनाएँ और Argon2, SSE, CPU और मेमोरी जाँचें।
 
 स्थानीय सत्यापन:
@@ -216,7 +216,7 @@ npm run dev:worker
 
 ### GitHub के साथ सिंक
 
-- **Cloudflare Workers Builds (अनुशंसित)**: Worker `transstack` खोलें → **Settings → Builds & Deployments → Connect Git** (या **Workers & Pages → Create → Import a repository**), GitHub रिपॉज़िटरी, प्रोडक्शन ब्रांच `main` और रिपॉज़िटरी रूट चुनें। Build command को `npm run build`, Deploy command को `npx wrangler deploy` सेट करें और `NODE_VERSION=24.15.0` जोड़ें। `main` पर पुश अपने आप बिल्ड और परिनियोजित होते हैं। नए D1 माइग्रेशन के लिए परिनियोजन से पहले `npx wrangler d1 migrations apply DB --remote` चलाएँ।
+- **Cloudflare Workers Builds (अनुशंसित)**: Worker `transstack` खोलें → **Settings → Builds & Deployments → Connect Git** (या **Workers & Pages → Create → Import a repository**), GitHub रिपॉज़िटरी, प्रोडक्शन ब्रांच `main` और रिपॉज़िटरी रूट चुनें। Build command को `npm run build`, Deploy command को `npm run deploy` सेट करें और `NODE_VERSION=24.15.0` जोड़ें। `main` पर पुश अपने आप बिल्ड होते हैं, D1 माइग्रेशन लागू करते हैं और परिनियोजित होते हैं; बिल्ड API टोकन को `Account → D1 → Edit` अनुमति दें।
 - **GitHub Actions**: **Settings → Secrets and variables → Actions** में `CLOUDFLARE_API_TOKEN` और `CLOUDFLARE_ACCOUNT_ID` जोड़ें। `main` पर पुश होने पर वर्कफ़्लो चलाएँ जो `npm ci`, `npm run build`, `npx wrangler d1 migrations apply DB --remote` और `npx wrangler deploy` निष्पादित करे। आप `cloudflare/wrangler-action@v3` उपयोग कर सकते हैं और टोकन को इस खाते के Workers और D1 तक सीमित कर सकते हैं।
 - **स्थिर व्यक्तिगत संस्करण**: उसी GitHub रिपॉज़िटरी को Cloudflare Pages से जोड़ें; `main` पर पुश `npm run build:local` चलाते हैं और `dist-local/` प्रकाशित करते हैं। इससे Worker या D1 बैकएंड नहीं बनता।
 

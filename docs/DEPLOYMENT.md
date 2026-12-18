@@ -149,6 +149,8 @@ npm run dev:worker
 
 `v0.5.1` 新增 `0008_admin_setup.sql`。Workers 的 `DB` 绑定使用 D1，并以 `ASSETS` 绑定提供编译后的 `dist/`。`npx wrangler deploy --dry-run` 可校验构建产物与绑定。正式环境请设置该实例的 `PUBLIC_ORIGIN`，浏览器扩展按同一 origin 配对。扩展的安装和回滚见 [网页翻译扩展](EXTENSION.md)。
 
+生产默认配置可直接运行 `npm run build && npm run deploy`。`npm run deploy` 会先执行 `wrangler d1 migrations apply DB --remote`，再执行 `wrangler deploy`。使用 Cloudflare Workers Builds 时，将 Deploy command 设为 `npm run deploy`，并在构建 API Token 中授予 `Account → D1 → Edit` 权限。
+
 远端命令须针对已授权的目标账户和隔离数据库。以下是预发布顺序。
 
 1. 在单独的预发布 Wrangler 配置中设不同的 Worker 名称，运行 `npx wrangler d1 create ai-web-translator-staging`，填写返回的数据库名和 ID。尽量避免在共享配置中存部署凭据。
@@ -212,7 +214,7 @@ Worker 默认允许内置的 AI 与 OCR 官方域名，包括 OpenAI、Anthropic
 
 ```sh
 npm run build
-npx wrangler deploy
+npm run deploy
 ```
 
 也可以在同一 Worker 的 **Settings → Variables and Secrets** 添加或修改 `UPSTREAM_ORIGINS`。如果使用 Git 自动部署，把长期固定的地址保留在 `wrangler.jsonc`，动态地址优先在后台管理，避免下次部署覆盖控制台修改。`UPSTREAM_ORIGINS` 不是密钥；API Key 只在站点管理后台填写，由 `PROVIDER_MASTER_KEY` 加密保存，不要写进 `wrangler.jsonc` 或提交到 Git。

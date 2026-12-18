@@ -94,7 +94,7 @@ Le strategie disponibili sono solo API OCR, API OCR con fallback IA e API OCR co
 
 ### Estensione browser
 
-L’estensione è alla versione `0.7.2`, allineata al server. Offre traduzione manuale, traduzione della selezione tramite menu contestuale, scorciatoie o pulsante per scheda, ricerca di termini, salvataggio nel vocabolario, traduzione bilingue di articoli, preferenze per sito e un accesso fisso all’area PDF del sito. Supporta Chrome, Edge e Firefox desktop:
+L’estensione è alla versione `0.7.3`, allineata al server. Offre traduzione manuale, traduzione della selezione tramite menu contestuale, scorciatoie o pulsante per scheda, ricerca di termini, salvataggio nel vocabolario, traduzione bilingue di articoli, preferenze per sito e un accesso fisso all’area PDF del sito. Supporta Chrome, Edge e Firefox desktop:
 
 ```sh
 npm run build:extension
@@ -119,8 +119,8 @@ Apri `http://localhost:8687/login` con `admin` / `password`. L’anteprima usa S
 
 Le immagini supportano Linux `amd64` e `arm64` sulla porta `8687`. Le release aggiornano il tag di versione e `latest`:
 
-- Server: `ghcr.io/atomic994/transstack:0.7.2`
-- Personale: `ghcr.io/atomic994/transstack-local:0.7.2`
+- Server: `ghcr.io/atomic994/transstack:0.7.3`
+- Personale: `ghcr.io/atomic994/transstack-local:0.7.3`
 
 ### Edizione personale
 
@@ -151,7 +151,7 @@ fi
 sudo chown 1000 secrets/provider_master_key
 ```
 
-Valori chiave di `.env`: `TRANSSTACK_VERSION=latest` (`0.7.2` per fissare), `PUBLIC_ORIGIN`, `WEB_LISTEN` / `WEB_PORT`, `PROVIDER_MASTER_KEY_PATH`, `ADMIN_USERNAME` e `ALLOWED_PRIVATE_UPSTREAMS` facoltativo.
+Valori chiave di `.env`: `TRANSSTACK_VERSION=latest` (`0.7.3` per fissare), `PUBLIC_ORIGIN`, `WEB_LISTEN` / `WEB_PORT`, `PROVIDER_MASTER_KEY_PATH`, `ADMIN_USERNAME` e `ALLOWED_PRIVATE_UPSTREAMS` facoltativo.
 
 Avvia il servizio e leggi la password amministratore temporanea generata:
 
@@ -199,7 +199,7 @@ La configurazione si trova in `wrangler.jsonc`, con nome del Worker `transstack`
 2. Esegui `npx wrangler login`. Per una nuova distribuzione, crea D1 con `npx wrangler d1 create ai-web-translator`, copia il `database_id` restituito in `wrangler.jsonc` e imposta `vars.PUBLIC_ORIGIN` sull’origine HTTPS reale.
 3. Applica le migrazioni: `npx wrangler d1 migrations apply DB --remote`.
 4. Imposta i segreti: `npx wrangler secret put PROVIDER_MASTER_KEY` (32 byte casuali in Base64URL) e, per la prima configurazione, `npx wrangler secret put ADMIN_PASSWORD` (12–128 caratteri). Elimina `ADMIN_PASSWORD` dopo l’accesso. `ADMIN_USERNAME` è facoltativo e il valore predefinito è `admin`.
-5. Esegui `npx wrangler deploy --dry-run`, poi `npx wrangler deploy`.
+5. Esegui `npx wrangler deploy --dry-run`, poi `npm run deploy` (applica le migrazioni D1 remote e poi distribuisce).
 6. Accedi e cambia la password. Pianifica con Workers Paid e verifica Argon2, SSE, CPU e memoria.
 
 Verifica locale:
@@ -216,7 +216,7 @@ Inserisci in `.dev.vars` un `PROVIDER_MASTER_KEY` di test, `ADMIN_PASSWORD` e `A
 
 ### Sincronizzazione con GitHub
 
-- **Cloudflare Workers Builds (consigliato)**: apri il Worker `transstack` → **Settings → Builds & Deployments → Connect Git** (oppure **Workers & Pages → Create → Import a repository**), scegli il repository GitHub, il branch di produzione `main` e la radice del repository. Imposta Build command su `npm run build`, Deploy command su `npx wrangler deploy` e aggiungi `NODE_VERSION=24.15.0`. I push su `main` vengono compilati e distribuiti automaticamente. Per nuove migrazioni D1, esegui `npx wrangler d1 migrations apply DB --remote` prima della distribuzione.
+- **Cloudflare Workers Builds (consigliato)**: apri il Worker `transstack` → **Settings → Builds & Deployments → Connect Git** (oppure **Workers & Pages → Create → Import a repository**), scegli il repository GitHub, il branch di produzione `main` e la radice del repository. Imposta Build command su `npm run build`, Deploy command su `npm run deploy` e aggiungi `NODE_VERSION=24.15.0`. I push su `main` vengono compilati, applicano le migrazioni D1 e distribuiti automaticamente; concedi `Account → D1 → Edit` al token API di build.
 - **GitHub Actions**: aggiungi `CLOUDFLARE_API_TOKEN` e `CLOUDFLARE_ACCOUNT_ID` in **Settings → Secrets and variables → Actions**. Esegui un workflow sui push su `main` che esegua `npm ci`, `npm run build`, `npx wrangler d1 migrations apply DB --remote` e `npx wrangler deploy`. Puoi usare `cloudflare/wrangler-action@v3` e limitare il token a Workers e D1 di questo account.
 - **Edizione Personale statica**: collega lo stesso repository GitHub a Cloudflare Pages; i push su `main` eseguono `npm run build:local` e pubblicano `dist-local/`. Questo non crea un Worker né un backend D1.
 
