@@ -94,7 +94,7 @@ Strategi yang tersedia adalah hanya API OCR, API OCR dengan cadangan AI, dan API
 
 ### Ekstensi browser
 
-Versi ekstensi adalah `0.7.1`, sama dengan server. Fiturnya meliputi terjemahan manual, terjemahan seleksi melalui menu konteks, pintasan, atau tombol per tab, pencarian istilah, simpan ke kosakata, terjemahan artikel dwibahasa, preferensi situs, dan akses tetap ke ruang kerja PDF situs. Mendukung Chrome, Edge, dan Firefox desktop:
+Versi ekstensi adalah `0.7.2`, sama dengan server. Fiturnya meliputi terjemahan manual, terjemahan seleksi melalui menu konteks, pintasan, atau tombol per tab, pencarian istilah, simpan ke kosakata, terjemahan artikel dwibahasa, preferensi situs, dan akses tetap ke ruang kerja PDF situs. Mendukung Chrome, Edge, dan Firefox desktop:
 
 ```sh
 npm run build:extension
@@ -119,8 +119,8 @@ Buka `http://localhost:8687/login` dengan `admin` / `password`. Pratinjau menggu
 
 Image mendukung Linux `amd64` dan `arm64` pada port `8687`. Rilis memperbarui tag versi dan `latest`:
 
-- Server: `ghcr.io/atomic994/transstack:0.7.1`
-- Personal: `ghcr.io/atomic994/transstack-local:0.7.1`
+- Server: `ghcr.io/atomic994/transstack:0.7.2`
+- Personal: `ghcr.io/atomic994/transstack-local:0.7.2`
 
 ### Edisi personal
 
@@ -151,7 +151,7 @@ fi
 sudo chown 1000 secrets/provider_master_key
 ```
 
-Nilai `.env` penting: `TRANSSTACK_VERSION=latest` (`0.7.1` untuk mematok versi), `PUBLIC_ORIGIN`, `WEB_LISTEN` / `WEB_PORT`, `PROVIDER_MASTER_KEY_PATH`, `ADMIN_USERNAME`, dan `ALLOWED_PRIVATE_UPSTREAMS` opsional.
+Nilai `.env` penting: `TRANSSTACK_VERSION=latest` (`0.7.2` untuk mematok versi), `PUBLIC_ORIGIN`, `WEB_LISTEN` / `WEB_PORT`, `PROVIDER_MASTER_KEY_PATH`, `ADMIN_USERNAME`, dan `ALLOWED_PRIVATE_UPSTREAMS` opsional.
 
 Jalankan layanan dan baca kata sandi administrator sementara yang dibuat:
 
@@ -163,7 +163,7 @@ docker compose exec transstack npm --silent run admin:initial-password
 
 Buka `http://localhost:8687`, masuk dengan `ADMIN_USERNAME`, lalu ubah kata sandi. Untuk menetapkan kata sandi awal, gunakan `compose.admin-password.yml`; [panduan penerapan](docs/DEPLOYMENT.md#docker-compose-与-sqlite) juga membahas Docker CLI dan proksi terbalik.
 
-Gunakan HTTPS untuk akses publik atau LAN dan samakan `PUBLIC_ORIGIN` dengan URL browser. Saat meningkatkan versi, cadangkan SQLite dan kunci utama, pertahankan nama proyek, volume, dan kunci utama, perbarui versi, lalu jalankan `docker compose pull && docker compose up -d --wait`. Migrasi SQLite `0010`–`0014` berjalan saat mulai.
+Gunakan HTTPS untuk akses publik atau LAN dan samakan `PUBLIC_ORIGIN` dengan URL browser. Saat meningkatkan versi, cadangkan SQLite dan kunci utama, pertahankan nama proyek, volume, dan kunci utama, perbarui versi, lalu jalankan `docker compose pull && docker compose up -d --wait`. Migrasi SQLite `0010`–`0016` berjalan saat mulai.
 
 <a id="cloudflare-pages"></a>
 ## Cloudflare Pages (Personal, statis)

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { password } from "../fixtures.ts";
+import { key, mockOrigin, password } from "../fixtures.ts";
 import { browserAdminSession } from "../unsplash-fixture.ts";
 
 async function adminPage(page: Page, baseURL: string) {
@@ -53,6 +53,61 @@ test("settings editors open in place with compact action buttons", async ({ page
   await page.getByRole("button", { name: "Edit", exact: true }).first().click();
   await expect(page.getByRole("heading", { name: "Edit model", exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+});
+
+test("provider editor tests unsaved values and shows upstream status", async ({ page, baseURL }) => {
+  await adminPage(page, baseURL!);
+  await page.goto("/admin?tab=providers");
+  await page.getByRole("button", { name: "New", exact: true }).click();
+  await page.getByLabel("Name", { exact: true }).fill("NewAPI draft");
+  await page.getByLabel("API base URL", { exact: true }).fill(mockOrigin + "/v1");
+  await page.getByLabel("API key", { exact: true }).fill(key);
+  await page.getByRole("button", { name: "Test", exact: true }).click();
+  const result = page.locator(".settings-editor .provider-test-result");
+  await expect(result).toBeVisible();
+  await expect(result).toContainText("Test passed");
+  await expect(result).toContainText("HTTP 200");
+  await expect(result).toContainText("1 model");
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(page.locator(".settings-editor")).toHaveCount(0);
+});
+
+test("trusted origins can be added, disabled, edited and deleted", async ({ page, baseURL }) => {
+  await adminPage(page, baseURL!);
+  await page.goto("/admin?tab=trusted");
+  await expect(page.locator("#trusted-origins-heading")).toHaveText("Trusted origins");
+
+  const builtins = page.locator(".trusted-origin-grid");
+  await expect(builtins).toContainText("Mathpix");
+  await expect(builtins).toContainText("https://api.mathpix.com");
+  await expect(builtins).toContainText("https://api.openai.com");
+
+  await page.getByRole("button", { name: "Add trusted origin", exact: true }).click();
+  await page.getByLabel("Trusted origin (HTTPS)", { exact: true }).fill("http://bad.example");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText("Enter a valid public HTTPS origin");
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+
+  await page.getByRole("button", { name: "Add trusted origin", exact: true }).click();
+  await page.getByLabel("Trusted origin (HTTPS)", { exact: true }).fill("https://custom.example/v1");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  const record = page.locator(".admin-record").filter({ hasText: "https://custom.example" });
+  await expect(record).toBeVisible();
+  await expect(record).toContainText("Enabled");
+
+  await record.getByRole("button", { name: "Disable", exact: true }).click();
+  await expect(record).toContainText("Disabled");
+
+  await record.getByRole("button", { name: "Edit", exact: true }).click();
+  await page.getByLabel("Trusted origin (HTTPS)", { exact: true }).fill("https://moved.example");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  const moved = page.locator(".admin-record").filter({ hasText: "https://moved.example" });
+  await expect(moved).toBeVisible();
+  await expect(moved).toContainText("Disabled");
+
+  page.on("dialog", dialog => dialog.accept());
+  await moved.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(moved).toHaveCount(0);
 });
 
 test("domain template disclosure sits above the create action", async ({ page, baseURL }) => {

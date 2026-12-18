@@ -18,11 +18,16 @@
 | `/api/admin/invites`、`/api/admin/invites/:id/revoke` | GET 过滤、POST 创建，POST 撤销 |
 | `/api/admin/invites/:id/redemptions` | GET，兑换记录 |
 | `/api/admin/providers`、`/api/admin/models`、`/api/admin/domains` | GET、POST、PATCH、DELETE，更新与删除使用 `/:id` |
-| `/api/admin/providers/:id/test`、`/api/admin/providers/:id/refresh-models` | POST，检查模型列表 API |
+| `/api/admin/providers/test` | POST，用当前表单草稿检查模型列表 API，不保存记录；返回 `ok`、`statusCode`、`code`、`modelCount`、`models`、`detail` |
+| `/api/admin/providers/:id/test`、`/api/admin/providers/:id/refresh-models` | POST，检查已保存供应商的模型列表 API；`test` 返回同上并附带 `count` |
+| `/api/admin/trusted-origins` | GET 返回 `{ builtins, custom }`；POST 新增自定义 HTTPS origin |
+| `/api/admin/trusted-origins/:id` | PATCH 修改或启停，DELETE 删除；仅自定义项可改，内置项只读 |
 | `/api/admin/settings`、`/api/admin/usage`、`/api/admin/audit` | GET 列表与统计，PATCH 站点设置 |
 | `/api/admin/login-attempts` | GET，最近 30 天的成功与失败登录记录（用户名、来源 IP、时间）；仅管理员可访问 |
 
 服务端 Session Cookie 为 HTTP-only、SameSite=Lax，HTTPS 时启用 Secure 并使用 `__Host-` 前缀。库内只保存会话和邀请码哈希。默认最长登录时长为 168 小时，连续无操作 24 小时后自动失效，任一到期都需重新登录。失败登录在统计窗口内达到阈值后会临时封禁来源 IP 和账号；成功/失败尝试记录用户名与来源 IP，保留 30 天后清理，不保存密码。注册在单个事务写入用户和核销记录，触发器校验最后一次使用。服务端按部署 origin 校验写请求。管理员接口校验当前角色。管理员查询接口不返回用户正文。
+
+可信域名用于 Cloudflare Workers 出站校验，新增、修改、停用或删除后下一次 API 请求立即生效，无需重新部署或重启。固定 AI/OCR 官方域名内置只读；`UPSTREAM_ORIGINS` 仍可作为部署级补充。Node 版公网 HTTPS 默认可用，私网或 HTTP 仍由 `ALLOWED_PRIVATE_UPSTREAMS` 控制。
 
 已知错误返回 `{ "error": { "code": "...", "message": "...", "requestId": "..." } }`。HTTP 400 表示输入错误，401 表示需要会话，403 表示角色或 Origin 未获授权，404 表示资源不可用，409 表示冲突，413 表示超限，429 表示配额或频率限制，502/503 表示上游或服务异常。私有 API 使用 `Cache-Control: no-store`。
 

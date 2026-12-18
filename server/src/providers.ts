@@ -1,6 +1,7 @@
 import { z } from "zod";
-import { protocols, type Protocol, type PublicModel } from "../../shared/contracts.ts";
+import { protocols, type Protocol, type ProviderTestResult, type PublicModel } from "../../shared/contracts.ts";
 import { readSSE } from "../../shared/sse.ts";
+import { BUILTIN_UPSTREAM_ORIGINS, normalizeOriginList } from "../../shared/upstreamOrigins.ts";
 import { Fault, type Runtime } from "./common.ts";
 import { decryptSecret } from "./security.ts";
 
@@ -38,10 +39,11 @@ export function endpoint(base: string, protocol: Protocol, suffix: string) {
   url.pathname = (path || (protocol === "google_gemini_content" ? "/v1beta" : "/v1")) + suffix;
   return url;
 }
-const official = ["https://api.openai.com", "https://api.anthropic.com", "https://generativelanguage.googleapis.com",
-  "https://aip.baidubce.com", "https://vision.googleapis.com", "https://api.ocr.space", "https://api.mistral.ai"];
-export function workerEgress(origins = "") {
-  const allowed = new Set([...official, ...origins.split(",").map(value => value.trim()).filter(Boolean)]);
+export function workerEgress(origins = "", trustedOrigins: readonly string[] = [],
+  options: { includeBuiltins?: boolean } = {}) {
+  const builtins = options.includeBuiltins === false ? [] : BUILTIN_UPSTREAM_ORIGINS.map(item => item.origin);
+  const allowed = new Set([...builtins, ...normalizeOriginList(origins),
+    ...trustedOrigins.flatMap(value => normalizeOriginList(value))]);
   return (url: URL) => {
     if (url.protocol !== "https:" || url.port || !url.hostname.includes(".") || /^[\d.]+$/.test(url.hostname)
         || url.hostname.includes(":") || /(?:^|\.)(localhost|local|internal|lan|home|arpa)$/.test(url.hostname)
@@ -55,29 +57,38 @@ async function checkedFetch(rt: Runtime, url: URL, headers: Headers, signal: Abo
     body: payload ? JSON.stringify(payload) : undefined,
   });
   if (!response.ok || !response.body) {
+    const status = response.status;
     void response.body?.cancel().catch(() => {});
-    throw new Fault(502, "upstream_rejected");
+    const code = status === 401 || status === 403 ? "upstream_auth_failed"
+      : status === 404 || status === 405 ? "upstream_not_found"
+      : status === 429 ? "upstream_rate_limited"
+      : status >= 300 && status < 400 ? "upstream_redirect"
+      : status >= 500 ? "upstream_error" : "upstream_rejected";
+    throw new Fault(502, code);
   }
   return response;
 }
 
-async function headers(rt: Runtime, row: Pick<Provider, "id" | "secret" | "protocol">, isStream = false) {
-  if (!row.secret) throw new Fault(503, "provider_key_missing");
+function authHeaders(protocol: Protocol, key: string, isStream = false) {
   const result = new Headers({ "Content-Type": "application/json", Accept: isStream ? "text/event-stream" : "application/json" });
-  let key: string;
-  try { key = await decryptSecret(rt.masterKey, row.id, row.secret); } catch { throw new Fault(503, "provider_key_unavailable"); }
-  if (row.protocol === "anthropic_messages") {
+  if (protocol === "anthropic_messages") {
     result.set("x-api-key", key);
     result.set("anthropic-version", "2023-06-01");
-  } else if (row.protocol === "google_gemini_content") {
+  } else if (protocol === "google_gemini_content") {
     result.set("x-goog-api-key", key);
   } else {
     result.set("Authorization", `Bearer ${key}`);
   }
   return result;
 }
+async function headers(rt: Runtime, row: Pick<Provider, "id" | "secret" | "protocol">, isStream = false) {
+  if (!row.secret) throw new Fault(503, "provider_key_missing");
+  let key: string;
+  try { key = await decryptSecret(rt.masterKey, row.id, row.secret); } catch { throw new Fault(503, "provider_key_unavailable"); }
+  return authHeaders(row.protocol, key, isStream);
+}
 
-async function boundedText(bodyStream: ReadableStream<Uint8Array>) {
+async function boundedText(bodyStream: ReadableStream<Uint8Array>, limit = 1_048_576) {
   const reader = bodyStream.getReader();
   const decoder = new TextDecoder();
   let body = "";
@@ -87,7 +98,7 @@ async function boundedText(bodyStream: ReadableStream<Uint8Array>) {
       const item = await reader.read();
       if (item.done) break;
       size += item.value.length;
-      if (size > 1_048_576) throw new Fault(502, "upstream_response_too_large");
+      if (size > limit) throw new Fault(502, "upstream_response_too_large");
       body += decoder.decode(item.value, { stream: true });
     }
   } finally {
@@ -97,22 +108,125 @@ async function boundedText(bodyStream: ReadableStream<Uint8Array>) {
   return body + decoder.decode();
 }
 
+function modelNames(protocol: Protocol, parsed: unknown) {
+  const rows = protocol === "google_gemini_content"
+    ? (parsed as { models?: unknown } | null)?.models
+    : (parsed as { data?: unknown } | null)?.data;
+  if (!Array.isArray(rows)) throw new Fault(502, "upstream_model_list_invalid");
+  return [...new Set<string>(rows.flatMap(item => {
+    if (!item || typeof item !== "object") return [];
+    const record = item as { id?: unknown; name?: unknown };
+    if (typeof record.id === "string") return [record.id];
+    if (typeof record.name === "string") return [record.name.replace(/^models\//, "")];
+    return [];
+  }))].filter(name => name.length > 0 && name.length <= 200).slice(0, 500);
+}
+
 export async function discoverModels(rt: Runtime, row: Provider) {
   const result = await checkedFetch(rt, endpoint(row.base_url, row.protocol, "/models"),
     await headers(rt, row), AbortSignal.timeout(Math.min(12_000, row.timeout_ms)));
   try {
-    const parsed = JSON.parse(await boundedText(result.body!));
-    const rows = row.protocol === "google_gemini_content" ? parsed.models : parsed.data;
-    if (!Array.isArray(rows)) throw new Error("invalid_models");
-    return [...new Set<string>(rows.flatMap(item => {
-      if (typeof item?.id === "string") return [item.id];
-      if (typeof item?.name === "string") return [item.name.replace(/^models\//, "")];
-      return [];
-    }))].filter(name => name.length <= 200).slice(0, 500);
+    return modelNames(row.protocol, JSON.parse(await boundedText(result.body!)));
   } catch (error) {
     if (error instanceof Fault) throw error;
     throw new Fault(502, "upstream_model_list_invalid");
   }
+}
+
+export interface ProviderProbeInput {
+  protocol: Protocol;
+  baseUrl: string;
+  key: string;
+  timeoutMs: number;
+}
+
+function probeFailure(code: string, statusCode: number | null = null, detail?: string): ProviderTestResult {
+  return { ok: false, statusCode, code, ...(detail ? { detail } : {}) };
+}
+
+function sanitizedDetail(raw: string, key: string) {
+  let text = key ? raw.replaceAll(key, "[redacted]") : raw;
+  text = text.replace(/\bBearer\s+\S+/gi, "Bearer [redacted]");
+  let visible = "";
+  for (const character of text) {
+    const code = character.codePointAt(0) ?? 0;
+    visible += code < 0x20 || code === 0x7f ? " " : character;
+  }
+  text = visible.replace(/\s+/g, " ").trim();
+  return text.length > 400 ? text.slice(0, 397) + "..." : text;
+}
+
+function errorSummary(raw: string) {
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (parsed && typeof parsed === "object") {
+      const record = parsed as Record<string, unknown>;
+      const nested = record.error;
+      if (typeof nested === "string" && nested.trim()) return nested;
+      if (nested && typeof nested === "object") {
+        const message = (nested as Record<string, unknown>).message;
+        if (typeof message === "string" && message.trim()) return message;
+      }
+      for (const field of ["message", "detail", "code"]) {
+        const value = record[field];
+        if (typeof value === "string" && value.trim()) return value;
+      }
+    }
+  } catch { /* Non-JSON error body. */ }
+  return raw;
+}
+
+function upstreamFailure(status: number, detail: string) {
+  const code = status === 401 || status === 403 ? "upstream_auth_failed"
+    : status === 404 || status === 405 ? "upstream_not_found"
+    : status === 429 ? "upstream_rate_limited"
+    : status >= 300 && status < 400 ? "upstream_redirect"
+    : status >= 500 ? "upstream_error" : "upstream_rejected";
+  return probeFailure(code, status, detail || undefined);
+}
+
+export async function probeProvider(rt: Runtime, input: ProviderProbeInput): Promise<ProviderTestResult> {
+  let url: URL;
+  try {
+    url = endpoint(input.baseUrl, input.protocol, "/models");
+    rt.validateUpstream(url);
+  } catch (error) {
+    return probeFailure(error instanceof Fault ? error.code : "invalid_upstream");
+  }
+  let response: Response;
+  try {
+    response = await rt.upstream(url, {
+      method: "GET", redirect: "manual", headers: authHeaders(input.protocol, input.key),
+      signal: AbortSignal.timeout(Math.min(12_000, Math.max(1_000, input.timeoutMs))),
+    });
+  } catch (error) {
+    if (error instanceof Fault) return probeFailure(error.code);
+    const name = error instanceof Error ? error.name : "";
+    if (name === "TimeoutError" || name === "AbortError") return probeFailure("upstream_timeout");
+    const detail = error instanceof Error ? sanitizedDetail(error.message, input.key) : "";
+    return probeFailure("upstream_unreachable", null, detail);
+  }
+  if (!response.ok) {
+    let raw = "";
+    if (response.body) {
+      try { raw = await boundedText(response.body, 16_384); } catch { /* Status still explains the failure. */ }
+    }
+    return upstreamFailure(response.status, sanitizedDetail(errorSummary(raw), input.key));
+  }
+  if (!response.body) return probeFailure("upstream_model_list_invalid", response.status);
+  let raw: string;
+  try {
+    raw = await boundedText(response.body);
+  } catch (error) {
+    return probeFailure(error instanceof Fault ? error.code : "upstream_model_list_invalid", response.status);
+  }
+  let models: string[];
+  try {
+    models = modelNames(input.protocol, JSON.parse(raw));
+  } catch {
+    return probeFailure("upstream_model_list_invalid", response.status);
+  }
+  return { ok: true, statusCode: response.status, code: "ok", modelCount: models.length, models: models.slice(0, 20) };
 }
 
 type Finish = "stop" | "truncated" | "blocked";

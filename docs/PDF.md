@@ -54,15 +54,15 @@ AI 输出会被规整为段落列表。模型若错误理解版式，或对模�
 
 - **Google Cloud Vision**：填写 API Key；使用文档文字识别，支持中文、拉丁语系、印刷体和多种手写文字。Server 内置官方地址，Local 浏览器直连 `https://vision.googleapis.com/v1/images:annotate`。
 - **百度 OCR**：百度智能云商业 OCR API，填写千帆 Bearer API Key，中文文档与常见票据表现较好。它与百度开源的 PaddleOCR 是两个不同产品。Server 内置官方地址；Local 也保留配置项，但受百度 API 的浏览器 CORS 策略约束。
-- **PaddleOCR**：百度开源的 OCR 工具，可接入百度云/飞桨托管的 PaddleOCR 服务，或自建 PaddleX 兼容 `/ocr` 服务（兼容 pipeline Serving 返回结构及常见旧版 `result`）。填写对应服务地址和可选 Bearer Key；Server 需确保该地址可出站，Local 支持 HTTPS 或回环/私有网段 HTTP，但服务必须允许当前译桌页面跨源访问（CORS）。
+- **PaddleOCR**：百度开源的 OCR 工具，可接入百度云/飞桨托管的 PaddleOCR 服务，或自建 PaddleX 兼容 `/ocr` 服务（兼容 pipeline Serving 返回结构及常见旧版 `result`）。填写对应服务地址和可选 Bearer Key；Cloudflare Workers 需在「站点管理 → 可信域名」添加该地址，Local 支持 HTTPS 或回环/私有网段 HTTP，但服务必须允许当前译桌页面跨源访问（CORS）。
 - **腾讯云通用 OCR**：填写 SecretId 与 SecretKey，调用腾讯云 `GeneralBasicOCR`，支持中英混合、自动识别及德语、法语等语言。Server 内置官方地址；Local 直连需腾讯云接口允许 CORS。
 - **阿里云 OCR**：填写 AccessKey ID 与 AccessKey Secret，调用阿里云读光通用文字识别 `RecognizeGeneral`（`ocr-api`）。Server 内置官方地址；Local 直连需阿里云接口允许 CORS。
 - **TextIn**：填写 `x-ti-app-id` 与 `x-ti-secret-code`，调用通用文字识别 v2，支持中文、英文、德语、法语等常见语言。Server 内置官方地址；Local 直连需 TextIn 接口允许 CORS。
 - **Mathpix**：填写 `app_id` 与 `app_key`，调用 `/v3/text` 识别文档与公式，返回文本或 Markdown 风格原文。Server 内置官方地址；Local 直连需 Mathpix 接口允许 CORS，商业环境更建议通过 Server 转发。
-- **Azure AI Vision**：填写 Azure 资源终结点与订阅密钥，使用 Read API（`/vision/v3.2/read/analyze` 及轮询）。自定义资源域名在 Server 的 Cloudflare Workers 部署中需加入 `UPSTREAM_ORIGINS`；Local 浏览器直连需 Azure 端允许 CORS。
+- **Azure AI Vision**：填写 Azure 资源终结点与订阅密钥，使用 Read API（`/vision/v3.2/read/analyze` 及轮询）。自定义资源域名在 Server 的 Cloudflare Workers 部署中需在「站点管理 → 可信域名」添加；Local 浏览器直连需 Azure 端允许 CORS。
 - **OCR.Space**：填写 API Key，使用 Engine 3 自动识别多语言图片，接入简单。Server 内置官方地址；Local 直连受其 CORS 策略约束。
 - **Mistral OCR**：填写 Mistral API Key，按页返回 Markdown 风格原文，适合文档与扫描页。Server 内置官方地址；Local 直连受其 CORS 策略约束。
-- **自建服务**：填写 OpenAI 兼容的 Chat Completions 地址与模型 ID，可选 API Key；适用于 LM Studio、Ollama 或其他自建视觉模型服务。地址以 `/v1` 结尾时会自动补全 `/chat/completions`。Server 需把自建地址加入出站白名单，Local 支持 HTTPS 或回环/私有网段 HTTP，并需服务允许 CORS。
+- **自建服务**：填写 OpenAI 兼容的 Chat Completions 地址与模型 ID，可选 API Key；适用于 LM Studio、Ollama 或其他自建视觉模型服务。地址以 `/v1` 结尾时会自动补全 `/chat/completions`。Cloudflare Workers 需在「站点管理 → 可信域名」添加自建地址，Docker/Node 的私网或 HTTP 地址仍由 `ALLOWED_PRIVATE_UPSTREAMS` 控制；Local 支持 HTTPS 或回环/私有网段 HTTP，并需服务允许 CORS。
 
 OCR API 的优势是速度快、成本独立于翻译模型，且不需要先跑本机 OCR。具体识别语言映射由各服务能力决定；页面提供自动、中英、英文、德语、法语等选项，最终以服务商支持范围为准。
 

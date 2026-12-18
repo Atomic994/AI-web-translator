@@ -2,9 +2,13 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { audit, DAY, Fault, flag, id, int, json, page, settings, siteSchema, text, type App, type Ctx } from "./common.ts";
 import { first, type Database, type Query } from "./db/index.ts";
-import { baseURL, capabilities, capabilitySchema, discoverModels, protocolSchema, type Provider } from "./providers.ts";
-import { digest, encryptSecret, token } from "./security.ts";
+import { baseURL, capabilities, capabilitySchema, discoverModels, probeProvider, protocolSchema, type Provider } from "./providers.ts";
+import { decryptSecret, digest, encryptSecret, token } from "./security.ts";
 import { limit } from "./auth.ts";
+import type { ProviderTestResult } from "../../shared/contracts.ts";
+import {
+  builtinTrustedOrigins, isBuiltinTrustedOrigin, normalizeTrustedOrigin, trustedOriginRows, type TrustedOriginRow,
+} from "./trusted-origins.ts";
 
 export const admin = new Hono<App>();
 const hour = 3_600_000;
@@ -96,19 +100,25 @@ admin.post("/users/:id/reset-password", async c => {
   return c.json({ token: reset, expiresIn: 900 });
 });
 
-const providerSchema = z.strictObject({
+const providerFields = {
   name: text(100), protocol: protocolSchema, baseUrl: text(400), key: z.string().trim().max(4096).optional(),
   clearKey: flag.optional(), enabled: flag, timeoutMs: int(1000, 180_000),
-});
+};
+const providerSchema = z.strictObject(providerFields);
+const providerTestSchema = z.strictObject({ id: id.optional(), ...providerFields });
 admin.get("/providers", async c => c.json(await c.env.db.all(`SELECT id,name,protocol,base_url,enabled,timeout_ms,
   last_test_at,last_test_ok,secret IS NOT NULL AS has_key FROM providers ORDER BY name,id LIMIT 500`)));
+function normalizedProviderBase(value: string) {
+  const url = baseURL(value);
+  return url.origin + url.pathname.replace(/\/+$/, "");
+}
 async function providerInput(c: Ctx) {
   const input = await json(c, providerSchema);
-  const url = baseURL(input.baseUrl);
-  c.env.validateUpstream(url);
+  const baseUrl = normalizedProviderBase(input.baseUrl);
+  c.env.validateUpstream(new URL(baseUrl));
   if (input.key && input.clearKey) throw new Fault(400, "invalid_key_change");
   if (input.key && /[^\x21-\x7e]/.test(input.key)) throw new Fault(400, "invalid_key");
-  return { ...input, baseUrl: url.origin + url.pathname.replace(/\/+$/, "") };
+  return { ...input, baseUrl };
 }
 admin.post("/providers", async c => {
   const input = await providerInput(c);
@@ -137,6 +147,41 @@ admin.delete("/providers/:id", async c => {
   return c.body(null, 204);
 });
 
+function testFailure(error: unknown): ProviderTestResult {
+  return { ok: false, statusCode: null, code: error instanceof Fault ? error.code : "invalid_upstream" };
+}
+admin.post("/providers/test", async c => {
+  await limit(c, [[`provider-test:${actor(c)}`, 20]]);
+  const input = await json(c, providerTestSchema);
+  if (input.key && input.clearKey) return c.json({ ok: false, statusCode: null, code: "invalid_key_change" } satisfies ProviderTestResult);
+  if (input.key && /[^\x21-\x7e]/.test(input.key)) return c.json({ ok: false, statusCode: null, code: "invalid_key" } satisfies ProviderTestResult);
+  let baseUrl: string;
+  try {
+    baseUrl = normalizedProviderBase(input.baseUrl);
+    c.env.validateUpstream(new URL(baseUrl));
+  } catch (error) {
+    return c.json(testFailure(error));
+  }
+  let key = input.key ?? "";
+  if (input.id) {
+    const row = await first<Provider>(c.env.db, "SELECT * FROM providers WHERE id=?", input.id);
+    if (!row) throw new Fault(404, "provider_missing");
+    if (input.clearKey) key = "";
+    else if (!key) {
+      let storedBase = row.base_url;
+      try { storedBase = normalizedProviderBase(row.base_url); } catch { /* Invalid legacy URLs still require a new key. */ }
+      if (row.protocol !== input.protocol || storedBase !== baseUrl) {
+        return c.json({ ok: false, statusCode: null, code: "provider_missing_or_key_required" } satisfies ProviderTestResult);
+      }
+      if (!row.secret) return c.json({ ok: false, statusCode: null, code: "provider_key_missing" } satisfies ProviderTestResult);
+      try { key = await decryptSecret(c.env.masterKey, row.id, row.secret); }
+      catch { return c.json({ ok: false, statusCode: null, code: "provider_key_unavailable" } satisfies ProviderTestResult); }
+    }
+  }
+  if (!key) return c.json({ ok: false, statusCode: null, code: "provider_key_missing" } satisfies ProviderTestResult);
+  return c.json(await probeProvider(c.env, { protocol: input.protocol, baseUrl, key, timeoutMs: input.timeoutMs }));
+});
+
 async function discover(c: Ctx) {
   const id = c.req.param("id")!;
   await limit(c, [[`provider-test:${actor(c)}`, 20]]);
@@ -152,7 +197,26 @@ async function discover(c: Ctx) {
     throw new Fault(502, "upstream_error");
   }
 }
-admin.post("/providers/:id/test", async c => c.json({ ok: true, count: (await discover(c)).length }));
+async function testStoredProvider(c: Ctx): Promise<ProviderTestResult & { count: number }> {
+  const id = c.req.param("id")!;
+  const row = await first<Provider>(c.env.db, "SELECT * FROM providers WHERE id=?", id);
+  if (!row) throw new Fault(404, "provider_missing");
+  let result: ProviderTestResult;
+  if (!row.secret) result = { ok: false, statusCode: null, code: "provider_key_missing" };
+  else {
+    let key = "";
+    try { key = await decryptSecret(c.env.masterKey, row.id, row.secret); } catch { /* Report an unreadable key below. */ }
+    result = key
+      ? await probeProvider(c.env, { protocol: row.protocol, baseUrl: row.base_url, key, timeoutMs: row.timeout_ms })
+      : { ok: false, statusCode: null, code: "provider_key_unavailable" };
+  }
+  await c.env.db.run("UPDATE providers SET last_test_at=?,last_test_ok=? WHERE id=?", Date.now(), Number(result.ok), id);
+  return { ...result, count: result.modelCount ?? 0 };
+}
+admin.post("/providers/:id/test", async c => {
+  await limit(c, [[`provider-test:${actor(c)}`, 20]]);
+  return c.json(await testStoredProvider(c));
+});
 admin.post("/providers/:id/refresh-models", async c => c.json({ models: await discover(c) }));
 
 const modelSchema = z.strictObject({
@@ -183,6 +247,72 @@ admin.patch("/models/:id", async c => {
 admin.delete("/models/:id", async c => {
   const id = c.req.param("id");
   if (!await mutate(c, ["DELETE FROM models WHERE id=?", id], "model_deleted", id)) throw new Fault(404, "model_missing");
+  return c.body(null, 204);
+});
+
+const trustedOriginSchema = z.strictObject({ origin: text(400), enabled: flag.default(true) });
+const trustedOriginUpdateSchema = z.strictObject({ origin: text(400).optional(), enabled: flag.optional() })
+  .refine(value => value.origin !== undefined || value.enabled !== undefined);
+function customTrustedOrigin(row: TrustedOriginRow) {
+  return { id: row.id, origin: row.origin, enabled: Boolean(row.enabled), builtin: false,
+    created_at: row.created_at, updated_at: row.updated_at };
+}
+function builtinOriginRoute(id: string) {
+  if (id.startsWith("builtin")) throw new Fault(409, "builtin_origin");
+}
+function duplicateTrustedOrigin(error: unknown): never {
+  if (/UNIQUE constraint failed/.test(String(error))) throw new Fault(409, "trusted_origin_exists");
+  throw error;
+}
+admin.get("/trusted-origins", async c => c.json({
+  builtins: builtinTrustedOrigins(),
+  custom: (await trustedOriginRows(c.env.db)).map(customTrustedOrigin),
+}));
+admin.post("/trusted-origins", async c => {
+  const input = await json(c, trustedOriginSchema);
+  const origin = normalizeTrustedOrigin(input.origin);
+  if (isBuiltinTrustedOrigin(origin)) throw new Fault(409, "builtin_origin");
+  if (await first(c.env.db, "SELECT id FROM trusted_origins WHERE origin=?", origin)) {
+    throw new Fault(409, "trusted_origin_exists");
+  }
+  const trustedId = crypto.randomUUID();
+  const now = Date.now();
+  try {
+    await mutate(c, ["INSERT INTO trusted_origins(id,origin,enabled,created_at,updated_at) VALUES (?,?,?,?,?)",
+      trustedId, origin, Number(input.enabled), now, now], "trusted_origin_created", trustedId);
+  } catch (error) {
+    duplicateTrustedOrigin(error);
+  }
+  return c.json({ id: trustedId, origin, enabled: input.enabled }, 201);
+});
+admin.patch("/trusted-origins/:id", async c => {
+  const trustedId = c.req.param("id");
+  builtinOriginRoute(trustedId);
+  const input = await json(c, trustedOriginUpdateSchema);
+  const current = await first<TrustedOriginRow>(c.env.db,
+    "SELECT id,origin,enabled,created_at,updated_at FROM trusted_origins WHERE id=?", trustedId);
+  if (!current) throw new Fault(404, "trusted_origin_missing");
+  const origin = input.origin === undefined ? current.origin : normalizeTrustedOrigin(input.origin);
+  if (isBuiltinTrustedOrigin(origin)) throw new Fault(409, "builtin_origin");
+  if (await first(c.env.db, "SELECT id FROM trusted_origins WHERE origin=? AND id<>?", origin, trustedId)) {
+    throw new Fault(409, "trusted_origin_exists");
+  }
+  const enabled = input.enabled === undefined ? Boolean(current.enabled) : input.enabled;
+  try {
+    await mutate(c, ["UPDATE trusted_origins SET origin=?,enabled=?,updated_at=? WHERE id=?",
+      origin, Number(enabled), Date.now(), trustedId], "trusted_origin_updated", trustedId);
+  } catch (error) {
+    duplicateTrustedOrigin(error);
+  }
+  return c.body(null, 204);
+});
+admin.delete("/trusted-origins/:id", async c => {
+  const trustedId = c.req.param("id");
+  builtinOriginRoute(trustedId);
+  if (!await first(c.env.db, "SELECT id FROM trusted_origins WHERE id=?", trustedId)) {
+    throw new Fault(404, "trusted_origin_missing");
+  }
+  await mutate(c, ["DELETE FROM trusted_origins WHERE id=?", trustedId], "trusted_origin_deleted", trustedId);
   return c.body(null, 204);
 });
 

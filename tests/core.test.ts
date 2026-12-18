@@ -9,6 +9,7 @@ import { languageGuidance } from "../shared/translationGuidance.ts";
 import { brand, brandTitle, defaultBrandParts, siteTitle } from "../shared/brand.ts";
 import { builtinPrompt, builtinPromptRoles } from "../shared/learning.ts";
 import { masterKey, password } from "./fixtures.ts";
+import { BUILTIN_UPSTREAM_ORIGINS } from "../shared/upstreamOrigins.ts";
 
 test("SSE decodes UTF-8, split CRLF and multiple data lines without dispatching partial frames", async () => {
   const bytes = new TextEncoder().encode(": ping\r\nevent: delta\r\ndata: 你好\r\ndata: welt\r\n\r\nevent: done\ndata: {}\n\ndata: partial");
@@ -49,10 +50,35 @@ test("default roots and custom versioned gateway paths", () => {
 test("Worker outbound policy rejects unapproved origins and IP literals before fetching", () => {
   const check = workerEgress("https://gateway.example");
   assert.doesNotThrow(() => check(baseURL("https://gateway.example/v1")));
+  const multiple = workerEgress("https://gateway.example/v1, https://other.example/");
+  assert.doesNotThrow(() => multiple(baseURL("https://gateway.example/chat/completions")));
+  assert.doesNotThrow(() => multiple(baseURL("https://other.example/v1")));
+  assert.throws(() => multiple(baseURL("https://sub.gateway.example/v1")));
   for (const candidate of ["http://gateway.example", "https://gateway.example:8443", "https://sub.gateway.example",
     "https://127.0.0.1", "https://[::1]", "https://192.0.2.1", "https://user@gateway.example", "https://gateway.example/?x=1"]) {
     assert.throws(() => check(baseURL(candidate)));
   }
+  const builtin = workerEgress("");
+  for (const origin of [
+    "https://vision.googleapis.com", "https://aip.baidubce.com", "https://ocr.tencentcloudapi.com",
+    "https://ocr-api.cn-hangzhou.aliyuncs.com", "https://api.textin.com", "https://api.mathpix.com",
+    "https://api.ocr.space", "https://api.mistral.ai",
+  ]) {
+    assert.doesNotThrow(() => builtin(new URL(origin + "/v1/check")), origin);
+  }
+  assert.ok(BUILTIN_UPSTREAM_ORIGINS.some(item => item.origin === "https://api.mathpix.com"));
+  const dynamic = workerEgress("", ["https://custom.example"]);
+  assert.doesNotThrow(() => dynamic(new URL("https://custom.example/v1/chat/completions")));
+  assert.throws(() => dynamic(new URL("https://other.example/v1")));
+  assert.throws(() => dynamic(new URL("https://sub.custom.example/v1")));
+  for (const candidate of ["http://custom.example", "https://custom.example:8443", "https://127.0.0.1",
+    "https://user@custom.example", "https://custom.example/?x=1", "https://*.custom.example"]) {
+    const invalid = workerEgress("", [candidate]);
+    assert.throws(() => invalid(new URL(candidate)));
+  }
+  const withoutBuiltins = workerEgress("https://unsplash.example", [], { includeBuiltins: false });
+  assert.doesNotThrow(() => withoutBuiltins(new URL("https://unsplash.example/v1")));
+  assert.throws(() => withoutBuiltins(new URL("https://api.openai.com/v1")));
 });
 test("Argon2id hashes are salted and share the reviewed work factors", async () => {
   const started = performance.now();

@@ -191,6 +191,7 @@
       "invites": "Invitations",
       "providers": "Fournisseurs",
       "models": "Modèles",
+      "trusted": "Origines approuvées",
       "settings": "Paramètres du site",
       "audit": "Audit"
     },

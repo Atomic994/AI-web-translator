@@ -4,7 +4,8 @@
   "main": "server/src/entry/worker.ts",
   "compatibility_date": "2026-11-22",
   "vars": {
-    "PUBLIC_ORIGIN": "https://transstack.chrasy.com"
+    "PUBLIC_ORIGIN": "https://transstack.chrasy.com",
+    "UPSTREAM_ORIGINS": "https://newapi.wa1.one"
   },
   "assets": {
     "directory": "./dist",

@@ -2,6 +2,8 @@
 PROVIDER_MASTER_KEY=
 # Set the canonical public origin for a remote Worker.
 # PUBLIC_ORIGIN=https://translate.example.com
+# Comma-separated HTTPS origins for custom AI/OCR gateways (no path or port).
+# UPSTREAM_ORIGINS=https://newapi.wa1.one
 UPSTREAM_ORIGINS=
 # Optional first administrator for an empty local D1 database.
 # ADMIN_USERNAME=admin

@@ -1,24 +1,25 @@
 import { Fragment, useEffect, useRef, useState, type FormEvent } from "react";
-import { Activity, ChevronRight, Cpu, KeyRound, Package, Pencil, Plus, RotateCcw, ScrollText, Settings, Shield, Users } from "lucide-react";
+import { Activity, ChevronRight, Cpu, Globe, KeyRound, Package, Pencil, Plus, RotateCcw, ScrollText, Settings, Shield, Users } from "lucide-react";
 import { Navigate, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { isChineseUi, label } from "@/i18n/ui";
+import { isChineseUi, label, labelFill } from "@/i18n/ui";
 import SettingsLayout from "@/components/common/SettingsLayout";
 import { HelpHint } from "@/components/common/HelpHint";
 import SettingsEditor from "@/components/common/SettingsEditor";
 import LoginBackgroundSettingsPanel from "./LoginBackgroundSettings";
+import TrustedOriginsPanel from "./TrustedOriginsPanel";
 import { useSession } from "@/features/auth/session";
-import { api, humanError } from "@/lib/api";
+import { api, ApiError, humanError } from "@/lib/api";
 import { LANGUAGES } from "@/constants/languages";
-import { protocols } from "../../../shared/contracts";
+import { protocols, type ProviderTestResult } from "../../../shared/contracts";
 import { siteTitle } from "../../../shared/brand";
 
 type Row = Record<string, string | number | boolean | null>;
 type Label = (zh: string, en: string) => string;
 type Field = { key: string; label: string; kind: "text" | "number" | "check" | "password" | "area" | "select"; value?: Row[string]; options?: [string, string][] };
-const tabs = ["usage", "users", "invites", "providers", "models", "settings", "audit"] as const;
+const tabs = ["usage", "users", "invites", "providers", "models", "trusted", "settings", "audit"] as const;
 type Tab = typeof tabs[number];
-const tabIcons = [Activity, Users, KeyRound, Package, Cpu, Settings, ScrollText];
+const tabIcons = [Activity, Users, KeyRound, Package, Cpu, Globe, Settings, ScrollText];
 const siteGroups = {
   site: ["name", "registration", "history", "autoTranslate", "extensionEnabled"],
   defaults: ["defaultModel", "sourceLanguage", "targetLanguage"],
@@ -124,7 +125,31 @@ function Inputs({ config, fieldClassName }: { config: Field[]; fieldClassName?: 
       : <input name={key} type={kind} defaultValue={String(value ?? "")} autoComplete={kind === "password" ? "new-password" : undefined} />}</label>;
   })}</>;
 }
-function Editor({ tab, row, config, save, cancel, busy, l }: {
+function providerTestMessage(result: ProviderTestResult, l: Label) {
+  if (result.ok) {
+    const count = result.modelCount ?? 0;
+    if (count === 1) return l("上游连接成功，模型列表可用，共 1 个模型。", "Connection succeeded. The model list returned 1 model.");
+    return count > 0
+      ? labelFill("上游连接成功，模型列表可用，共 {count} 个模型。", "Connection succeeded. The model list returned {count} models.", { count })
+      : l("上游连接成功，但模型列表为空，可手动填写模型 ID。", "Connection succeeded, but the model list is empty. Enter a model ID manually.");
+  }
+  return humanError(new ApiError(result.statusCode ?? 0, result.code));
+}
+function ProviderTestFeedback({ result, l }: { result: ProviderTestResult; l: Label }) {
+  const total = result.modelCount ?? result.models?.length ?? 0;
+  return <div className={result.ok ? "provider-test-result is-ok" : "provider-test-result is-error"} role={result.ok ? "status" : "alert"}>
+    <div className="provider-test-result-head">
+      <strong>{result.ok ? l("测试成功", "Test passed") : l("测试失败", "Test failed")}</strong>
+      <span className="status-chip">{result.statusCode !== null ? `HTTP ${result.statusCode}` : l("无上游响应", "No upstream response")}</span>
+    </div>
+    <p>{providerTestMessage(result, l)}</p>
+    {result.detail && <p className="provider-test-detail">{result.detail}</p>}
+    {result.ok && result.models && result.models.length > 0 && <p className="provider-test-detail">
+      {l("模型示例：", "Sample models: ")}{result.models.slice(0, 3).join(", ")}{total > 3 ? " …" : ""}
+    </p>}
+  </div>;
+}
+function Editor({ tab, row, config, save, cancel, busy, l, onTest }: {
   tab: Tab;
   row: Row;
   config: Field[];
@@ -132,7 +157,10 @@ function Editor({ tab, row, config, save, cancel, busy, l }: {
   cancel: () => void;
   busy: boolean;
   l: Label;
+  onTest?: (values: Row) => Promise<ProviderTestResult>;
 }) {
+  const [testing, setTesting] = useState(false);
+  const [testResult, setTestResult] = useState<ProviderTestResult>();
   const recordTitles: Partial<Record<Tab, { edit: [string, string]; create: [string, string] }>> = {
     users: { edit: ["编辑用户", "Edit user"], create: ["新建用户", "New user"] },
     invites: { edit: ["编辑邀请码", "Edit invitation"], create: ["新建邀请码", "New invitation"] },
@@ -149,6 +177,22 @@ function Editor({ tab, row, config, save, cancel, busy, l }: {
   };
   const regularFields = config.filter(field => field.kind !== "check");
   const checkFields = config.filter(field => field.kind === "check");
+  async function runTest(form: HTMLFormElement) {
+    if (!onTest) return;
+    setTesting(true);
+    setTestResult(undefined);
+    try {
+      setTestResult(await onTest(readFields(config, form)));
+    } catch (error) {
+      setTestResult({
+        ok: false,
+        statusCode: error instanceof ApiError ? error.status : null,
+        code: error instanceof ApiError ? error.code : "network_error",
+      });
+    } finally {
+      setTesting(false);
+    }
+  }
   return <SettingsEditor
     titleId={`admin-${tab}-editor-title`}
     title={editing ? l(...titles.edit) : l(...titles.create)}
@@ -162,6 +206,9 @@ function Editor({ tab, row, config, save, cancel, busy, l }: {
     cancelLabel={l("取消", "Cancel")}
     onCancel={cancel}
     onSubmit={event => { event.preventDefault(); save(readFields(config, event.currentTarget)); }}
+    onChange={() => { if (testResult) setTestResult(undefined); }}
+    test={onTest ? { label: l("测试", "Test"), busyLabel: l("测试中…", "Testing…"), busy: testing,
+      onTest: form => void runTest(form) } : undefined}
   >
     <div className={`settings-editor-grid${tab === "models" ? " settings-editor-grid-3" : ""}`}>
       <Inputs config={regularFields} fieldClassName={fieldClassName} />
@@ -169,6 +216,7 @@ function Editor({ tab, row, config, save, cancel, busy, l }: {
     {!!checkFields.length && <div className="settings-editor-check-grid">
       <Inputs config={checkFields} />
     </div>}
+    {testResult && <ProviderTestFeedback result={testResult} l={l} />}
   </SettingsEditor>;
 }
 
@@ -295,25 +343,29 @@ function AdminPageContent() {
   const [busy, setBusy] = useState(false);
   const [codes, setCodes] = useState<string[]>([]);
   const [discovery, setDiscovery] = useState<{ provider: string; models: string[] }>();
+  const [providerTests, setProviderTests] = useState<Record<string, ProviderTestResult>>({});
   const [redeemed, setRedeemed] = useState<Row[]>([]);
   const [loginAttempts, setLoginAttempts] = useState<Row[]>([]);
   useEffect(() => {
     const request = new AbortController();
     const opts = { signal: request.signal };
     const fail = (error: unknown) => { if (!request.signal.aborted) { setFailed(true); setNote(humanError(error, chinese)); } };
-    const path = "/admin/" + tab + "?" + new URLSearchParams({ q: query, status: query, offset: String(offset) });
-    if (tab === "usage") api<Record<string, Row>>(path, opts).then(setSummary).catch(fail);
-    else if (tab === "settings") api<Row>(path, opts).then(setSettings).catch(fail);
-    else api<Row[]>(path, opts).then(setRows).catch(fail);
-    if (tab === "settings") api<Row[]>("/admin/models", opts).then(setModels).catch(fail);
-    if (tab === "models") api<Row[]>("/admin/providers", opts).then(setVendors).catch(fail);
-    if (tab === "audit") api<Row[]>("/admin/login-attempts?limit=30&offset=0", opts).then(setLoginAttempts).catch(fail);
+    if (tab !== "trusted") {
+      const path = "/admin/" + tab + "?" + new URLSearchParams({ q: query, status: query, offset: String(offset) });
+      if (tab === "usage") api<Record<string, Row>>(path, opts).then(setSummary).catch(fail);
+      else if (tab === "settings") api<Row>(path, opts).then(setSettings).catch(fail);
+      else api<Row[]>(path, opts).then(setRows).catch(fail);
+      if (tab === "settings") api<Row[]>("/admin/models", opts).then(setModels).catch(fail);
+      if (tab === "models") api<Row[]>("/admin/providers", opts).then(setVendors).catch(fail);
+      if (tab === "audit") api<Row[]>("/admin/login-attempts?limit=30&offset=0", opts).then(setLoginAttempts).catch(fail);
+    }
     return () => request.abort();
   }, [tab, offset, query, revision, chinese]);
 
   function select(value?: Tab, group?: SiteGroup) {
     setParams(value ? { tab: value, ...(group ? { section: group } : {}) } : {});
-    setEdit(undefined); setRows([]); setOffset(0); setQuery(""); setCodes([]); setDiscovery(undefined); setRedeemed([]); setLoginAttempts([]); setNote("");
+    setEdit(undefined); setRows([]); setOffset(0); setQuery(""); setCodes([]); setDiscovery(undefined);
+    setProviderTests({}); setRedeemed([]); setLoginAttempts([]); setNote("");
   }
   async function saveSite(values: Row) {
     setBusy(true); setNote(""); setFailed(false);
@@ -342,8 +394,28 @@ function AdminPageContent() {
     void work(async () => {
       if (tab === "invites") setCodes((await api<{ code: string }[]>(path, { method: "POST", body })).map(item => item.code));
       else await api(path, { method: id || tab === "settings" ? "PATCH" : "POST", body });
+      if (tab === "providers") setProviderTests({});
       setEdit(undefined);
     });
+  }
+  async function testProviderDraft(values: Row) {
+    return api<ProviderTestResult>("/admin/providers/test", {
+      method: "POST", body: { ...values, ...(edit?.id ? { id: String(edit.id) } : {}) },
+    });
+  }
+  async function testProviderSaved(id: string, path: string) {
+    setBusy(true); setNote(""); setFailed(false);
+    try {
+      const result = await api<ProviderTestResult>(path + "/test", { method: "POST" });
+      setProviderTests(previous => ({ ...previous, [id]: result }));
+      setRevision(value => value + 1);
+    } catch (error) {
+      setProviderTests(previous => ({ ...previous, [id]: {
+        ok: false,
+        statusCode: error instanceof ApiError ? error.status : null,
+        code: error instanceof ApiError ? error.code : "network_error",
+      } }));
+    } finally { setBusy(false); }
   }
   function confirmed(question: string, action: () => Promise<unknown>) {
     if (window.confirm(question)) void work(action);
@@ -384,13 +456,15 @@ function AdminPageContent() {
     {tab === "settings" && (settings ? <SiteSettings config={fields(tab, settings, l, vendors, models)} section={section}
       onSelect={value => setParams({ tab: "settings", section: value })} save={saveSite} busy={busy} />
       : !failed && <p role="status">{t("v3.navigation.loading")}</p>)}
+    {tab === "trusted" && <TrustedOriginsPanel />}
     {tab === "users" && <input type="search" aria-label={l("搜索用户名", "Search username")} placeholder={l("搜索用户名", "Search username")} value={query}
       onChange={event => { setQuery(event.target.value); setOffset(0); }} />}
     {tab === "invites" && <select aria-label={l("邀请码状态", "Invitation status")} value={query} onChange={event => { setQuery(event.target.value); setOffset(0); }}>
       <option value="">{l("所有状态", "All statuses")}</option>{["active", "exhausted", "expired", "revoked"].map(value => <option key={value}>{value}</option>)}</select>}
     {canCreate.includes(tab) && !newRecordOpen && <button className="primary self-start" disabled={busy} onClick={() => { setEdit({}); setCodes([]); }}>{l("新建", "New")}</button>}
     {newRecordOpen && edit && <Editor key={tab + "new" + vendors.length} tab={tab} row={edit} config={fields(tab, edit, l, vendors, models)}
-      save={save} cancel={() => setEdit(undefined)} busy={busy} l={l} />}
+      save={save} cancel={() => setEdit(undefined)} busy={busy} l={l}
+      onTest={tab === "providers" ? testProviderDraft : undefined} />}
     {discovery && <div className="surface settings-card page-stack"><h2>{l("上游模型", "Upstream models")}</h2>
       <div className="control-row">{discovery.models.map(model => <button key={model} onClick={() => {
         select("models"); setEdit({ provider_id: discovery.provider, upstream_model: model, display_name: model }, "models");
@@ -426,7 +500,7 @@ function AdminPageContent() {
               setCodes([(await api<{ token: string }>(path + "/reset-password", { method: "POST" })).token]);
             })}>{l("重置密码", "Reset password")}</button>}
             {tab === "providers" && <>
-              <button disabled={busy} onClick={() => void work(() => api(path + "/test", { method: "POST" }))}>{l("测试连接", "Test connection")}</button>
+              <button disabled={busy} onClick={() => void testProviderSaved(id, path)}>{l("测试连接", "Test connection")}</button>
               <button disabled={busy} onClick={() => void work(async () => setDiscovery({ provider: id, models:
                 (await api<{ models: string[] }>(path + "/refresh-models", { method: "POST" })).models }))}>{l("拉取模型", "Discover models")}</button>
             </>}
@@ -438,8 +512,10 @@ function AdminPageContent() {
               l("删除记录？删除供应商会移除其模型。", "Delete this record? Removing a provider also removes its models."), () => api(path, { method: "DELETE" }))}>{l("删除", "Delete")}</button>}
           </div>
         </article>
+        {tab === "providers" && providerTests[id] && <ProviderTestFeedback result={providerTests[id]} l={l} />}
         {selected && edit && <Editor key={tab + id + vendors.length} tab={tab} row={edit} config={fields(tab, edit, l, vendors, models)}
-          save={save} cancel={() => setEdit(undefined)} busy={busy} l={l} />}
+          save={save} cancel={() => setEdit(undefined)} busy={busy} l={l}
+          onTest={tab === "providers" ? testProviderDraft : undefined} />}
       </Fragment>;
     })}
     {["users", "invites", "audit"].includes(tab) && <div className="control-row">

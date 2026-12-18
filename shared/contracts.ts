@@ -12,6 +12,14 @@ export interface PublicModel {
     completionTokenField?: "auto" | "max_tokens" | "max_completion_tokens";
   };
 }
+export interface ProviderTestResult {
+  ok: boolean;
+  statusCode: number | null;
+  code: string;
+  modelCount?: number;
+  models?: string[];
+  detail?: string;
+}
 export interface Domain { id: string; name: string }
 export interface Preferences {
   sourceLanguage: string;

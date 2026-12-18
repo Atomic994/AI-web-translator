@@ -152,7 +152,7 @@ npm run dev:worker
 远端命令须针对已授权的目标账户和隔离数据库。以下是预发布顺序。
 
 1. 在单独的预发布 Wrangler 配置中设不同的 Worker 名称，运行 `npx wrangler d1 create ai-web-translator-staging`，填写返回的数据库名和 ID。尽量避免在共享配置中存部署凭据。
-2. 配置预发布 Worker 的 `vars.PUBLIC_ORIGIN` 为准确 HTTPS origin。需要自选管理员名时设置 `vars.ADMIN_USERNAME`，默认 `admin`。如需 New API，自定义网关的标准端口 HTTPS origin 写入逗号分隔的 `vars.UPSTREAM_ORIGINS`。Worker 仍验证域名和重定向。部署者必须信任允许域名的 DNS 与运营者。
+2. 配置预发布 Worker 的 `vars.PUBLIC_ORIGIN` 为准确 HTTPS origin。需要自选管理员名时设置 `vars.ADMIN_USERNAME`，默认 `admin`。部署后可在 **站点管理 → 可信域名** 添加自定义网关的 HTTPS origin（只填协议 + 域名，不含 `/v1` 路径），修改即时生效；也可用逗号分隔的 `vars.UPSTREAM_ORIGINS` 作为部署级兜底。Worker 仍验证域名和重定向。部署者必须信任允许域名的 DNS 与运营者。
 3. 构建并验证 Worker bundle。此步骤在本地运行。
 
    ```sh
@@ -189,6 +189,74 @@ PBKDF2 的托管运行时上限可能低于部分建议值，本项目统一采�
 
 在 **站点设置 → 登录与会话安全** 中可配置最长登录时长（默认 168 小时）、无操作自动退出（默认 24 小时）及失败锁定策略（默认 15 分钟内失败 5 次，临时封禁来源 IP 和账号 15 分钟）。任一超时到期都需重新输入用户名和密码。登录成功与失败会记录用户名和来源 IP，保留 30 天后清理，仅管理员在审计页可见；不记录密码。密码修改、重置、停用账号或同浏览器重新登录会撤销相应旧会话。`0014_login_security.sql` 添加来源 IP、登录记录与锁定表，Cloudflare 升级前先应用全部新迁移。
 
+## 接入 OpenAI 兼容中转站（NewAPI 等）
+
+供应商支持 `openai_completions`、`openai_responses`、`anthropic_messages` 和 `google_gemini_content` 四种协议。接入 NewAPI、One API 等 OpenAI 兼容中转站时选择 `openai_completions`，在 **设置 → 站点管理 → 供应商** 填写名称、API 基址（例如 `https://newapi.example.com/v1`，不要填到 `/chat/completions`）、API Key 和超时。保存后在 **模型** 中新增中转站返回的上游模型 ID，再开放给登录用户。
+
+### Cloudflare Workers 可信域名
+
+Worker 默认允许内置的 AI 与 OCR 官方域名，包括 OpenAI、Anthropic、Google Gemini、Google Cloud Vision、百度 OCR、腾讯云 OCR、阿里云 OCR、TextIn、Mathpix、OCR.Space 和 Mistral OCR。自定义中转站、Azure 自定义资源域名、自建 PaddleOCR 或自建 OpenAI 兼容服务，在 **设置 → 站点管理 → 可信域名** 新增精确的 HTTPS origin（协议 + 域名，不带 `/v1` 路径、端口或通配符）。
+
+新增、修改、停用或删除后，下一次 API 请求立即生效，无需重新构建、重新部署 Worker 或重启服务。切换中转站时，先添加新域名并测试，再停用或删除旧域名，避免切换期间误拦截。内置域名只读，不能停用或删除。
+
+`wrangler.jsonc` 的 `vars.UPSTREAM_ORIGINS` 仍可作为部署级补充，多个地址用英文逗号分隔：
+
+```jsonc
+"vars": {
+  "PUBLIC_ORIGIN": "https://transstack.example.com",
+  "UPSTREAM_ORIGINS": "https://newapi.example.com"
+}
+```
+
+修改 `UPSTREAM_ORIGINS` 后需要重新构建并部署 Worker：
+
+```sh
+npm run build
+npx wrangler deploy
+```
+
+也可以在同一 Worker 的 **Settings → Variables and Secrets** 添加或修改 `UPSTREAM_ORIGINS`。如果使用 Git 自动部署，把长期固定的地址保留在 `wrangler.jsonc`，动态地址优先在后台管理，避免下次部署覆盖控制台修改。`UPSTREAM_ORIGINS` 不是密钥；API Key 只在站点管理后台填写，由 `PROVIDER_MASTER_KEY` 加密保存，不要写进 `wrangler.jsonc` 或提交到 Git。
+
+可信域名保存在 D1 的 `trusted_origins` 表，由 `migrations/0016_trusted_origins.sql` 创建。升级已有 Worker 时先运行 `npx wrangler d1 migrations apply DB --remote`。如果迁移表不存在或读取失败，Worker 仍按内置域名和 `UPSTREAM_ORIGINS` 放行，不会放开所有域名。
+
+### 测试按钮与排查顺序
+
+供应商编辑面板和列表提供「测试」/「测试连接」。测试会使用当前表单值向 `{API 基址}/models` 发送一次只读请求，不消耗模型 token，并显示上游 HTTP 状态码、模型数量或错误摘要；未保存的草稿也可测试，不会写入数据库。后端接口为 `POST /api/admin/providers/test`。
+
+排查顺序：
+
+1. 若提示 `upstream_origin_denied`，检查 **站点管理 → 可信域名** 是否启用了 API 基址对应的精确 origin，或检查 `UPSTREAM_ORIGINS`。后台修改无需重新部署。
+2. 若提示 `upstream_auth_failed`（HTTP 401/403），检查 API Key、中转站令牌权限和额度。
+3. 若提示 `upstream_not_found`（HTTP 404/405），检查 API 基址是否多写或漏写 `/v1`，不要把完整 `/chat/completions` 填进基址。
+4. 若测试通过但翻译失败，检查 **模型** 中的上游模型 ID、流式开关和「返回用量」开关；部分兼容网关不支持 `stream_options.include_usage` 或 SSE，可在模型编辑中关闭「返回用量」或「流式」。
+5. 使用 Cloudflare 实时日志查看 Worker 端异常（不会输出 API Key）：
+
+   ```sh
+   npx wrangler tail transstack --format pretty
+   ```
+
+也可以直接验证中转站（不要把真实 Key 发到公开渠道）：
+
+```sh
+curl -i -H "Authorization: Bearer $NEWAPI_KEY" https://newapi.example.com/v1/models
+```
+
+```sh
+curl -i -X POST https://newapi.example.com/v1/chat/completions \
+  -H "Authorization: Bearer $NEWAPI_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"model":"YOUR_MODEL","stream":false,"max_tokens":16,"messages":[{"role":"user","content":"ping"}]}'
+```
+
+### Cloudflare 兼容性说明
+
+- Worker 可以向公网 HTTPS 域名发起 `fetch`，但无法访问 `localhost`、`127.0.0.1`、局域网/私有 IP、`.local` 等内网地址；自建中转站必须暴露为公网可达的 HTTPS 域名。
+- 当前 Worker 出站只接受标准 HTTPS 端口且不跟随重定向；不要把中转站指向开放正向代理。
+- 浏览器通过同源 `/api` 访问 TransStack，再由 Worker 请求中转站，因此中转站不需要配置 CORS。只有纯静态个人版由浏览器直连模型时才需要上游允许 CORS。
+- 流式翻译要求上游返回 `Content-Type: text/event-stream`；如果上游忽略 `stream: true` 返回 JSON，请关闭该模型的「流式」选项，或修复网关的 SSE 支持。
+- 请求头使用标准 `Authorization: Bearer <key>`、`Content-Type: application/json`、`Accept: text/event-stream`（流式）或 `application/json`。
+- 单次上游超时可在供应商中设置为 1000–180000 毫秒；站点「模型首字响应超时」默认 60 秒。Cloudflare Workers 的 CPU、子请求和时长限制取决于套餐，生产环境建议按 Workers Paid 规划并实测。
+
 ## 统一 OCR 服务与出站策略
 
 全站 OCR API 是整个网站共用的能力，不是只服务 PDF 的独立功能。图片识别、PDF 扫描页和后续 OCR 功能统一使用 **设置 → OCR 服务** 中当前启用的 OCR 服务商；同一时间只允许一个服务商处于全站启用状态。下拉列表支持：**Google Cloud Vision、百度 OCR、PaddleOCR、腾讯云通用 OCR、阿里云 OCR、TextIn、Mathpix、Azure AI Vision、OCR.Space、Mistral OCR、自建服务**。其中百度 OCR 是百度智能云商业 API；PaddleOCR 是百度开源 OCR，可接百度云/飞桨托管或自建 PaddleX 兼容服务；自建服务用于 LM Studio、Ollama 等 OpenAI 兼容视觉服务。
@@ -197,22 +265,22 @@ Server 版由管理员统一配置并加密保存密钥，普通用户只看到�
 
 ### 管理员配置
 
-1. 启动应用后，SQLite 会在启动时自动应用 `migrations/0010`–`0013`，其中 `0013_unified_ocr_providers.sql` 将 `ocr_services` 与 `ocr_requests` 扩展为当前全部 OCR 服务商与 `ai`，新增 `secret_secondary` 与 `model` 字段，并保留旧配置和唯一启用状态。Cloudflare 部署需先运行 `npx wrangler d1 migrations apply DB --<local|remote> --config <wrangler 配置>`；升级前先备份数据库与 `PROVIDER_MASTER_KEY`。
+1. 启动应用后，SQLite 会在启动时自动应用全部迁移，其中 `0013_unified_ocr_providers.sql` 将 `ocr_services` 与 `ocr_requests` 扩展为当前全部 OCR 服务商与 `ai`，`0016_trusted_origins.sql` 创建后台可信域名表。Cloudflare 部署需先运行 `npx wrangler d1 migrations apply DB --<local|remote> --config <wrangler 配置>`；升级前先备份数据库与 `PROVIDER_MASTER_KEY`。
 2. 以管理员登录，打开 **设置 → OCR 服务**（旧的站点设置 OCR 链接会跳转到此页）。从服务商下拉中选择要配置的一家，设置启用状态、用户范围（全部用户或仅管理员）、识别策略、每批页数（1–4）和每用户每日页数（1–1000）。启用一家会自动停用其他服务商；切换服务商保留旧配置但同一时间只有一个当前全站 OCR。
 3. 服务商字段：**Google Cloud Vision**、**Azure AI Vision**、**OCR.Space**、**Mistral OCR** 填写各自 Key/资源终结点；**百度 OCR** 填写百度智能云高精度 OCR 的 Bearer API Key；**PaddleOCR** 填写 PaddleX 兼容 `/ocr` 服务地址，可选 Bearer Key；**腾讯云通用 OCR** 填写 SecretId + SecretKey；**阿里云 OCR** 填写 AccessKey ID + AccessKey Secret；**TextIn** 填写 `x-ti-app-id` + `x-ti-secret-code`；**Mathpix** 填写 `app_id` + `app_key`；**自建服务** 填写 OpenAI 兼容 Chat Completions 地址、模型 ID 和可选 API Key。密钥用 `PROVIDER_MASTER_KEY` 加密保存，管理界面与 API 只返回 `hasKey` / `hasSecondaryKey` 与模型 ID，不回显、不进入导出或日志。
 4. 识别策略：`api_only` 只调用 OCR API；`fallback` 在 OCR API 失败、超时或空结果页上调用一次可用视觉 AI；`collab` 对同一批页同时跑 OCR API 与视觉 AI，一致时采用 OCR API 结果，不一致时保留 OCR API 原文、标记疑难并保存 AI 备选。没有可用视觉模型时自动只跑 OCR API；未配置任何 OCR API 时走视觉 AI；两者都不可用时才退回本机 Tesseract。OCR API 失败且未允许 AI 兜底时直接报错，不静默切到本机。
 5. 每个服务提供「测试连接」。测试会先保存当前表单，再发送内置合成测试图，不涉及用户文件，但可能消耗真实第三方 OCR 调用额度。未配置密钥/地址、未启用或无权限时，工作台明确显示原因，不会伪造识别结果。
 6. AI OCR 继续使用管理员已启用、开放且标记支持视觉的公共模型；AI OCR 页数额度按用户统一计量（与翻译额度分开）。OCR 记录只保留页数、状态和错误等非内容信息，不保存页图或识别文本。
 
-### 自建 OCR 与出站白名单
+### 自建 OCR 与出站域名
 
-Google Cloud Vision、百度 OCR、腾讯云 OCR、阿里云 OCR、TextIn、Mathpix、OCR.Space 与 Mistral OCR 的官方地址已内置；PaddleOCR、自建服务与 Azure 的自定义地址必须按部署环境放行，且服务端固定为受控 POST/轮询请求、不跟随重定向：
+Google Cloud Vision、百度 OCR、腾讯云 OCR、阿里云 OCR、TextIn、Mathpix、OCR.Space 与 Mistral OCR 的官方地址已内置到可信域名列表，始终可用且只读；PaddleOCR、自建服务与 Azure 的自定义地址必须按部署环境放行，且服务端固定为受控 POST/轮询请求、不跟随重定向：
 
 - **Docker / Node 服务器**：公网 HTTPS 的 Azure 资源域名通常可直接访问；自建 PaddleOCR、自建 OpenAI 兼容服务或私网/HTTP 服务在 `.env` 或 Compose 环境设置 `ALLOWED_PRIVATE_UPSTREAMS`，值为逗号分隔的精确 origin，例如 `http://host.docker.internal:9000` 或 `http://host.docker.internal:1234`。容器访问宿主机服务时确认实际可达地址（Linux 上按需使用宿主网关或 Compose 服务名）。只把受信任地址加入名单；该变量会允许对应来源绕过私网/HTTP限制，不能填公共域名通配。
-- **Cloudflare Workers**：在 Wrangler 配置或 Secret/变量中设置 `UPSTREAM_ORIGINS`，逗号分隔精确的 `https://` origin（不得带端口、本地/私网主机）。Workers 无法直接访问部署者局域网内的 `localhost` 或私有 IP；Azure 资源域名、自建 PaddleOCR 与自建 OpenAI 兼容服务必须加入 `UPSTREAM_ORIGINS`，并暴露为可达的 HTTPS 公共主机。
+- **Cloudflare Workers**：在 **站点管理 → 可信域名** 新增对应 HTTPS origin，下一次请求立即生效；也可在 Wrangler 配置或变量中设置 `UPSTREAM_ORIGINS`，逗号分隔精确的 `https://` origin（只填协议 + 域名，不带 `/v1` 等路径、端口，不得是本地/私网主机）。Workers 无法直接访问部署者局域网内的 `localhost` 或私有 IP；Azure 资源域名、自建 PaddleOCR、自建 OpenAI 兼容服务与自定义 AI 中转站必须加入可信域名或 `UPSTREAM_ORIGINS`，并暴露为可达的 HTTPS 公共主机。
 - **Local 个人版**：浏览器直接连接所选服务商，不经译桌服务器。除 PaddleOCR 与自建服务允许 HTTPS 或回环/私网 HTTP 外，其他服务商均要求 HTTPS；所有直连都要求服务商返回允许译桌页面 origin 的 CORS 头（含 `POST` 与所需的 `Authorization`/`Content-Type` 预检）。若商业服务商不允许浏览器跨域直连，请改用 Server 版转发，或使用可自行配置 CORS 的 PaddleOCR / 自建服务。Local 的配置与凭据保存在 IndexedDB，不上传译桌服务器、不进入个人资料导出，可测试连接、清除密钥或删除配置。
 
-修改出站名单或主密钥前先核对现有模型供应商、Unsplash 登录背景、自建 OCR 和 Azure 所需的全部合法 origin。撤销服务时先在管理后台停用对应 OCR 并清除密钥，再视需要轮换第三方 API Key。
+修改出站名单或主密钥前先核对现有模型供应商、自建 OCR 和 Azure 所需的全部合法 origin。撤销服务时先在管理后台停用对应 OCR 并清除密钥，再视需要轮换第三方 API Key。删除自定义可信域名后，后续请求会立即拒绝该域名；内置官方域名不可移除。
 
 ## Vercel
 

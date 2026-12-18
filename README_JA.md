@@ -94,7 +94,7 @@ OpenAI Chat Completions、OpenAI Responses、Anthropic Messages、Google Gemini�
 
 ### ブラウザ拡張機能
 
-拡張機能のバージョンはサーバーと同じ `0.7.1` です。手動翻訳、コンテキストメニュー・ショートカット・タブボタンからの選択翻訳、用語検索、語彙への保存、記事のバイリンガル翻訳、サイトごとの設定、ウェブサイトの PDF ワークスペースへの固定入口を提供します。デスクトップ版 Chrome、Edge、Firefox に対応しています。
+拡張機能のバージョンはサーバーと同じ `0.7.2` です。手動翻訳、コンテキストメニュー・ショートカット・タブボタンからの選択翻訳、用語検索、語彙への保存、記事のバイリンガル翻訳、サイトごとの設定、ウェブサイトの PDF ワークスペースへの固定入口を提供します。デスクトップ版 Chrome、Edge、Firefox に対応しています。
 
 ```sh
 npm run build:extension
@@ -119,8 +119,8 @@ npm run preview:local
 
 イメージは Linux `amd64` と `arm64`、ポート `8687` に対応しています。リリースでバージョンタグと `latest` が更新されます。
 
-- サーバー版: `ghcr.io/atomic994/transstack:0.7.1`
-- 個人版: `ghcr.io/atomic994/transstack-local:0.7.1`
+- サーバー版: `ghcr.io/atomic994/transstack:0.7.2`
+- 個人版: `ghcr.io/atomic994/transstack-local:0.7.2`
 
 ### 個人版
 
@@ -151,7 +151,7 @@ fi
 sudo chown 1000 secrets/provider_master_key
 ```
 
-主な `.env` の値は `TRANSSTACK_VERSION=latest`（固定する場合は `0.7.1`）、`PUBLIC_ORIGIN`、`WEB_LISTEN` / `WEB_PORT`、`PROVIDER_MASTER_KEY_PATH`、`ADMIN_USERNAME`、任意の `ALLOWED_PRIVATE_UPSTREAMS` です。
+主な `.env` の値は `TRANSSTACK_VERSION=latest`（固定する場合は `0.7.2`）、`PUBLIC_ORIGIN`、`WEB_LISTEN` / `WEB_PORT`、`PROVIDER_MASTER_KEY_PATH`、`ADMIN_USERNAME`、任意の `ALLOWED_PRIVATE_UPSTREAMS` です。
 
 サービスを起動し、生成された一時管理者パスワードを確認します。
 
@@ -163,7 +163,7 @@ docker compose exec transstack npm --silent run admin:initial-password
 
 `http://localhost:8687` を開き、`ADMIN_USERNAME` でサインインしてパスワードを変更します。初期パスワードを設定する場合は `compose.admin-password.yml` を使用してください。[デプロイガイド](docs/DEPLOYMENT.md#docker-compose-与-sqlite) では Docker CLI とリバースプロキシも説明しています。
 
-公開アクセスや LAN アクセスには HTTPS を使用し、`PUBLIC_ORIGIN` をブラウザの URL に合わせてください。アップグレード時は SQLite とマスターキーをバックアップし、プロジェクト名、ボリューム、マスターキーを維持したままバージョンを更新して `docker compose pull && docker compose up -d --wait` を実行します。SQLite マイグレーション `0010`〜`0014` は起動時に実行されます。
+公開アクセスや LAN アクセスには HTTPS を使用し、`PUBLIC_ORIGIN` をブラウザの URL に合わせてください。アップグレード時は SQLite とマスターキーをバックアップし、プロジェクト名、ボリューム、マスターキーを維持したままバージョンを更新して `docker compose pull && docker compose up -d --wait` を実行します。SQLite マイグレーション `0010`〜`0016` は起動時に実行されます。
 
 <a id="cloudflare-pages"></a>
 ## Cloudflare Pages（個人版、静的）

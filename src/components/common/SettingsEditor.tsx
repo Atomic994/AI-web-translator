@@ -14,6 +14,8 @@ export default function SettingsEditor({
   cancelLabel,
   onCancel,
   onSubmit,
+  onChange,
+  test,
   children,
 }: {
   titleId: string;
@@ -27,13 +29,16 @@ export default function SettingsEditor({
   cancelLabel: string;
   onCancel: () => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
+  onChange?: () => void;
+  test?: { label: string; busyLabel: string; busy?: boolean; onTest: (form: HTMLFormElement) => void };
   children: ReactNode;
 }) {
   return <form
     className={cn("settings-editor", embedded ? "settings-editor-inset" : "surface settings-card")}
     aria-labelledby={titleId}
-    aria-busy={busy}
+    aria-busy={busy || Boolean(test?.busy)}
     onSubmit={onSubmit}
+    onChange={onChange}
   >
     <header className="settings-editor-head">
       <span className="settings-editor-icon" aria-hidden="true"><Icon size={18} /></span>
@@ -44,8 +49,12 @@ export default function SettingsEditor({
     </header>
     <div className="settings-editor-body">{children}</div>
     <footer className="settings-editor-actions">
-      <button type="button" onClick={onCancel}>{cancelLabel}</button>
-      <button type="submit" className="primary" disabled={busy}>
+      {test && <button type="button" disabled={busy || test.busy} onClick={event => {
+        const form = event.currentTarget.form;
+        if (form) test.onTest(form);
+      }}>{test.busy ? test.busyLabel : test.label}</button>}
+      <button type="button" onClick={onCancel} disabled={busy || Boolean(test?.busy)}>{cancelLabel}</button>
+      <button type="submit" className="primary" disabled={busy || Boolean(test?.busy)}>
         {busy ? (savingLabel ?? saveLabel) : saveLabel}
       </button>
     </footer>

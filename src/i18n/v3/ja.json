@@ -191,6 +191,7 @@
       "invites": "招待",
       "providers": "プロバイダー",
       "models": "モデル",
+      "trusted": "信頼できるオリジン",
       "settings": "サイト設定",
       "audit": "監査"
     },

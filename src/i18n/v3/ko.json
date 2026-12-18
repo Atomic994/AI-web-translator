@@ -191,6 +191,7 @@
       "invites": "초대",
       "providers": "제공자",
       "models": "모델",
+      "trusted": "신뢰할 수 있는 출처",
       "settings": "사이트 설정",
       "audit": "감사"
     },

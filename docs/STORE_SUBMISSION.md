@@ -1,19 +1,19 @@
 # TransStack 三商店提交材料与检查清单
 
-本文件是 **未提交的候选资料草稿**。当前扩展 `0.7.1` 在已完成三浏览器实机验证的 `0.6.8` V8 代码基础上统一版本并重新构建候选包，但没有向 Chrome Web Store、Microsoft Edge Add-ons 或 Firefox AMO 提交、签名或公开发布。以下内容供所有者核对后补全外部材料再提交；实际字段、字符限制和素材规格以提交当天各商店开发者后台为准。
+本文件是 **未提交的候选资料草稿**。当前扩展 `0.7.2` 在已完成三浏览器实机验证的 `0.6.8` V8 代码基础上统一版本并重新构建候选包，但没有向 Chrome Web Store、Microsoft Edge Add-ons 或 Firefox AMO 提交、签名或公开发布。以下内容供所有者核对后补全外部材料再提交；实际字段、字符限制和素材规格以提交当天各商店开发者后台为准。
 
 ## 当前状态
 
 | 目标 | 本地候选包 | 官方提交状态 | 提交前仍缺 |
 | --- | --- | --- | --- |
-| Chrome Web Store（桌面 Chrome 116+） | `dist-extensions/candidates/chrome-web-store/transstack-0.7.1-chrome-web-store.zip` | 未提交 | 公开 HTTPS 隐私政策 URL、商店后台账号与开发者资料、符合规格的实机截图/图标、可访问的审核测试实例与说明、数据使用披露确认 |
-| Microsoft Edge Add-ons（桌面 Edge 116+） | `dist-extensions/candidates/microsoft-edge/transstack-0.7.1-microsoft-edge.zip` | 未提交 | Partner Center 账号、独立商店资料、公开 HTTPS 隐私政策 URL、截图、审核测试实例与声明 |
-| Firefox AMO（桌面 Firefox 140+） | `dist-extensions/candidates/firefox-amo/transstack-0.7.1-firefox-amo.zip` | 未提交、未签名 | AMO 开发者账号、公开 HTTPS 隐私政策/支持页面、审核测试实例、截图、确定公开上架或 unlisted XPI 的签名路径；未签名 ZIP 目前只能临时加载 |
+| Chrome Web Store（桌面 Chrome 116+） | `dist-extensions/candidates/chrome-web-store/transstack-0.7.2-chrome-web-store.zip` | 未提交 | 公开 HTTPS 隐私政策 URL、商店后台账号与开发者资料、符合规格的实机截图/图标、可访问的审核测试实例与说明、数据使用披露确认 |
+| Microsoft Edge Add-ons（桌面 Edge 116+） | `dist-extensions/candidates/microsoft-edge/transstack-0.7.2-microsoft-edge.zip` | 未提交 | Partner Center 账号、独立商店资料、公开 HTTPS 隐私政策 URL、截图、审核测试实例与声明 |
+| Firefox AMO（桌面 Firefox 140+） | `dist-extensions/candidates/firefox-amo/transstack-0.7.2-firefox-amo.zip` | 未提交、未签名 | AMO 开发者账号、公开 HTTPS 隐私政策/支持页面、审核测试实例、截图、确定公开上架或 unlisted XPI 的签名路径；未签名 ZIP 目前只能临时加载 |
 
 候选包 SHA-256：
 
-- Chromium（Chrome/Edge 共用）：`34dd1e47326109bbe064283eca52bba557b0deb0e33ed3d2945a58244f28a096`
-- Firefox：`1b40fde946108485851edc8632dd165ef8c279f856552ab3cac9ff6e6127abdb`
+- Chromium（Chrome/Edge 共用）：`9655e6df0187101ad82dfa39156f99a7110674a316453fb9fcf2649bee985df2`
+- Firefox：`833f1aa99a74611762331782be2d16a97cab9c5d27054a01e3d8df756e10c534`
 
 以上哈希由实际生产 ZIP 复算，并与三个候选目录的 `submission.json`、`checksums.json`、`source-manifest.json` 一致；连续两次生产构建相同。本地 dev 及正式 HTTPS 隔离站的三浏览器结果、性能对比和明确未验证项见 [V8 验收记录](EXTENSION_V8_ACCEPTANCE.md)。这些记录不等于已提交、已签名或已公开。
 
@@ -117,7 +117,7 @@ A paired TransStack server is required. The extension contains no model-provider
 ## 提交前检查清单
 
 - [ ] 所有者确认可提交，并明确 Chrome Web Store、Edge Partner Center、Firefox AMO 各自的账号与上架主体。
-- [ ] 冻结版本号 `0.7.1`，重新执行构建、lint、单测、集成、端到端与三浏览器候选包验证，核对 ZIP SHA-256。
+- [ ] 冻结版本号 `0.7.2`，重新执行构建、lint、单测、集成、端到端与三浏览器候选包验证，核对 ZIP SHA-256。
 - [ ] 完成并托管公开 HTTPS 隐私政策、支持联系页；如商店要求，补充主页/许可信息。
 - [ ] 准备并验收隔离的 HTTPS 审核实例、合成测试账号与审核步骤；不把生产密钥或真实数据放入扩展或审核备注。
 - [ ] 重拍并检查三张及以上 1280 × 800 实拍图、图标与文案，逐项校对中英文拼写与权限说明。

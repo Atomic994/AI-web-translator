@@ -191,6 +191,7 @@
       "invites": "Uitnodigingen",
       "providers": "Aanbieders",
       "models": "Modellen",
+      "trusted": "Vertrouwde origins",
       "settings": "Site-instellingen",
       "audit": "Audit"
     },

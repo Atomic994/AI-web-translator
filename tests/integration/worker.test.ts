@@ -71,7 +71,9 @@ test("workerd + D1 upgrades legacy favorites, hashes passwords, serializes invit
             const bytes = Uint8Array.from(atob(${JSON.stringify(Buffer.from(fixtureWebp()).toString("base64"))}), char => char.charCodeAt(0));
             return new Response(bytes, {headers: {"Content-Type": "image/webp", "Content-Length": String(bytes.length)}});
           }
-          if (url.origin !== ${JSON.stringify(mockOrigin)}) return new Response(null, {status: 403});
+          if (url.origin !== ${JSON.stringify(mockOrigin)}
+              && url.origin !== "https://dynamic.example"
+              && url.origin !== "https://moved.example") return new Response(null, {status: 403});
           const key = request.headers.get("authorization")?.slice(7) || request.headers.get("x-api-key") || request.headers.get("x-goog-api-key");
           if (key !== ${JSON.stringify(key)}) return new Response(null, {status: 401});
           if (url.pathname.endsWith("/chat/completions")) {
@@ -133,6 +135,18 @@ test("workerd + D1 upgrades legacy favorites, hashes passwords, serializes invit
   const complete = await dispatch("/api/auth/admin-setup", "POST", { username: "owner" }, admin);
   assert.equal(complete.status, 200);
   assert.deepEqual(await complete.json(), { signInAgain: false });
+  const draftProbe = await dispatch("/api/admin/providers/test", "POST", {
+    name: "Worker draft probe", protocol: "openai_completions", baseUrl: mockOrigin + "/newapi/v1",
+    key, enabled: true, timeoutMs: 5000,
+  }, admin);
+  assert.equal(draftProbe.status, 200, await draftProbe.clone().text());
+  assert.deepEqual(await draftProbe.json(), { ok: true, statusCode: 200, code: "ok", modelCount: 1, models: ["fixture-model"] });
+  const blockedProbe = await dispatch("/api/admin/providers/test", "POST", {
+    name: "Blocked draft probe", protocol: "openai_completions", baseUrl: "https://unapproved.example/v1",
+    key, enabled: true, timeoutMs: 5000,
+  }, admin);
+  assert.equal(blockedProbe.status, 200, await blockedProbe.clone().text());
+  assert.deepEqual(await blockedProbe.json(), { ok: false, statusCode: null, code: "upstream_origin_denied" });
   const legacyFavorite = {
     source_text: "Saved before the upgrade", output_text: "**Vor dem Upgrade gespeichert**",
     source_language: "en", detected_language: "en", target_language: "de",
@@ -163,6 +177,56 @@ test("workerd + D1 upgrades legacy favorites, hashes passwords, serializes invit
   const existingSession = await dispatch("/api/auth/me", "GET", undefined, admin);
   assert.equal(existingSession.status, 200);
   assert.deepEqual(await existingSession.json(), { id: owner.id, username: "owner", role: "admin" });
+  const builtinProbe = await dispatch("/api/admin/providers/test", "POST", {
+    name: "Fixed OCR origin probe", protocol: "openai_completions", baseUrl: "https://api.mathpix.com/v1",
+    key, enabled: true, timeoutMs: 5000,
+  }, admin);
+  assert.equal(builtinProbe.status, 200, await builtinProbe.clone().text());
+  assert.deepEqual(await builtinProbe.json(), { ok: false, statusCode: 403, code: "upstream_auth_failed" });
+  const trustedList = await dispatch("/api/admin/trusted-origins", "GET", undefined, admin);
+  assert.equal(trustedList.status, 200, await trustedList.clone().text());
+  const trustedPayload = await trustedList.json() as {
+    builtins: { origin: string; builtin: boolean }[];
+    custom: { id: string; origin: string; enabled: boolean }[];
+  };
+  assert.ok(trustedPayload.builtins.some(item => item.origin === "https://api.mathpix.com" && item.builtin));
+  assert.ok(trustedPayload.builtins.some(item => item.origin === "https://ocr.tencentcloudapi.com" && item.builtin));
+  assert.deepEqual(trustedPayload.custom, []);
+  const dynamicDenied = await dispatch("/api/admin/providers/test", "POST", {
+    name: "Dynamic origin probe", protocol: "openai_completions", baseUrl: "https://dynamic.example/v1",
+    key, enabled: true, timeoutMs: 5000,
+  }, admin);
+  assert.deepEqual(await dynamicDenied.json(), { ok: false, statusCode: null, code: "upstream_origin_denied" });
+  const added = await dispatch("/api/admin/trusted-origins", "POST", { origin: "https://dynamic.example/v1" }, admin);
+  assert.equal(added.status, 201, await added.clone().text());
+  const addedOrigin = await added.json() as { id: string; origin: string; enabled: boolean };
+  assert.equal(addedOrigin.origin, "https://dynamic.example");
+  assert.equal(addedOrigin.enabled, true);
+  const dynamicAllowed = await dispatch("/api/admin/providers/test", "POST", {
+    name: "Dynamic origin probe", protocol: "openai_completions", baseUrl: "https://dynamic.example/v1",
+    key, enabled: true, timeoutMs: 5000,
+  }, admin);
+  assert.deepEqual(await dynamicAllowed.json(), {
+    ok: true, statusCode: 200, code: "ok", modelCount: 1, models: ["fixture-model"],
+  });
+  assert.equal((await dispatch("/api/admin/trusted-origins/" + addedOrigin.id, "PATCH", { enabled: false }, admin)).status, 204);
+  assert.deepEqual(await (await dispatch("/api/admin/providers/test", "POST", {
+    name: "Dynamic origin probe", protocol: "openai_completions", baseUrl: "https://dynamic.example/v1",
+    key, enabled: true, timeoutMs: 5000,
+  }, admin)).json(), { ok: false, statusCode: null, code: "upstream_origin_denied" });
+  assert.equal((await dispatch("/api/admin/trusted-origins/" + addedOrigin.id, "PATCH",
+    { origin: "https://moved.example/v1", enabled: true }, admin)).status, 204);
+  assert.deepEqual(await (await dispatch("/api/admin/providers/test", "POST", {
+    name: "Moved origin probe", protocol: "openai_completions", baseUrl: "https://moved.example/v1",
+    key, enabled: true, timeoutMs: 5000,
+  }, admin)).json(), {
+    ok: true, statusCode: 200, code: "ok", modelCount: 1, models: ["fixture-model"],
+  });
+  assert.equal((await dispatch("/api/admin/trusted-origins/" + addedOrigin.id, "DELETE", undefined, admin)).status, 204);
+  assert.deepEqual(await (await dispatch("/api/admin/providers/test", "POST", {
+    name: "Removed origin probe", protocol: "openai_completions", baseUrl: "https://moved.example/v1",
+    key, enabled: true, timeoutMs: 5000,
+  }, admin)).json(), { ok: false, statusCode: null, code: "upstream_origin_denied" });
   const personalEndpoint = "/api/me/personal-data";
   const personalFixture = { bundle: personalBundle({
     history: [], vocabulary: [], glossary: [{ source_lang: "en", target_lang: "de",

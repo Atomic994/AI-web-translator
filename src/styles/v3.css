@@ -316,6 +316,42 @@
 }
 .settings-editor-actions button { min-width: 92px; padding-inline: 18px; }
 .settings-editor-actions button.primary { min-width: 112px; }
+.provider-test-result {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--background);
+  font-size: .86rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.provider-test-result.is-ok {
+  border-color: color-mix(in srgb, var(--success) 42%, var(--border));
+  background: color-mix(in srgb, var(--success) 7%, var(--card));
+}
+.provider-test-result.is-error {
+  border-color: color-mix(in srgb, var(--destructive) 42%, var(--border));
+  background: color-mix(in srgb, var(--destructive) 7%, var(--card));
+}
+.provider-test-result-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.provider-test-result-head strong { color: var(--foreground); }
+.provider-test-result .status-chip { color: var(--soft); }
+.provider-test-result.is-ok .status-chip { color: var(--success); }
+.provider-test-result.is-error .status-chip { color: var(--destructive); }
+.provider-test-result p { margin: 0; color: var(--soft); }
+.provider-test-result .provider-test-detail {
+  color: var(--muted-foreground);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: .8rem;
+}
 .admin-record.is-editing {
   border-color: color-mix(in srgb, var(--primary) 42%, var(--border));
   background: color-mix(in srgb, var(--primary) 5%, var(--card));
@@ -333,6 +369,18 @@
 .admin-record .record-actions button[aria-expanded=true]:hover:not(:disabled) {
   background: color-mix(in srgb, var(--primary) 18%, var(--card));
 }
+.trusted-origin-section { display: grid; gap: 10px; min-width: 0; }
+.trusted-origin-section-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.trusted-origin-section-head h3 { margin: 0; }
+.trusted-origin-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: 8px; }
+.trusted-origin-item {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0;
+  padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--background);
+}
+.trusted-origin-item > div { display: grid; gap: 2px; min-width: 0; }
+.trusted-origin-item strong { font-size: .9rem; }
+.trusted-origin-item code { font-size: .8rem; color: var(--soft); overflow-wrap: anywhere; }
+.trusted-origin-item .status-chip { flex: none; color: var(--soft); }
 .main-content button.danger {
   border-color: color-mix(in srgb, var(--destructive) 34%, var(--border));
   color: var(--destructive);
