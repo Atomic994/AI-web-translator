@@ -9,11 +9,12 @@ import { brand, siteTitle } from "../../../shared/brand";
 import LoginBackdrop from "./LoginBackdrop";
 import { label } from "@/i18n/ui";
 
-export default function AuthShell({ site, loadImage, children }: { site?: PublicSite; loadImage?: boolean; children?: ReactNode }) {
+export default function AuthShell({ site, loadImage, siteFailed, children }: { site?: PublicSite; loadImage?: boolean; siteFailed?: boolean; children?: ReactNode }) {
   const { i18n } = useTranslation();
   const { pathname } = useLocation();
+  const photos = site ? (site.loginPhotos ?? (site.loginPhoto ? [site.loginPhoto] : [])) : siteFailed ? [] : undefined;
   return <main className="auth-shell main-content">
-    <LoginBackdrop key={pathname} photos={site?.loginPhotos ?? (site?.loginPhoto ? [site.loginPhoto] : [])} loadImage={loadImage} />
+    <LoginBackdrop key={pathname} photos={photos} loadImage={loadImage} />
     <div className="auth-body">
       <div className="auth-options"><LanguageSelector /><ThemeSelector /></div>
       <div className="auth-content">

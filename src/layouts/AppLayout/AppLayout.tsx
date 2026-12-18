@@ -187,8 +187,8 @@ export default function AppLayout() {
     {t(`v3.navigation.${ending ? "signingOut" : "loading"}`)}
   </p>;
   if (session === undefined && workspace) return <main className="shell main-content workspace-main" data-workbench>{loading}</main>;
-  if (session === undefined || ending) return <AuthShell site={site} loadImage={authPath || !!site || siteFailed}>{loading}</AuthShell>;
-  if (!session) return authPath ? <AuthShell site={site} loadImage>
+  if (session === undefined || ending) return <AuthShell site={site} siteFailed={siteFailed} loadImage={authPath || !!site || siteFailed}>{loading}</AuthShell>;
+  if (!session) return authPath ? <AuthShell site={site} siteFailed={siteFailed} loadImage>
     <AuthForm key={path} mode={path} registration={site?.registration} siteFailed={siteFailed}
       adminSetupDone={adminSetupDone}
       retrySite={() => { setSiteFailed(false); retrySite(value => value + 1); }} onAuth={user => {
@@ -202,7 +202,7 @@ export default function AppLayout() {
       void navigate(extensionReturn, { replace: true });
     }} />
   </AuthShell> : <Navigate to={loginPath} replace />;
-  if (!session.prefs) return <AuthShell site={site} loadImage>
+  if (!session.prefs) return <AuthShell site={site} siteFailed={siteFailed} loadImage>
     <AdminSetupForm key={session.user.id} user={session.user} onSignOut={() => void logout()} onComplete={signInAgain => {
       if (signInAgain) {
         setAdminSetupDone(true);

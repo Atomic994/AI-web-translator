@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { localLoginCovers, localLoginSrc, sizedLoginPhoto } from "@/lib/loginBackground";
 import type { LoginPhoto } from "../../../shared/loginBackground";
@@ -13,6 +13,14 @@ function subscribe(callback: () => void) {
   media.addEventListener("change", callback);
   return () => media.removeEventListener("change", callback);
 }
+function saveRotation(next: number) {
+  try {
+    sessionStorage.setItem(rotationKey, String(next));
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 export function PhotoCredit({ photo }: { photo: LoginPhoto }) {
   const { t } = useTranslation();
@@ -21,9 +29,10 @@ export function PhotoCredit({ photo }: { photo: LoginPhoto }) {
     {" "}{t("v3.auth.photoOn")} <a href={photo.unsplashUrl} target="_blank" rel="noopener noreferrer">Unsplash</a></span>;
 }
 
-function LocalLoginImage() {
+function LocalLoginImage({ advance = true }: { advance?: boolean }) {
   const [start, setStart] = useState<number>();
   const [attempt, setAttempt] = useState(0);
+  const committed = useRef(advance);
   useEffect(() => {
     const frame = window.requestAnimationFrame(() => {
       const count = localLoginCovers.length;
@@ -31,13 +40,18 @@ function LocalLoginImage() {
         const next = Number(sessionStorage.getItem(rotationKey));
         const index = Number.isInteger(next) && next >= 0 && next < count ? next : 0;
         setStart(index);
-        sessionStorage.setItem(rotationKey, String((index + 1) % count));
+        if (committed.current) saveRotation((index + 1) % count);
       } catch {
         setStart(Math.floor(Math.random() * count));
       }
     });
     return () => window.cancelAnimationFrame(frame);
   }, []);
+  useEffect(() => {
+    if (!advance || committed.current || start === undefined) return;
+    committed.current = true;
+    saveRotation((start + 1) % localLoginCovers.length);
+  }, [advance, start]);
   if (start === undefined || attempt >= localLoginCovers.length) return null;
   const cover = localLoginCovers[(start + attempt) % localLoginCovers.length];
   return <img key={cover} className="auth-image" alt="" decoding="async"
@@ -88,6 +102,8 @@ function SelectedLoginImage({ photos }: { photos: LoginPhoto[] }) {
 export default function LoginBackdrop({ photos, loadImage }: { photos?: LoginPhoto[]; loadImage?: boolean }) {
   const showImage = useSyncExternalStore(subscribe, isDesktop, () => false);
   const signature = photos?.map(item => item.cacheId ?? item.imageUrl).join("|") ?? "";
-  return <div className="auth-backdrop">{showImage && loadImage
-    && <SelectedLoginImage key={signature} photos={photos ?? []} />}</div>;
+  const local = photos === undefined || photos.length === 0;
+  return <div className="auth-backdrop">{showImage && loadImage && (local
+    ? <LocalLoginImage key="local" advance={photos !== undefined} />
+    : <SelectedLoginImage key={signature} photos={photos} />)}</div>;
 }
