@@ -1,14 +1,14 @@
 # TransStack 三商店提交材料与检查清单
 
-本文件是 **未提交的候选资料草稿**。当前扩展 `0.7.3` 在已完成三浏览器实机验证的 `0.6.8` V8 代码基础上统一版本并重新构建候选包，但没有向 Chrome Web Store、Microsoft Edge Add-ons 或 Firefox AMO 提交、签名或公开发布。以下内容供所有者核对后补全外部材料再提交；实际字段、字符限制和素材规格以提交当天各商店开发者后台为准。
+本文件是 **未提交的候选资料草稿**。当前扩展 `0.7.4` 在已完成三浏览器实机验证的 `0.6.8` V8 代码基础上统一版本并重新构建候选包，但没有向 Chrome Web Store、Microsoft Edge Add-ons 或 Firefox AMO 提交、签名或公开发布。以下内容供所有者核对后补全外部材料再提交；实际字段、字符限制和素材规格以提交当天各商店开发者后台为准。
 
 ## 当前状态
 
 | 目标 | 本地候选包 | 官方提交状态 | 提交前仍缺 |
 | --- | --- | --- | --- |
-| Chrome Web Store（桌面 Chrome 116+） | `dist-extensions/candidates/chrome-web-store/transstack-0.7.3-chrome-web-store.zip` | 未提交 | 公开 HTTPS 隐私政策 URL、商店后台账号与开发者资料、符合规格的实机截图/图标、可访问的审核测试实例与说明、数据使用披露确认 |
-| Microsoft Edge Add-ons（桌面 Edge 116+） | `dist-extensions/candidates/microsoft-edge/transstack-0.7.3-microsoft-edge.zip` | 未提交 | Partner Center 账号、独立商店资料、公开 HTTPS 隐私政策 URL、截图、审核测试实例与声明 |
-| Firefox AMO（桌面 Firefox 140+） | `dist-extensions/candidates/firefox-amo/transstack-0.7.3-firefox-amo.zip` | 未提交、未签名 | AMO 开发者账号、公开 HTTPS 隐私政策/支持页面、审核测试实例、截图、确定公开上架或 unlisted XPI 的签名路径；未签名 ZIP 目前只能临时加载 |
+| Chrome Web Store（桌面 Chrome 116+） | `dist-extensions/candidates/chrome-web-store/transstack-0.7.4-chrome-web-store.zip` | 未提交 | 公开 HTTPS 隐私政策 URL、商店后台账号与开发者资料、符合规格的实机截图/图标、可访问的审核测试实例与说明、数据使用披露确认 |
+| Microsoft Edge Add-ons（桌面 Edge 116+） | `dist-extensions/candidates/microsoft-edge/transstack-0.7.4-microsoft-edge.zip` | 未提交 | Partner Center 账号、独立商店资料、公开 HTTPS 隐私政策 URL、截图、审核测试实例与声明 |
+| Firefox AMO（桌面 Firefox 140+） | `dist-extensions/candidates/firefox-amo/transstack-0.7.4-firefox-amo.zip` | 未提交、未签名 | AMO 开发者账号、公开 HTTPS 隐私政策/支持页面、审核测试实例、截图、确定公开上架或 unlisted XPI 的签名路径；未签名 ZIP 目前只能临时加载 |
 
 候选包 SHA-256：
 
@@ -117,7 +117,7 @@ A paired TransStack server is required. The extension contains no model-provider
 ## 提交前检查清单
 
 - [ ] 所有者确认可提交，并明确 Chrome Web Store、Edge Partner Center、Firefox AMO 各自的账号与上架主体。
-- [ ] 冻结版本号 `0.7.3`，重新执行构建、lint、单测、集成、端到端与三浏览器候选包验证，核对 ZIP SHA-256。
+- [ ] 冻结版本号 `0.7.4`，重新执行构建、lint、单测、集成、端到端与三浏览器候选包验证，核对 ZIP SHA-256。
 - [ ] 完成并托管公开 HTTPS 隐私政策、支持联系页；如商店要求，补充主页/许可信息。
 - [ ] 准备并验收隔离的 HTTPS 审核实例、合成测试账号与审核步骤；不把生产密钥或真实数据放入扩展或审核备注。
 - [ ] 重拍并检查三张及以上 1280 × 800 实拍图、图标与文案，逐项校对中英文拼写与权限说明。

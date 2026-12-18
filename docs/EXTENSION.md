@@ -1,6 +1,6 @@
-# 译桌网页翻译扩展（0.7.3）
+# 译桌网页翻译扩展（0.7.4）
 
-译桌网页翻译扩展让已配对的译桌服务器用户在当前网页中翻译手动输入、选区和正文，并把 PDF 用户引导到网站的本地 PDF 工作台。扩展只支持已部署并启用扩展功能的 **Server 路线**（Docker+SQLite 或 Workers+D1）；Local 个人版不可配对。扩展版本 `0.7.3` 与服务器 `0.7.3` 配套使用，核心接口仍兼容较早版本的服务器，能力不足时降级并提示。
+译桌网页翻译扩展让已配对的译桌服务器用户在当前网页中翻译手动输入、选区和正文，并把 PDF 用户引导到网站的本地 PDF 工作台。扩展只支持已部署并启用扩展功能的 **Server 路线**（Docker+SQLite 或 Workers+D1）；Local 个人版不可配对。扩展版本 `0.7.4` 与服务器 `0.7.4` 配套使用，核心接口仍兼容较早版本的服务器，能力不足时降级并提示。
 
 ## 功能概览
 
@@ -25,7 +25,7 @@ npm run build:extension
 npm run build:extension -- --dev
 ```
 
-- 正式候选包输出到 `dist-extensions/`：Chromium 与 Firefox 的 `0.7.3` ZIP、解压目录、`checksums.json`、`manifest-checks.json`、`version-compatibility.json`、`RELEASE_NOTES.md`，以及 `candidates/chrome-web-store/`、`candidates/microsoft-edge/`、`candidates/firefox-amo/` 三商店候选目录。候选目录包含 `submission.json`（状态为 `candidate-only-not-submitted`）、发布说明、`STORE_SUBMISSION.md` 提交材料、ZIP 与解压扩展目录。
+- 正式候选包输出到 `dist-extensions/`：Chromium 与 Firefox 的 `0.7.4` ZIP、解压目录、`checksums.json`、`manifest-checks.json`、`version-compatibility.json`、`RELEASE_NOTES.md`，以及 `candidates/chrome-web-store/`、`candidates/microsoft-edge/`、`candidates/firefox-amo/` 三商店候选目录。候选目录包含 `submission.json`（状态为 `candidate-only-not-submitted`）、发布说明、`STORE_SUBMISSION.md` 提交材料、ZIP 与解压扩展目录。
 - 开发测试包输出到 `dist-extensions/dev/`，允许 `http://localhost` 和 `http://127.0.0.1`。正式候选包只允许 HTTPS 实例。
 - Chrome/Edge 共用同一 Chromium manifest；Firefox 使用同一业务源码派生 manifest，并保留稳定 Gecko ID `web-translation@transstack.local`。三商店不共享提交状态，Chrome、Edge、Firefox 均未由本项目自动提交或发布。
 
@@ -60,9 +60,9 @@ npm run build:extension -- --dev
 
 | 组件 | 能力 |
 | --- | --- |
-| 扩展 0.7.3 + 服务器 0.7.3 | 全部功能，包括查词上下文、保存生词本和术语表选择性注入 |
-| 扩展 0.7.3 + 0.6.6 及更早服务器 | 手动输入、选区翻译、右键、正文逐段翻译等基础能力可用；扩展读取服务器 capabilities，缺少的能力不显示或明确提示更新服务器，不发起不兼容请求 |
-| 扩展 0.7.3 + Local 个人版 | 不可配对；提示该部署模式不支持扩展 |
+| 扩展 0.7.4 + 服务器 0.7.4 | 全部功能，包括查词上下文、保存生词本和术语表选择性注入 |
+| 扩展 0.7.4 + 0.6.6 及更早服务器 | 手动输入、选区翻译、右键、正文逐段翻译等基础能力可用；扩展读取服务器 capabilities，缺少的能力不显示或明确提示更新服务器，不发起不兼容请求 |
+| 扩展 0.7.4 + Local 个人版 | 不可配对；提示该部署模式不支持扩展 |
 
 可通过 `GET /api/extension/v1/models` 返回的 capabilities 检测服务端能力；完整协议版本见 `dist-extensions/version-compatibility.json`。
 

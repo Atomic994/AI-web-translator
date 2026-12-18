@@ -130,6 +130,37 @@ test("auth splits at 768 pixels, fetches one desktop asset and tolerates missing
   await expect(submit).toBeInViewport();
 });
 
+test("login shows a backdrop while the session and site checks are pending", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  let releaseSession = () => {};
+  let releaseSite = () => {};
+  const sessionGate = new Promise<void>(resolve => { releaseSession = resolve; });
+  const siteGate = new Promise<void>(resolve => { releaseSite = resolve; });
+  await page.route("**/api/auth/me", async route => {
+    await sessionGate;
+    await route.continue();
+  });
+  await page.route("**/api/site", async route => {
+    await siteGate;
+    await route.continue();
+  });
+  try {
+    await page.goto("/login", { waitUntil: "domcontentloaded" });
+    await expect(page.getByRole("status")).toContainText("Loading");
+    const cover = page.locator(".auth-backdrop img");
+    await expect(cover).toHaveAttribute("src", /\/login-cover\/.+\.svg$/);
+    await expect.poll(() => cover.evaluate(image => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+    releaseSession();
+    await expect(page.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible();
+    await expect(cover).toHaveAttribute("src", /\/login-cover\/.+\.svg$/);
+    releaseSite();
+    await expect(cover).toHaveAttribute("src", /\/login-cover\/.+\.svg$/);
+  } finally {
+    releaseSession();
+    releaseSite();
+  }
+});
+
 test("auth handles closed registration, bad credentials and a one-time password reset", async ({ page, playwright }) => {
   const admin = await adminRequest(playwright);
   try {
