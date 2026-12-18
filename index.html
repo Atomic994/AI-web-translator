@@ -9,8 +9,138 @@
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <script src="/theme-init.js"></script>
     <title>%BRAND_TITLE%</title>
+    <style>
+      #app-splash {
+        position: fixed;
+        inset: 0;
+        z-index: 100;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+        background: var(--background, #f8f6f2);
+        color: var(--foreground, #26221e);
+        font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+      }
+      #app-splash, #app-splash * { box-sizing: border-box; }
+      .app-splash-header {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        min-height: 60px;
+        padding: calc(8px + env(safe-area-inset-top, 0px)) 24px 8px;
+        border-bottom: 1px solid var(--border, #ded7ce);
+        background: var(--card, #fff);
+      }
+      .app-splash-wordmark { margin-inline-end: auto; font-size: 1.05rem; font-weight: 700; letter-spacing: -.01em; }
+      .app-splash-nav, .app-splash-account { display: block; border-radius: 999px; }
+      .app-splash-nav { width: 92px; height: 30px; }
+      .app-splash-account { width: 104px; height: 32px; }
+      .app-splash-main {
+        display: grid;
+        gap: 14px;
+        width: min(calc(100% - 48px), 1240px);
+        margin-inline: auto;
+        padding-block: 26px 14px;
+      }
+      .app-splash-tools, .app-splash-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+      .app-splash-title { width: 118px; height: 26px; border-radius: 8px; }
+      .app-splash-tool { width: 118px; height: 38px; border-radius: 9px; }
+      .app-splash-card { overflow: hidden; border: 1px solid var(--border, #ded7ce); border-radius: 14px; background: var(--card, #fff); }
+      .app-splash-langs { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--border, #ded7ce); }
+      .app-splash-langs span { display: block; width: 116px; height: 34px; border-radius: 8px; }
+      .app-splash-langs .app-splash-lang-wide { width: 44px; }
+      .app-splash-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 10px; }
+      .app-splash-panel {
+        display: grid;
+        align-content: start;
+        gap: 12px;
+        min-height: 238px;
+        padding: 18px;
+        border: 1px solid var(--border, #ded7ce);
+        border-radius: 14px;
+        background: var(--card, #fff);
+      }
+      .app-splash-panel-soft { background: var(--muted, #f1ede7); }
+      .app-splash-line { display: block; height: 14px; border-radius: 999px; }
+      .app-splash-line-short { width: 62%; }
+      .app-splash-status { display: block; width: 128px; height: 15px; border-radius: 999px; }
+      .app-splash-action { display: block; width: 92px; height: 41px; border-radius: 9px; }
+      .app-splash-nav, .app-splash-account, .app-splash-title, .app-splash-tool, .app-splash-langs span,
+      .app-splash-line, .app-splash-status, .app-splash-action {
+        background-color: var(--muted, #f1ede7);
+        background-image: linear-gradient(90deg, transparent 0%, color-mix(in srgb, var(--card, #fff) 72%, transparent) 50%, transparent 100%);
+        background-size: 200% 100%;
+        background-position: 200% 0;
+        animation: app-splash-shimmer 1.5s linear infinite;
+      }
+      .app-splash-label {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+      }
+      :root.dark #app-splash { background: var(--background, #171513); color: var(--foreground, #f5eee6); }
+      :root.dark .app-splash-header, :root.dark .app-splash-card, :root.dark .app-splash-panel {
+        background: var(--card, #211e1b);
+        border-color: var(--border, #494138);
+      }
+      :root.dark .app-splash-panel-soft { background: var(--muted, #2c2722); }
+      @keyframes app-splash-shimmer {
+        from { background-position: 200% 0; }
+        to { background-position: -200% 0; }
+      }
+      @media (max-width: 690px) {
+        .app-splash-header { padding-inline: 16px; }
+        .app-splash-nav, .app-splash-account { display: none; }
+        .app-splash-main { width: calc(100% - 32px); padding-block-start: 18px; }
+        .app-splash-columns { grid-template-columns: 1fr; }
+        .app-splash-panel { min-height: 142px; padding: 14px; }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #app-splash * { animation: none !important; }
+      }
+    </style>
   </head>
   <body>
+    <div id="app-splash" role="status" aria-live="polite">
+      <div class="app-splash-header" aria-hidden="true">
+        <span class="app-splash-wordmark">%BRAND_TITLE%</span>
+        <span class="app-splash-nav"></span>
+        <span class="app-splash-account"></span>
+      </div>
+      <div class="app-splash-main" aria-hidden="true">
+        <div class="app-splash-tools">
+          <span class="app-splash-title"></span>
+          <span class="app-splash-tool"></span>
+        </div>
+        <div class="app-splash-card">
+          <div class="app-splash-langs">
+            <span></span>
+            <span></span>
+            <span class="app-splash-lang-wide"></span>
+          </div>
+          <div class="app-splash-columns">
+            <div class="app-splash-panel">
+              <span class="app-splash-line"></span>
+              <span class="app-splash-line app-splash-line-short"></span>
+              <span class="app-splash-line"></span>
+            </div>
+            <div class="app-splash-panel app-splash-panel-soft">
+              <span class="app-splash-line app-splash-line-short"></span>
+              <span class="app-splash-line"></span>
+            </div>
+          </div>
+        </div>
+        <div class="app-splash-footer">
+          <span class="app-splash-status"></span>
+          <span class="app-splash-action"></span>
+        </div>
+      </div>
+      <span class="app-splash-label">Loading…</span>
+    </div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

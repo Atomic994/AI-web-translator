@@ -5,6 +5,7 @@ import { ApiError, humanError } from "@/lib/api";
 import { saveAccountPalette, type Palette } from "@/lib/appearance";
 import { localPreferences, saveLocalPreferences } from "@/lib/localData";
 import { useThemeStore } from "@/stores/theme.store";
+import { WorkspaceContentSkeleton } from "@/components/common/WorkspaceSkeleton";
 import { defaultPreferences, type Preferences } from "../../../shared/contracts";
 import { localAccount } from "../../../shared/personalData";
 import { siteTitle } from "../../../shared/brand";
@@ -68,7 +69,7 @@ export default function LocalLayout() {
         <Link to="/">{t("v3.navigation.workspace")}</Link>
       </section> : prefs ? <Outlet context={{ user: profile, prefs, save, end: () => {}, reloadSite: () => {},
         reloadPreferences: () => setRevision(value => value + 1) }} />
-        : <p role="status">{t("v3.navigation.loading")}</p>}
+        : <WorkspaceContentSkeleton />}
     </main>
   </>;
 }

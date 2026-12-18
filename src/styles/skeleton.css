@@ -1,0 +1,54 @@
+.workspace-skeleton { display: block; }
+.workspace-skeleton-content { display: grid; gap: 14px; }
+.skeleton-tools, .skeleton-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.skeleton-tools { min-height: 43px; }
+.skeleton-heading { width: 118px; height: 26px; border-radius: 8px; }
+.skeleton-toolbar { width: 118px; height: 40px; border-radius: 9px; }
+.skeleton-card { overflow: hidden; border: 1px solid var(--border); border-radius: 14px; background: var(--card); }
+.skeleton-langs { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+.skeleton-langs span { display: block; width: 116px; height: 38px; border-radius: 8px; }
+.skeleton-langs .skeleton-lang-wide { width: 44px; }
+.skeleton-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 10px; }
+.skeleton-panel {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  min-height: 240px;
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--card);
+}
+.skeleton-panel.skeleton-panel-soft { background: var(--muted); }
+.skeleton-line { display: block; height: 14px; border-radius: 999px; }
+.skeleton-line-short { width: 62%; }
+.skeleton-status { display: block; width: 128px; height: 15px; border-radius: 999px; }
+.skeleton-action { display: block; width: 92px; height: 41px; border-radius: 9px; }
+.skeleton-block { display: block; flex: none; }
+.skeleton-toggle { width: 40px; height: 44px; border-radius: 9px; }
+.skeleton-brand { width: 132px; height: 22px; margin-inline-start: 6px; border-radius: 6px; }
+.skeleton-nav-pill { width: 84px; height: 42px; border-radius: 9px; }
+.skeleton-account { justify-self: end; width: 106px; height: 43px; border-radius: 11px; }
+.skeleton-toggle, .skeleton-brand, .skeleton-nav-pill, .skeleton-account, .skeleton-heading, .skeleton-toolbar,
+.skeleton-langs span, .skeleton-line, .skeleton-status, .skeleton-action {
+  background-color: var(--muted);
+  background-image: linear-gradient(90deg, transparent 0%, color-mix(in srgb, var(--card) 72%, transparent) 50%, transparent 100%);
+  background-size: 200% 100%;
+  background-position: 200% 0;
+  animation: skeleton-shimmer 1.5s linear infinite;
+}
+@keyframes skeleton-shimmer {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+@media (max-width: 690px) {
+  .skeleton-brand { width: 96px; }
+  .skeleton-nav-pill { width: 38px; }
+  .skeleton-account { width: 72px; }
+  .skeleton-columns { grid-template-columns: 1fr; }
+  .skeleton-panel { min-height: 142px; padding: 14px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-toggle, .skeleton-brand, .skeleton-nav-pill, .skeleton-account, .skeleton-heading, .skeleton-toolbar,
+  .skeleton-langs span, .skeleton-line, .skeleton-status, .skeleton-action { animation: none; }
+}

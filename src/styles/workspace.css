@@ -311,7 +311,7 @@
   box-shadow: inset 0 0 0 1px var(--primary);
 }
 .translation-card .translation-panel.translated { background: var(--muted); }
-.translation-card .translation-panel textarea { flex: 1; }
+.translation-card .translation-panel textarea { flex: 1 0 auto; }
 .translation-card .translation-panel textarea:focus-visible { outline: none; }
 .main-content .translation-options-trigger { min-height: 43px; font-weight: 600; }
 .translation-options-menu {
@@ -334,7 +334,35 @@
   background: var(--card);
 }
 .translation-options-menu button { display: flex; align-items: center; gap: 7px; justify-self: start; cursor: pointer; }
+.workspace.has-limit-bar { padding-block-end: 96px; }
+.limit-bar {
+  position: fixed;
+  inset-inline: 0;
+  inset-block-end: calc(12px + env(safe-area-inset-bottom, 0px));
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  width: min(calc(100% - 24px), 1240px);
+  margin-inline: auto;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--card);
+  color: var(--foreground);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 18%);
+  font-size: .92rem;
+}
+.limit-bar > span { flex: 1 1 260px; min-width: 0; overflow-wrap: anywhere; }
+.limit-bar-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-inline-start: auto; }
+.limit-bar-actions button { min-height: 40px; }
 @media (max-width: 690px) {
+  .workspace.has-limit-bar { padding-block-end: 144px; }
+  .limit-bar { gap: 8px; padding: 10px 12px; }
+  .limit-bar-actions { width: 100%; }
+  .limit-bar-actions button { flex: 1 1 auto; min-height: 44px; }
   .workspace-header.shell { width: calc(100% - 16px); }
   .workspace-header { grid-template-columns: minmax(0, 1fr) auto auto; gap: 3px; }
   .workspace-heading { gap: 4px; }

@@ -16,7 +16,16 @@ interface Env {
 export default {
   async fetch(request: Request, env: Env, context: { waitUntil(promise: Promise<unknown>): void }) {
     const url = new URL(request.url);
-    if (url.pathname !== "/api" && !url.pathname.startsWith("/api/")) return env.ASSETS.fetch(request);
+    if (url.pathname !== "/api" && !url.pathname.startsWith("/api/")) {
+      const response = await env.ASSETS.fetch(request);
+      const type = response.headers.get("Content-Type") ?? "";
+      if (!url.pathname.startsWith("/assets/") && type.toLowerCase().includes("text/html")) {
+        const headers = new Headers(response.headers);
+        headers.set("Cache-Control", "no-cache");
+        return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+      }
+      return response;
+    }
     const origin = env.PUBLIC_ORIGIN || (["localhost", "127.0.0.1", "[::1]"].includes(url.hostname) ? url.origin : "");
     const db = d1(env.DB);
     const trustedOrigins = await loadEnabledTrustedOrigins(db).catch(() => []);

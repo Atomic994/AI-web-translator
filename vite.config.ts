@@ -25,8 +25,8 @@ export default defineConfig(({ mode }) => {
     },
     plugins: [react(), tailwindcss(), ocrAssets(), {
       name: "site-brand",
-      transformIndexHtml: html => html.replace("%BRAND_TITLE%", brand.chinese)
-        .replace("%BRAND_DESCRIPTION%", `${brand.chineseSubtitle} · ${brand.englishSubtitle}`),
+      transformIndexHtml: html => html.replaceAll("%BRAND_TITLE%", brand.chinese)
+        .replaceAll("%BRAND_DESCRIPTION%", `${brand.chineseSubtitle} · ${brand.englishSubtitle}`),
     }, ...(local ? [{
       name: "personal-static-routes",
       apply: "build" as const,

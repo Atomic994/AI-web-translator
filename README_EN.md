@@ -94,7 +94,7 @@ Available strategies are OCR API only, OCR API with AI fallback and OCR API plus
 
 ### Browser extension
 
-The extension is version `0.7.4`, matching the server. It provides manual translation, selection translation through the context menu, shortcuts or a per-tab button, term lookup, vocabulary saving, bilingual article translation, site preferences and a fixed entry to the website's PDF workbench. It supports desktop Chrome, Edge and Firefox:
+The extension is version `0.7.5`, matching the server. It provides manual translation, selection translation through the context menu, shortcuts or a per-tab button, term lookup, vocabulary saving, bilingual article translation, site preferences and a fixed entry to the website's PDF workbench. It supports desktop Chrome, Edge and Firefox:
 
 ```sh
 npm run build:extension
@@ -118,8 +118,8 @@ Open `http://localhost:8687/login` with `admin` / `password`. The preview uses i
 
 Images support Linux `amd64` and `arm64` on port `8687`. Releases update the version tag and `latest`:
 
-- Server: `ghcr.io/atomic994/transstack:0.7.4`
-- Personal: `ghcr.io/atomic994/transstack-local:0.7.4`
+- Server: `ghcr.io/atomic994/transstack:0.7.5`
+- Personal: `ghcr.io/atomic994/transstack-local:0.7.5`
 
 ### Personal edition
 
@@ -150,7 +150,7 @@ fi
 sudo chown 1000 secrets/provider_master_key
 ```
 
-Key `.env` values: `TRANSSTACK_VERSION=latest` (`0.7.4` to pin), `PUBLIC_ORIGIN`, `WEB_LISTEN` / `WEB_PORT`, `PROVIDER_MASTER_KEY_PATH`, `ADMIN_USERNAME` and optional `ALLOWED_PRIVATE_UPSTREAMS`.
+Key `.env` values: `TRANSSTACK_VERSION=latest` (`0.7.5` to pin), `PUBLIC_ORIGIN`, `WEB_LISTEN` / `WEB_PORT`, `PROVIDER_MASTER_KEY_PATH`, `ADMIN_USERNAME` and optional `ALLOWED_PRIVATE_UPSTREAMS`.
 
 Start and read the generated temporary administrator password:
 

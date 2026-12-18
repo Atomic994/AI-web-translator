@@ -3,10 +3,12 @@ import { Link, Navigate, Outlet, useLocation, useNavigate } from "react-router-d
 import { useTranslation } from "react-i18next";
 import { api, ApiError, humanError } from "@/lib/api";
 import { palettes, saveAccountPalette, takeSignInPalette, type Palette } from "@/lib/appearance";
+import { readCachedSite, writeCachedSite } from "@/lib/siteCache";
 import { useThemeStore } from "@/stores/theme.store";
 import AdminSetupForm from "@/features/auth/AdminSetupForm";
 import AuthForm from "@/features/auth/AuthForm";
 import AuthShell from "@/features/auth/AuthShell";
+import WorkspaceSkeleton from "@/components/common/WorkspaceSkeleton";
 import { WorkspaceHeader, WorkspaceSectionNav } from "./WorkspaceNavigation";
 import type { Identity, Preferences } from "../../../shared/contracts";
 import type { PublicSite } from "../../../shared/loginBackground";
@@ -27,7 +29,7 @@ export default function AppLayout() {
   const { i18n, t } = useTranslation();
   const zh = isChineseUi(i18n.language);
   const [session, setSession] = useState<Session | null>();
-  const [site, setSite] = useState<PublicSite>();
+  const [site, setSite] = useState<PublicSite | undefined>(() => readCachedSite());
   const [siteFailed, setSiteFailed] = useState(false);
   const [siteRetry, retrySite] = useState(0);
   const [error, setError] = useState<unknown>();
@@ -55,17 +57,22 @@ export default function AppLayout() {
   useEffect(() => {
     const request = new AbortController();
     api<PublicSite>("/site", { signal: AbortSignal.any([request.signal, AbortSignal.timeout(4000)]) }).then(result => {
-      if (!request.signal.aborted) { setSite(result); setSiteFailed(false); }
+      if (!request.signal.aborted) { setSite(result); setSiteFailed(false); writeCachedSite(result); }
     }).catch(() => { if (!request.signal.aborted) setSiteFailed(true); });
     return () => request.abort();
   }, [siteRetry]);
 
   useEffect(() => {
     const request = new AbortController();
+    const timeout = AbortSignal.timeout(10_000);
+    const signal = AbortSignal.any([request.signal, timeout]);
     const current = generation.current;
-    const options = { signal: request.signal };
+    const options = { signal };
+    const stopped = () => request.signal.aborted || generation.current !== current;
+    const timedOut = () => timeout.aborted && !stopped();
     const accept = async (user: Identity) => {
-      if (request.signal.aborted || generation.current !== current) return;
+      if (stopped()) return;
+      if (timedOut()) { setError(new DOMException("The session request timed out", "TimeoutError")); return; }
       if (signInTheme.current?.id !== user.id) signInTheme.current = null;
       if (user.adminSetup) {
         setSession({ user, prefs: null });
@@ -73,18 +80,21 @@ export default function AppLayout() {
       }
       const accountOptions = { ...options, headers: { "X-Translator-Account": user.id } };
       let prefs = await api<Preferences>("/me/preferences", accountOptions);
-      if (request.signal.aborted || generation.current !== current) return;
+      if (stopped()) return;
+      if (timedOut()) { setError(new DOMException("The session request timed out", "TimeoutError")); return; }
       const choice = signInTheme.current;
       if (choice?.id === user.id) {
         try {
           prefs = await api<Preferences>("/me/preferences", { ...accountOptions, method: "PATCH",
             body: preferenceBody({ theme: palettes[choice.palette].mode }, choice.palette, prefs.themeExplicit) });
-          if (request.signal.aborted || generation.current !== current) return;
+          if (stopped()) return;
+          if (timedOut()) { setError(new DOMException("The session request timed out", "TimeoutError")); return; }
           saveAccountPalette(user.id, choice.palette);
           channel.current?.postMessage("changed");
         } catch (failure) {
-          if (request.signal.aborted || generation.current !== current) return;
+          if (stopped()) return;
           setError(failure);
+          if (timedOut()) return;
         }
         signInTheme.current = null;
       }
@@ -95,7 +105,7 @@ export default function AppLayout() {
       setSession({ user, prefs });
     };
     api<Identity>("/auth/me", options).then(accept).catch(failure => {
-      if (request.signal.aborted || generation.current !== current) return;
+      if (stopped()) return;
       if (failure instanceof ApiError && failure.status === 401) end();
       else setError(failure);
     });
@@ -186,7 +196,9 @@ export default function AppLayout() {
   const loading = displayError || <p role="status" className="muted">
     {t(`v3.navigation.${ending ? "signingOut" : "loading"}`)}
   </p>;
-  if (session === undefined && workspace) return <main className="shell main-content workspace-main" data-workbench>{loading}</main>;
+  if (session === undefined && workspace) return displayError
+    ? <main className="shell main-content workspace-main" data-workbench>{displayError}</main>
+    : <WorkspaceSkeleton />;
   if (session === undefined || ending) return <AuthShell site={site} siteFailed={siteFailed} loadImage={authPath || !!site || siteFailed}>{loading}</AuthShell>;
   if (!session) return authPath ? <AuthShell site={site} siteFailed={siteFailed} loadImage>
     <AuthForm key={path} mode={path} registration={site?.registration} siteFailed={siteFailed}

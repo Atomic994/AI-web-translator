@@ -14,6 +14,7 @@ import { createRequestId } from "@/lib/requestId";
 import { detectLanguage } from "../../../../shared/language";
 import type { Domain, HistoryItem, PublicModel } from "../../../../shared/contracts";
 import { builtinActions, type UserAction } from "../../../../shared/learning";
+import { useAutoGrow } from "../hooks/useAutoGrow";
 import useTranslate from "../hooks/useTranslate";
 import LanguagePairPicker from "./LanguagePairPicker";
 
@@ -48,6 +49,7 @@ export default function Translator({ restored }: { restored?: HistoryItem }) {
   const [catalog, setCatalog] = useState<Catalog>();
   const [domains, setDomains] = useState<Domain[]>([]);
   const [notice, setNotice] = useState("");
+  const [limitDismissed, setLimitDismissed] = useState(false);
   const [composition, setComposition] = useState(false);
   const [speaking, setSpeaking] = useState(false);
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
@@ -89,6 +91,10 @@ export default function Translator({ restored }: { restored?: HistoryItem }) {
   const model = catalog?.models.find(model => model.id === modelId);
   const max = Math.min(catalog?.site.maxInput ?? 10_000, model?.maxInput ?? 10_000);
   const chars = [...text].length;
+  const overflow = chars - max;
+  const showLimitBar = overflow > 0 && !limitDismissed;
+  const sourceRef = useAutoGrow(text);
+  const outputRef = useAutoGrow(result?.output ?? "", !markdown);
   const detected = useMemo(() => sourceLanguage === "auto" ? detectLanguage(text) : sourceLanguage, [sourceLanguage, text]);
   const requestKey = JSON.stringify([text, sourceLanguage, targetLanguage, modelId, domainId, effectiveAction]);
   const stale = result && (result.input.text !== text || result.input.sourceLanguage !== sourceLanguage ||
@@ -123,7 +129,25 @@ export default function Translator({ restored }: { restored?: HistoryItem }) {
     if (running) stop();
     setViewingHistory(false);
     setSelection(undefined);
+    setLimitDismissed(false);
     setText(value);
+  }
+  function showOverLimit() {
+    const input = sourceRef.current;
+    if (!input) return;
+    let boundary = 0;
+    let count = 0;
+    for (const char of text) {
+      if (count >= max) break;
+      boundary += char.length;
+      count += 1;
+    }
+    input.focus({ preventScroll: true });
+    input.setSelectionRange(boundary, text.length);
+    const rect = input.getBoundingClientRect();
+    const ratio = boundary / Math.max(text.length, 1);
+    const top = window.scrollY + rect.top + rect.height * ratio - window.innerHeight * 0.35;
+    window.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
   }
   function selectText(input: HTMLTextAreaElement, language: string) {
     const word = input.value.slice(input.selectionStart, input.selectionEnd).trim();
@@ -146,6 +170,7 @@ export default function Translator({ restored }: { restored?: HistoryItem }) {
     const completed = result?.status === "done" && !stale;
     const next = completed ? result.output : text;
     setViewingHistory(false);
+    setLimitDismissed(false);
     setText(next);
     lastRequest.current = { key: JSON.stringify([next, targetLanguage, detected, modelId, domainId, actionId]), time: Date.now() };
     clear();
@@ -205,7 +230,7 @@ export default function Translator({ restored }: { restored?: HistoryItem }) {
     } catch (error) { setNotice(humanError(error, zh)); }
   }
 
-  return <section className="workspace" onKeyDown={event => {
+  return <section className={showLimitBar ? "workspace has-limit-bar" : "workspace"} onKeyDown={event => {
     if (event.nativeEvent.isComposing || composition || event.defaultPrevented) return;
     if ((event.ctrlKey || event.metaKey) && event.key === "Enter") { event.preventDefault(); launch(); }
     if (event.key === "Escape") {
@@ -262,7 +287,7 @@ export default function Translator({ restored }: { restored?: HistoryItem }) {
         swap={{ onClick: swap, disabled: !detected || running }} />
       <div className="translation-columns">
         <div className="translation-panel">
-          <textarea dir="auto" aria-label={l("原文", "Source text")} placeholder={l("输入要翻译的文本", "Enter text to translate")} value={text}
+          <textarea ref={sourceRef} dir="auto" aria-label={l("原文", "Source text")} placeholder={l("输入要翻译的文本", "Enter text to translate")} value={text}
             onSelect={event => selectText(event.currentTarget, detected ?? sourceLanguage)}
             onChange={event => editText(event.target.value)} onCompositionStart={() => setComposition(true)} onCompositionEnd={() => setComposition(false)} />
           <div className="text-tools">
@@ -274,7 +299,7 @@ export default function Translator({ restored }: { restored?: HistoryItem }) {
         </div>
         <div className="translation-panel translated">
           {markdown && result?.output ? <Suspense fallback={<p>{result.output}</p>}><SafeMarkdown>{result.output}</SafeMarkdown></Suspense>
-            : <textarea readOnly dir="auto" aria-label={l("译文", "Translation")} placeholder={l("译文将显示在这里", "Your translation will appear here")}
+            : <textarea ref={outputRef} readOnly dir="auto" aria-label={l("译文", "Translation")} placeholder={l("译文将显示在这里", "Your translation will appear here")}
               value={result?.output ?? ""} onSelect={event => selectText(event.currentTarget, result?.input.targetLanguage ?? targetLanguage)} />}
           <div className="text-tools">
             <button type="button" className="quiet" disabled={!result?.output} onClick={() => speak(result?.output ?? "", result?.input.targetLanguage ?? targetLanguage)} aria-label={l("朗读译文", "Speak translation")}><Volume2 size={19} /></button>
@@ -321,5 +346,15 @@ export default function Translator({ restored }: { restored?: HistoryItem }) {
         source={dictionary.language} target={dictionary.language === targetLanguage && detected ? detected : targetLanguage}
         modelId={modelId} onDone={refresh} speak={speak} />
     </Suspense>}
+    {showLimitBar && <div className="limit-bar" role="region" aria-label={l("字符上限提示", "Character limit notice")}>
+      <span role="status" aria-live="polite">
+        {l(`已超出 ${overflow.toLocaleString()} 个字符，仅前 ${max.toLocaleString()} 个字符可翻译。`,
+          `${overflow.toLocaleString()} ${overflow === 1 ? "character" : "characters"} over the limit. Only the first ${max.toLocaleString()} can be translated.`)}
+      </span>
+      <div className="limit-bar-actions">
+        <button type="button" className="primary" onClick={showOverLimit}>{l("查看超限部分", "Show over-limit text")}</button>
+        <button type="button" className="quiet" onClick={() => setLimitDismissed(true)}>{l("完成", "Done")}</button>
+      </div>
+    </div>}
   </section>;
 }
