@@ -47,3 +47,6 @@ playwright-report/
 .tmp-*
 artifacts/
 .deploy-secrets
+
+# Local project memory (never commit or push)
+.memory/

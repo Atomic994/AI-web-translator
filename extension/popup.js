@@ -85,6 +85,7 @@ app.insertAdjacentHTML("beforeend", `
       <button type="button" id="open-pdf" disabled>${l("PDF 翻译…", "PDF translation…")}</button>
       <button type="button" id="open-workspace">${l("打开译桌", "Open TransStack")}</button>
       <button type="button" id="open-settings">${l("扩展设置", "Extension settings")}</button>
+      <button type="button" id="open-guide">${l("使用指南", "Getting started")}</button>
     </div>
     <p class="muted">${l("为什么要到网站选文件：浏览器扩展不能安全读取内置 PDF 阅读器。此处先核对设备配对，再只在固定 /document 页面打开文档工作台；扩展不携带当前链接、文件名或文件。带文字层的页面可直接校对，扫描页可先预览页图，再确认使用 OCR API、AI 或本机离线识别。",
       "Why choose the file on the website: browser extensions cannot safely read the built-in PDF viewer. This checks device pairing, then opens only the fixed /document workbench. The extension carries no current link, filename or file. Text-layer pages are ready to proofread; scanned pages preview page images before you confirm OCR API, AI or local offline recognition.")}</p>
@@ -476,9 +477,9 @@ $("site-clear-all").addEventListener("click", async () => {
   try { await rpc("clearSitePreference", {}); await refresh(); globalNotice.textContent = l("已清除全部站点偏好。", "All site preferences cleared."); }
   catch (error) { globalNotice.textContent = userMessage(error.message); }
 });
-for (const id of ["open-pdf", "open-workspace", "open-settings"]) {
+for (const id of ["open-pdf", "open-workspace", "open-settings", "open-guide"]) {
   $(id).addEventListener("click", () => {
-    const message = id === "open-pdf" ? "openPdf" : id === "open-workspace" ? "open" : null;
+    const message = { "open-pdf": "openPdf", "open-workspace": "open", "open-guide": "openGuide" }[id];
     if (message) void rpc(message).then(result => {
       if (result?.opened === false) {
         globalNotice.textContent = userMessage(result.code);

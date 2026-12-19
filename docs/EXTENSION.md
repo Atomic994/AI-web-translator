@@ -1,6 +1,6 @@
-# 译桌网页翻译扩展（0.7.5）
+# 译桌网页翻译扩展（0.7.6）
 
-译桌网页翻译扩展让已配对的译桌服务器用户在当前网页中翻译手动输入、选区和正文，并把 PDF 用户引导到网站的本地 PDF 工作台。扩展只支持已部署并启用扩展功能的 **Server 路线**（Docker+SQLite 或 Workers+D1）；Local 个人版不可配对。扩展版本 `0.7.5` 与服务器 `0.7.5` 配套使用，核心接口仍兼容较早版本的服务器，能力不足时降级并提示。
+译桌网页翻译扩展让已配对的译桌服务器用户在当前网页中翻译手动输入、选区和正文，并把 PDF 用户引导到网站的本地 PDF 工作台。扩展只支持已部署并启用扩展功能的 **Server 路线**（Docker+SQLite 或 Workers+D1）；Local 个人版不可配对。扩展版本 `0.7.6` 与服务器 `0.7.6` 配套使用，核心接口仍兼容较早版本的服务器，能力不足时降级并提示。
 
 ## 功能概览
 
@@ -25,7 +25,7 @@ npm run build:extension
 npm run build:extension -- --dev
 ```
 
-- 正式候选包输出到 `dist-extensions/`：Chromium 与 Firefox 的 `0.7.5` ZIP、解压目录、`checksums.json`、`manifest-checks.json`、`version-compatibility.json`、`RELEASE_NOTES.md`，以及 `candidates/chrome-web-store/`、`candidates/microsoft-edge/`、`candidates/firefox-amo/` 三商店候选目录。候选目录包含 `submission.json`（状态为 `candidate-only-not-submitted`）、发布说明、`STORE_SUBMISSION.md` 提交材料、ZIP 与解压扩展目录。
+- 正式候选包输出到 `dist-extensions/`：Chromium 与 Firefox 的 `0.7.6` ZIP、解压目录、`checksums.json`、`manifest-checks.json`、`version-compatibility.json`、`RELEASE_NOTES.md`，以及 `candidates/chrome-web-store/`、`candidates/microsoft-edge/`、`candidates/firefox-amo/` 三商店候选目录。候选目录包含 `submission.json`（状态为 `candidate-only-not-submitted`）、发布说明、`STORE_SUBMISSION.md` 提交材料、ZIP 与解压扩展目录。
 - 开发测试包输出到 `dist-extensions/dev/`，允许 `http://localhost` 和 `http://127.0.0.1`。正式候选包只允许 HTTPS 实例。
 - Chrome/Edge 共用同一 Chromium manifest；Firefox 使用同一业务源码派生 manifest，并保留稳定 Gecko ID `web-translation@transstack.local`。三商店不共享提交状态，Chrome、Edge、Firefox 均未由本项目自动提交或发布。
 
@@ -37,6 +37,10 @@ npm run build:extension -- --dev
 4. **本地模拟服务**：运行 `npm run build` 和 `npm run preview:local`，使用开发包，在扩展设置填写 `http://localhost:8687`。独立内存数据库的测试账号为 `admin` / `password`，使用模拟模型；合成正文位于 `http://localhost:8687/__fixtures/help.html`，重启会重建测试数据。
 
 ## 配置、配对与使用
+
+首装自动打开内置欢迎页，可直接试用预置双语和划词示例。离线示例全程在扩展里运行。点击「连接我的译桌」进入现有配对设置，或选「稍后设置」。升级和重启不自动打开。弹窗和扩展设置的「使用指南」都可再次打开。
+
+配对后在指南点击「试一次网页双语翻译」，会打开该实例的普通 HTTPS 合成文章页。打开样例不会请求模型。用户在扩展「当前页 → 翻译正文」或按已分配的正文快捷键后，才会发送文字。旧 Server 没有样例页时，可在任意受支持的普通网页启动正文翻译。指南在收到用户主动触发的正文结果后显示成功；本地只保存完成标记。
 
 1. 打开扩展设置，填写译桌站点的完整 origin（例如 `https://translate.example.com`；本地开发为 `http://localhost:8687`）。扩展只向该 origin 发起 API 请求；浏览器主机权限按实际 origin 申请。
 2. 点「打开译桌授权」，在译桌网页登录并核对账号与配对编号，点击授权；回到扩展完成配对。配对确认短时有效，设备授权默认 30 天。可在扩展设置覆盖模型、目标语言和快捷键，未覆盖时沿用账号/站点默认。
@@ -60,9 +64,9 @@ npm run build:extension -- --dev
 
 | 组件 | 能力 |
 | --- | --- |
-| 扩展 0.7.5 + 服务器 0.7.5 | 全部功能，包括查词上下文、保存生词本和术语表选择性注入 |
-| 扩展 0.7.5 + 0.6.6 及更早服务器 | 手动输入、选区翻译、右键、正文逐段翻译等基础能力可用；扩展读取服务器 capabilities，缺少的能力不显示或明确提示更新服务器，不发起不兼容请求 |
-| 扩展 0.7.5 + Local 个人版 | 不可配对；提示该部署模式不支持扩展 |
+| 扩展 0.7.6 + 服务器 0.7.6 | 全部功能，包括查词上下文、保存生词本和术语表选择性注入 |
+| 扩展 0.7.6 + 0.6.6 及更早服务器 | 手动输入、选区翻译、右键、正文逐段翻译等基础能力可用；扩展读取服务器 capabilities，缺少的能力不显示或明确提示更新服务器，不发起不兼容请求 |
+| 扩展 0.7.6 + Local 个人版 | 不可配对；提示该部署模式不支持扩展 |
 
 可通过 `GET /api/extension/v1/models` 返回的 capabilities 检测服务端能力；完整协议版本见 `dist-extensions/version-compatibility.json`。
 
@@ -70,7 +74,7 @@ npm run build:extension -- --dev
 
 扩展的数据流是：**用户确认的纯文本 → 用户配置的译桌服务器 → 管理员开放的模型供应商**。扩展不会内置或携带模型供应商 Key。
 
-- 只由用户操作触发：手动发送、选区按钮/快捷键/右键、正文开启后的按需批次、显式确认的上下文查词。页面加载、滚动、显示模式切换、保存站点偏好均不会自动翻译。
+- 页面加载、切换显示模式或保存站点偏好不会发起翻译。正文模式开启前滚动不会发起请求。用户显式开启正文模式后，滚动可将视口附近符合内容范围的段落分批发送到已配对服务器。
 - 页面正文过滤导航、页眉页脚、隐藏元素、表单、代码块等非正文区域；复杂页面的正文语义仍取决于页面结构，结果应人工复核。
 - 选区翻译默认不附原句；只有用户在面板勾选「附带所在原句」并点击「结合原句重查」时才把上下文原句发出。保存生词本附带原句同样需要显式勾选。
 - 设备授权、实例 origin、模型/语言选择和站点偏好保存在扩展来源的 IndexedDB；站点偏好只含规范化 origin 与 `targetLanguage` / `displayMode` / `disableSelection`，不含页面路径、标题、内容或时间。
@@ -98,3 +102,5 @@ npm run build:extension -- --dev
 ## 测试与提交
 
 扩展构建会输出 `checksums.json`、`manifest-checks.json` 和 `version-compatibility.json`。构建与回归测试覆盖扩展包结构、协议兼容和桌面 Chrome、Edge、Firefox；本轮 dev 与正式 HTTPS 实机结果、性能对比和未验证项见 [V8 验收记录](EXTENSION_V8_ACCEPTANCE.md)，商店上架材料与仍缺项见 [商店提交材料](STORE_SUBMISSION.md)。
+
+删除首装分支或回退到前一个扩展包可停止自动开欢迎页。沿用原扩展身份与存储，原有配对、模型和站点偏好可继续读取。服务器回退后，扩展会提示在普通网页手动尝试。

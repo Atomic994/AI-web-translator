@@ -48,6 +48,8 @@ SQLite 在启动时执行版本化迁移，持久卷挂载到 `/data`。空库�
 
 Docker 默认仅允许标准端口 HTTPS 公网出站。私有 New API 可以通过 `ALLOWED_PRIVATE_UPSTREAMS` 配置精确 origin，例如 `http://gateway.lan:3000`。API 在连接前解析并固定已检查的地址，保持原始主机用于 TLS 校验。不要将允许的 origin 指向开放正向代理。
 
+文字语音输入默认关闭。升级后在「站点管理 → 语音识别」设定上游地址、模型 ID 和密钥，提交合成样例验证，再手动启用。HTTPS 反代给语音路由放行 5 MiB，关闭请求体缓存、日志及临时文件缓冲。Workers 先对目标 D1 应用 `0017_speech.sql`，再配置可访问的受信任 HTTPS 上游。 [语音配置、反代与回滚](VOICE_INPUT.md)
+
 ### 并排测试和模式切换
 
 同机验收时分别使用项目名 `transstack-personal`、`transstack-server` 及两个端口。不同端口各自保存浏览器资料。

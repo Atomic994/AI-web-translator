@@ -76,6 +76,13 @@ test("workerd + D1 upgrades legacy favorites, hashes passwords, serializes invit
               && url.origin !== "https://moved.example") return new Response(null, {status: 403});
           const key = request.headers.get("authorization")?.slice(7) || request.headers.get("x-api-key") || request.headers.get("x-goog-api-key");
           if (key !== ${JSON.stringify(key)}) return new Response(null, {status: 401});
+          if (url.pathname === "/v1/audio/transcriptions") {
+            const form = await request.formData();
+            const audio = form.get("file");
+            if (form.get("model") !== "worker-asr" || form.get("language") !== "en" ||
+                audio?.type !== "audio/wav" || audio.size < 1000) return new Response(null, { status: 415 });
+            return Response.json({ text: "Do you eat tonight?", language: "en" });
+          }
           if (url.pathname.endsWith("/chat/completions")) {
             const input = await request.json();
             if (input.messages?.[0]?.content.includes("Output only a JSON array")) {
@@ -174,6 +181,28 @@ test("workerd + D1 upgrades legacy favorites, hashes passwords, serializes invit
     ),
   ]);
   await migrate(migrations.slice(personalMigration).filter(name => name !== migrations[loginSecurityMigration]));
+  assert.deepEqual(await (await dispatch("/api/speech/status", "GET", undefined, admin)).json(), { service: null });
+  const savedSpeech = await dispatch("/api/admin/speech", "POST", {
+    name: "Worker fixture", provider: "compatible", endpoint: mockOrigin + "/v1", key,
+    model: "worker-asr", languageHints: true,
+  }, admin);
+  assert.equal(savedSpeech.status, 201, await savedSpeech.clone().text());
+  const speechProfile = await savedSpeech.json() as { id: string; revision: string };
+  assert.equal((await dispatch("/api/admin/speech/active", "PUT", {
+    serviceId: speechProfile.id, revision: speechProfile.revision,
+  }, admin)).status, 204);
+  const { service: currentSpeech } = await (await dispatch("/api/speech/status", "GET", undefined, admin)).json() as {
+    service: { revision: string };
+  };
+  const speech = await worker.dispatchFetch(origin + "/api/speech/transcribe", {
+    method: "POST", headers: { Cookie: admin, Origin: origin, "Content-Type": "audio/wav",
+      "X-Speech-Language": "en", "X-Speech-Revision": currentSpeech.revision },
+    body: readFileSync("public/voice-test.wav"),
+  });
+  assert.equal(speech.status, 200, await speech.clone().text());
+  assert.deepEqual(await speech.json(), { text: "Do you eat tonight?", language: "en" });
+  assert.equal(speech.headers.get("cache-control"), "no-store");
+  assert.equal((await dispatch("/api/admin/speech/active", "PUT", { serviceId: null }, admin)).status, 204);
   const existingSession = await dispatch("/api/auth/me", "GET", undefined, admin);
   assert.equal(existingSession.status, 200);
   assert.deepEqual(await existingSession.json(), { id: owner.id, username: "owner", role: "admin" });

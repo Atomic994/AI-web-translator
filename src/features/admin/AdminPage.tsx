@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useRef, useState, type FormEvent } from "react";
-import { Activity, ChevronRight, Cpu, Globe, KeyRound, Package, Pencil, Plus, RotateCcw, ScrollText, Settings, Shield, Users } from "lucide-react";
+import { Activity, ChevronRight, Cpu, Globe, KeyRound, Mic, Package, Pencil, Plus, RotateCcw, ScrollText, Settings, Shield, Users } from "lucide-react";
 import { Navigate, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { isChineseUi, label, labelFill } from "@/i18n/ui";
@@ -8,6 +8,7 @@ import { HelpHint } from "@/components/common/HelpHint";
 import SettingsEditor from "@/components/common/SettingsEditor";
 import LoginBackgroundSettingsPanel from "./LoginBackgroundSettings";
 import TrustedOriginsPanel from "./TrustedOriginsPanel";
+import AdminSpeechSettings from "./AdminSpeechSettings";
 import { useSession } from "@/features/auth/session";
 import { api, ApiError, humanError } from "@/lib/api";
 import { LANGUAGES } from "@/constants/languages";
@@ -17,9 +18,9 @@ import { siteTitle } from "../../../shared/brand";
 type Row = Record<string, string | number | boolean | null>;
 type Label = (zh: string, en: string) => string;
 type Field = { key: string; label: string; kind: "text" | "number" | "check" | "password" | "area" | "select"; value?: Row[string]; options?: [string, string][] };
-const tabs = ["usage", "users", "invites", "providers", "models", "trusted", "settings", "audit"] as const;
+const tabs = ["usage", "users", "invites", "providers", "models", "trusted", "speech", "settings", "audit"] as const;
 type Tab = typeof tabs[number];
-const tabIcons = [Activity, Users, KeyRound, Package, Cpu, Globe, Settings, ScrollText];
+const tabIcons = [Activity, Users, KeyRound, Package, Cpu, Globe, Mic, Settings, ScrollText];
 const siteGroups = {
   site: ["name", "registration", "history", "autoTranslate", "extensionEnabled"],
   defaults: ["defaultModel", "sourceLanguage", "targetLanguage"],
@@ -326,7 +327,9 @@ function AdminPageContent() {
   const tab = detail ? requested : "usage";
   const sectionParam = params.get("section");
   const section = sectionParam && Object.hasOwn(siteGroups, sectionParam) ? sectionParam as SiteGroup : undefined;
-  const navigation = tabs.map((id, index) => ({ id, name: t(`v3.admin.groups.${id}`), icon: tabIcons[index] }));
+  const navigation = tabs.map((id, index) => ({
+    id, name: id === "speech" ? l("语音识别", "Speech recognition") : t(`v3.admin.groups.${id}`), icon: tabIcons[index],
+  }));
   const [rows, setRows] = useState<Row[]>([]);
   const [summary, setSummary] = useState<Record<string, Row>>({});
   const [settings, setSettings] = useState<Row>();
@@ -350,7 +353,7 @@ function AdminPageContent() {
     const request = new AbortController();
     const opts = { signal: request.signal };
     const fail = (error: unknown) => { if (!request.signal.aborted) { setFailed(true); setNote(humanError(error, chinese)); } };
-    if (tab !== "trusted") {
+    if (tab !== "trusted" && tab !== "speech") {
       const path = "/admin/" + tab + "?" + new URLSearchParams({ q: query, status: query, offset: String(offset) });
       if (tab === "usage") api<Record<string, Row>>(path, opts).then(setSummary).catch(fail);
       else if (tab === "settings") api<Row>(path, opts).then(setSettings).catch(fail);
@@ -457,6 +460,7 @@ function AdminPageContent() {
       onSelect={value => setParams({ tab: "settings", section: value })} save={saveSite} busy={busy} />
       : !failed && <p role="status">{t("v3.navigation.loading")}</p>)}
     {tab === "trusted" && <TrustedOriginsPanel />}
+    {tab === "speech" && <AdminSpeechSettings />}
     {tab === "users" && <input type="search" aria-label={l("搜索用户名", "Search username")} placeholder={l("搜索用户名", "Search username")} value={query}
       onChange={event => { setQuery(event.target.value); setOffset(0); }} />}
     {tab === "invites" && <select aria-label={l("邀请码状态", "Invitation status")} value={query} onChange={event => { setQuery(event.target.value); setOffset(0); }}>

@@ -25,7 +25,7 @@ import {
 const preview = process.argv.includes("--preview");
 const securePreview = preview && (process.argv.includes("--https") || process.env.TRANSLATOR_PREVIEW_HTTPS === "1");
 const previewEgress = preview ? nodeEgress() : null;
-const port = preview ? Number(process.env.TRANSLATOR_PREVIEW_PORT ?? 8687) : 5270;
+const port = preview ? Number(process.env.TRANSLATOR_PREVIEW_PORT ?? 8687) : Number(process.env.TRANSLATOR_E2E_PORT ?? 5270);
 const lanHost = preview ? process.env.TRANSLATOR_PREVIEW_LAN_IP?.trim() : undefined;
 if (lanHost && (!isIPv4(lanHost) || ipaddr.parse(lanHost).range() !== "private")) {
   throw new Error("TRANSLATOR_PREVIEW_LAN_IP must be a private IPv4 address");
@@ -36,6 +36,9 @@ const model = crypto.randomUUID();
 if (preview) {
   // Seed the short password only in the local preview's disposable database.
   await db.run(bootstrapSQL, crypto.randomUUID(), "admin", await hashPassword("password"), Date.now());
+  // The browser acceptance cases reuse this disposable account across profiles.
+  await db.run("INSERT INTO site_settings (key,value) VALUES ('site',?)",
+    JSON.stringify({ requestLimit: 3000, charLimit: 5_000_000, concurrentLimit: 8 }));
 } else {
   await bootstrap(db, "e2e-admin", password);
   const fixtureTime = Date.now();
@@ -56,9 +59,10 @@ const csp = readFileSync("dist/_headers", "utf8").match(/^\s*Content-Security-Po
 const types: Record<string, string> = {
   ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".html": "text/html; charset=utf-8",
   ".woff2": "font/woff2", ".woff": "font/woff", ".ttf": "font/ttf", ".txt": "text/plain", ".webp": "image/webp",
-  ".svg": "image/svg+xml", ".png": "image/png",
+  ".svg": "image/svg+xml", ".png": "image/png", ".wav": "audio/wav",
 };
-const standaloneAssets = new Set(["/theme-init.js", "/favicon.svg", "/favicon-32.png", "/apple-touch-icon.png"]);
+const standaloneAssets = new Set(["/theme-init.js", "/favicon.svg", "/favicon-32.png", "/apple-touch-icon.png",
+  "/extension-demo.html", "/extension-demo.css", "/voice-test.wav"]);
 const batchRequests: { ids: string[]; lengths: number[]; excluded: boolean; slow: boolean; aborted: boolean }[] = [];
 const extensionRequests: { path: string; body: unknown }[] = [];
 const triedFailures = new Set<string>();

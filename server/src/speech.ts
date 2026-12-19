@@ -1,0 +1,233 @@
+import { Hono } from "hono";
+import { z } from "zod";
+import {
+  speechMaxBytes, speechMime, speechPresets, type SpeechAdminProfile, type SpeechDestination,
+  type SpeechProfile, type SpeechProvider,
+} from "../../shared/speech.ts";
+import { authenticate } from "./auth.ts";
+import { audit, Fault, id, json, source, text, withTimeout, type App, type Ctx } from "./common.ts";
+import { first } from "./db/index.ts";
+import { decryptSecret, encryptSecret } from "./security.ts";
+import { compatibleEndpoint, speechProviderCapabilities, transcribeSpeech } from "./speech-adapters.ts";
+import { inspectSpeech, readSpeechBytes } from "./speech-audio.ts";
+
+type Options = { languageHints: boolean; cantoneseHint: boolean; disableVendorLogging: boolean; wavOnly?: boolean };
+type Row = {
+  id: string; revision: string; name: string; provider: SpeechProvider; endpoint: string; model: string;
+  destination: SpeechDestination; processor: string; options: string; secret: string | null;
+  secret_secondary: string | null; tested_at: number | null; activation?: string;
+};
+const credential = z.string().trim().max(2048).regex(/^[!-~]*$/);
+const profileInput = z.strictObject({
+  revision: id.optional(), name: text(80), provider: z.enum(["compatible", "openai", "mistral", "elevenlabs", "tencent"]),
+  endpoint: z.string().trim().max(500).default(""), model: z.string().trim().max(160).default(""),
+  destination: z.enum(["self_hosted", "gateway", "cloud"]).default("self_hosted"), processor: z.string().trim().max(120).default(""),
+  languageHints: z.boolean().default(false), cantoneseHint: z.boolean().default(false),
+  wavOnly: z.boolean().optional(),
+  disableVendorLogging: z.boolean().default(false), key: credential.optional(), secondaryKey: credential.optional(),
+});
+
+export const speech = new Hono<App>();
+export const adminSpeech = new Hono<App>();
+
+function publicProfile(row: Row): SpeechProfile {
+  const { languageHints, cantoneseHint, wavOnly } = JSON.parse(row.options) as Options;
+  const capabilities = speechProviderCapabilities(row.provider);
+  const useWav = row.provider === "compatible" && (wavOnly ?? row.destination === "gateway");
+  return {
+    id: row.id, revision: row.activation ? row.activation + "." + row.revision : row.revision,
+    name: row.name, provider: row.provider, model: row.model, origin: new URL(row.endpoint).origin,
+    destination: row.destination, processor: row.processor, languageHints, cantoneseHint,
+    ...capabilities, formats: useWav ? ["audio/wav"] : capabilities.formats,
+  };
+}
+
+function adminProfile(row: Row): SpeechAdminProfile {
+  return {
+    ...publicProfile(row), endpoint: row.endpoint, hasKey: !!row.secret, hasSecondaryKey: !!row.secret_secondary,
+    disableVendorLogging: (JSON.parse(row.options) as Options).disableVendorLogging, testedAt: row.tested_at,
+  };
+}
+
+function activeRow(c: Ctx) {
+  return first<Row>(c.env.db, "SELECT s.*, a.activation FROM speech_settings a JOIN speech_services s ON a.active_id=s.id WHERE a.id=1");
+}
+function savedRow(c: Ctx, serviceId: string) {
+  if (!id.safeParse(serviceId).success) throw new Fault(400, "invalid_input");
+  return first<Row>(c.env.db, "SELECT * FROM speech_services WHERE id=?", serviceId);
+}
+
+function requireCredentials(row: Row) {
+  if ((row.provider !== "compatible" && !row.secret) || (row.provider === "tencent" && !row.secret_secondary)) {
+    throw new Fault(503, "speech_key_missing");
+  }
+}
+
+async function saveProfile(c: Ctx, serviceId?: string) {
+  const input = await json(c, profileInput);
+  const previous = serviceId ? await savedRow(c, serviceId) : undefined;
+  if (serviceId && !previous) throw new Fault(404, "speech_missing");
+  if (previous && input.revision !== previous.revision) throw new Fault(409, "speech_changed");
+  const profileId = serviceId ?? crypto.randomUUID();
+  const revision = crypto.randomUUID();
+  const compatible = input.provider === "compatible";
+  const preset = speechPresets[input.provider];
+  const endpoint = compatible ? compatibleEndpoint(input.endpoint) : new URL(preset.endpoint);
+  c.env.validateUpstream(endpoint);
+  if (compatible && !input.model) throw new Fault(400, "speech_model_missing");
+  const model = compatible ? input.model : preset.model;
+  const destination = compatible ? input.destination : "cloud";
+  const processor = compatible ? input.processor : preset.name;
+  const languageHints = compatible ? input.languageHints : true;
+  const options: Options = {
+    languageHints,
+    cantoneseHint: input.provider === "tencent" || input.provider === "elevenlabs" || (compatible && languageHints && input.cantoneseHint),
+    disableVendorLogging: input.provider === "elevenlabs" && input.disableVendorLogging,
+    wavOnly: compatible && (input.wavOnly ?? destination === "gateway"),
+  };
+
+  const sameCredentialsScope = previous?.provider === input.provider && previous.endpoint === endpoint.href;
+  if (previous?.secret && !sameCredentialsScope && input.key === undefined) {
+    throw new Fault(400, "provider_missing_or_key_required");
+  }
+  if (input.provider === "tencent" && input.key && !/^[A-Za-z0-9]+$/.test(input.key)) throw new Fault(400, "invalid_key");
+  const protect = (key: string, secondary = false) => encryptSecret(c.env.masterKey, "speech:" + profileId + (secondary ? ":secondary" : ""), key);
+  const secret = input.key ? await protect(input.key) : input.key === "" ? null : previous?.secret ?? null;
+  const secondary = input.provider !== "tencent" ? null : input.secondaryKey ? await protect(input.secondaryKey)
+    : input.secondaryKey === "" || !sameCredentialsScope ? null : previous?.secret_secondary ?? null;
+  const values = [revision, input.name, input.provider, endpoint.href, model, destination, processor, JSON.stringify(options), secret, secondary] as const;
+  if (previous) {
+    const updated = await c.env.db.run(`UPDATE speech_services SET revision=?,name=?,provider=?,endpoint=?,model=?,destination=?,
+      processor=?,options=?,secret=?,secret_secondary=?,tested_at=NULL WHERE id=? AND revision=?
+      AND NOT EXISTS (SELECT 1 FROM speech_settings WHERE active_id=?)`, ...values, profileId, previous.revision, profileId);
+    if (!updated) throw new Fault(409, "speech_disable_to_edit");
+  } else {
+    await c.env.db.run(`INSERT INTO speech_services
+      (id,revision,name,provider,endpoint,model,destination,processor,options,secret,secret_secondary) VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
+    profileId, ...values);
+  }
+  return c.json(adminProfile((await savedRow(c, profileId))!), previous ? 200 : 201);
+}
+
+async function reserveSpeech(c: Ctx) {
+  const now = Date.now();
+  const requestId = crypto.randomUUID();
+  const userId = c.get("user").id;
+  const { db } = c.env;
+  const [, inserted] = await db.batch([
+    ["DELETE FROM speech_attempts WHERE started_at<? AND lease_until<?", now - 120_000, now],
+    [`INSERT INTO speech_attempts (id,user_id,started_at,lease_until)
+      SELECT ?,?,?,? WHERE (SELECT count(*) FROM speech_attempts WHERE user_id=? AND started_at>?) < 8
+      AND NOT EXISTS (SELECT 1 FROM speech_attempts WHERE user_id=? AND lease_until>?)
+      AND (SELECT count(*) FROM speech_attempts WHERE lease_until>?) < 4
+      AND (SELECT count(*) FROM speech_attempts WHERE started_at>?) < 120`,
+    requestId, userId, now, now + 80_000, userId, now - 60_000, userId, now, now, now - 60_000],
+  ]);
+  if (!inserted) throw new Fault(429, "rate_limited");
+  return requestId;
+}
+
+async function runSpeech(c: Ctx, row: Row, verify: () => Promise<void>) {
+  const profile = publicProfile(row);
+  requireCredentials(row);
+  const mime = speechMime(c.req.header("Content-Type") ?? "");
+  if (!mime || !profile.formats.includes(mime)) throw new Fault(400, "speech_format");
+  if (Number(c.req.header("Content-Length")) > speechMaxBytes) throw new Fault(413, "speech_too_large");
+  const language = source.safeParse(c.req.header("X-Speech-Language") ?? "auto");
+  if (!language.success) throw new Fault(400, "invalid_input");
+  const requestId = await reserveSpeech(c);
+  const budget = withTimeout(c.req.raw.signal, 65_000);
+  try {
+    const upload = withTimeout(budget.signal, 12_000);
+    const bytes = await readSpeechBytes(c.req.raw.body, speechMaxBytes, upload.signal, new Fault(413, "speech_too_large"))
+      .catch(error => { if (upload.signal.aborted && !budget.signal.aborted) throw new Fault(503, "speech_upload_timeout"); throw error; })
+      .finally(upload.done);
+    const audio = await inspectSpeech(bytes, mime, budget.signal);
+    const options = JSON.parse(row.options) as Options;
+    const unprotect = (secret: string | null, secondary = false) => secret
+      ? decryptSecret(c.env.masterKey, "speech:" + row.id + (secondary ? ":secondary" : ""), secret) : Promise.resolve(null);
+    const [key, secondary] = await Promise.all([unprotect(row.secret), unprotect(row.secret_secondary, true)])
+      .catch(() => { throw new Fault(503, "speech_key_unavailable"); });
+    await verify();
+    const upstream = withTimeout(budget.signal, 50_000);
+    try {
+      const result = await transcribeSpeech(c.env, { ...row, ...options, key, secondary }, audio, language.data, upstream.signal);
+      await verify();
+      upstream.signal.throwIfAborted();
+      return { result, audio };
+    } catch (error) {
+      if (upstream.signal.aborted && !c.req.raw.signal.aborted) throw new Fault(503, "speech_timeout");
+      if (error instanceof Fault) throw error;
+      throw new Fault(502, "speech_upstream_failed");
+    } finally {
+      upstream.done();
+    }
+  } finally {
+    budget.done();
+    // A failed release is bounded by the lease, including across Worker isolates.
+    await c.env.db.run("UPDATE speech_attempts SET lease_until=0 WHERE id=?", requestId).catch(() => {});
+  }
+}
+
+adminSpeech.get("/", async c => {
+  const [services, active] = await Promise.all([
+    c.env.db.all<Row>("SELECT * FROM speech_services ORDER BY name,id"), activeRow(c),
+  ]);
+  return c.json({ activeId: active?.id ?? null, services: services.map(adminProfile) });
+});
+adminSpeech.post("/", c => saveProfile(c));
+adminSpeech.patch("/:id", c => saveProfile(c, c.req.param("id")));
+adminSpeech.put("/active", async c => {
+  const { serviceId, revision } = await json(c, z.strictObject({ serviceId: id.nullable(), revision: id.optional() }));
+  const activation = crypto.randomUUID();
+  if (serviceId === null) {
+    await c.env.db.batch([
+      ["UPDATE speech_settings SET active_id=NULL,activation=? WHERE id=1", activation],
+      audit(c.get("user").id, "speech.disable"),
+    ]);
+  } else {
+    const row = await savedRow(c, serviceId);
+    if (!row) throw new Fault(404, "speech_missing");
+    if (revision !== row.revision) throw new Fault(409, "speech_changed");
+    requireCredentials(row);
+    c.env.validateUpstream(new URL(row.endpoint));
+    const updated = await c.env.db.run(`UPDATE speech_settings SET active_id=?,activation=? WHERE id=1
+      AND EXISTS (SELECT 1 FROM speech_services WHERE id=? AND revision=?)`, row.id, activation, row.id, row.revision);
+    if (!updated) throw new Fault(409, "speech_changed");
+  }
+  return c.body(null, 204);
+});
+adminSpeech.post("/:id/test", async c => {
+  const row = await savedRow(c, c.req.param("id"));
+  if (!row) throw new Fault(404, "speech_missing");
+  const verify = async () => {
+    await authenticate(c);
+    if (c.get("user").role !== "admin") throw new Fault(403, "administrator_required");
+    if (c.req.header("X-Speech-Revision") !== row.revision ||
+        (await savedRow(c, row.id))?.revision !== row.revision) throw new Fault(409, "speech_changed");
+  };
+  await verify();
+  const started = Date.now();
+  const { result, audio } = await runSpeech(c, row, verify);
+  const testedAt = Date.now();
+  await c.env.db.run("UPDATE speech_services SET tested_at=? WHERE id=? AND revision=?", testedAt, row.id, row.revision);
+  return c.json({ ...result, elapsedMs: testedAt - started, mime: audio.mime, seconds: audio.seconds });
+});
+
+speech.get("/status", async c => {
+  const row = await activeRow(c);
+  return c.json({ service: row ? publicProfile(row) : null });
+});
+speech.post("/transcribe", async c => {
+  const row = await activeRow(c);
+  if (!row) throw new Fault(404, "speech_not_configured");
+  const revision = c.req.header("X-Speech-Revision");
+  const verify = async () => {
+    await authenticate(c);
+    const active = await activeRow(c);
+    if (!active || publicProfile(active).revision !== revision) throw new Fault(409, "speech_changed");
+  };
+  if (publicProfile(row).revision !== revision) throw new Fault(409, "speech_changed");
+  const { result } = await runSpeech(c, row, verify);
+  return c.json(result);
+});

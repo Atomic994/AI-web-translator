@@ -1,0 +1,174 @@
+import { useEffect, useState, type FormEvent } from "react";
+import { HelpHint } from "@/components/common/HelpHint";
+import { label as l } from "@/i18n/ui";
+import { api, humanError } from "@/lib/api";
+import { speechPresets, type SpeechAdminProfile, type SpeechAdminState, type SpeechProvider, type SpeechResult } from "../../../shared/speech";
+
+const providers = Object.keys(speechPresets) as SpeechProvider[];
+const prefix = "/admin/speech";
+const englishSample = "/voice-test.wav";
+
+function SpeechProfileEditor({ profile, busy, save, cancel }: {
+  profile: SpeechAdminProfile | undefined;
+  busy: boolean;
+  save: (body: unknown) => Promise<void>;
+  cancel: () => void;
+}) {
+  const [provider, setProvider] = useState<SpeechProvider>(profile?.provider ?? "compatible");
+  const [hints, setHints] = useState(profile?.languageHints ?? false);
+  const [wavOnly, setWavOnly] = useState(profile?.formats.length === 1);
+  const compatible = provider === "compatible";
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const value = (key: string) => String(form.get(key) ?? "").trim();
+    const key = value("key");
+    const secondaryKey = value("secondaryKey");
+    void save({
+      revision: profile?.revision, name: value("name"), provider,
+      ...(compatible ? { endpoint: value("endpoint"), model: value("model"), destination: value("destination"),
+        processor: value("processor"), languageHints: hints, cantoneseHint: form.has("cantoneseHint"), wavOnly } : {}),
+      disableVendorLogging: form.has("disableVendorLogging"),
+      ...(key || form.has("clearKey") ? { key } : {}),
+      ...(secondaryKey || form.has("clearKey") ? { secondaryKey } : {}),
+    });
+  }
+  return <form className="surface settings-card page-stack" onSubmit={submit} autoComplete="off">
+    <h2>{profile ? l("编辑语音配置", "Edit speech configuration") : l("添加语音配置", "Add speech configuration")}</h2>
+    <label>{l("配置名称", "Configuration name")}<input name="name" required maxLength={80} defaultValue={profile?.name} /></label>
+    <label>{l("语音服务", "Speech provider")}<select value={provider} onChange={event => setProvider(event.target.value as SpeechProvider)}>
+      {providers.map(id => <option key={id} value={id}>{id === "compatible" ? l("自建兼容服务 / New API", "Self-hosted compatible / New API")
+        : speechPresets[id].name + " · " + speechPresets[id].model}</option>)}
+    </select></label>
+    {compatible && <>
+      <label>{l("API 地址", "API address")}<input name="endpoint" type="url" required maxLength={500}
+        defaultValue={profile?.provider === "compatible" ? profile.endpoint : ""}
+        placeholder="https://asr.example.com/v1" aria-describedby="speech-endpoint-help" /></label>
+      <small id="speech-endpoint-help">{l("可填以 /v1 结尾的基址或完整 /v1/audio/transcriptions 端点。",
+        "Enter a base ending in /v1 or the full /v1/audio/transcriptions endpoint.")}</small>
+      <label>{l("实际模型 ID", "Upstream model ID")}<input name="model" required maxLength={160}
+        defaultValue={profile?.provider === "compatible" ? profile.model : ""} /></label>
+      <label>{l("处理类型", "Processing route")}<select name="destination" defaultValue={profile?.destination ?? "self_hosted"}
+        onChange={event => setWavOnly(event.target.value === "gateway")}>
+        <option value="self_hosted">{l("自建服务器", "Self-hosted server")}</option>
+        <option value="gateway">{l("转发网关", "Gateway")}</option>
+        <option value="cloud">{l("托管服务", "Hosted service")}</option>
+      </select></label>
+      <label>{l("最终处理方（如已知）", "Final processor, if known")}<input name="processor" maxLength={120}
+        defaultValue={profile?.provider === "compatible" ? profile.processor : ""} /></label>
+      <label className="switch-line"><input name="wavOnly" type="checkbox" checked={wavOnly}
+        onChange={event => setWavOnly(event.target.checked)} />{l("在浏览器内转换为 WAV（适合无法解析 WebM 的网关）",
+        "Convert to WAV in the browser (for gateways that cannot read WebM)")}</label>
+      <label className="switch-line"><input name="languageHints" type="checkbox" checked={hints}
+        onChange={event => setHints(event.target.checked)} />{l("服务接受可选 language 字段", "Service accepts the optional language field")}</label>
+      {hints && <label className="switch-line"><input name="cantoneseHint" type="checkbox" defaultChecked={profile?.cantoneseHint} />
+        {l("路由接受粤语代码 yue，识别效果需实测", "Route accepts Cantonese code yue; recognition requires testing")}</label>}
+    </>}
+    <label>{provider === "tencent" ? "SecretId" : l("服务密钥（自建可留空）", "Service key (optional for self-hosted)")}
+      <input key={provider} type="password" name="key" autoComplete="new-password" maxLength={2048}
+        placeholder={profile?.hasKey ? l("已配置，留空保留", "Configured. Leave blank to retain.") : ""} /></label>
+    {provider === "tencent" && <label>SecretKey<input type="password" name="secondaryKey" maxLength={2048} autoComplete="new-password"
+      placeholder={profile?.hasSecondaryKey ? l("已配置，留空保留", "Configured. Leave blank to retain.") : ""} /></label>}
+    {profile?.hasKey && <label className="switch-line"><input name="clearKey" type="checkbox" />
+      {l("清除存储的密钥（填写新密钥时改为替换）", "Clear stored credentials unless a replacement is entered")}</label>}
+    {provider === "elevenlabs" && <label className="switch-line"><input name="disableVendorLogging" type="checkbox"
+      defaultChecked={profile?.disableVendorLogging} />{l("请求 ElevenLabs 零留存模式（仅限有资格的 Enterprise 账户）",
+      "Request ElevenLabs zero retention (eligible Enterprise accounts only)")}</label>}
+    <div className="control-row"><button className="primary" type="submit" disabled={busy}>{l("保存配置", "Save configuration")}</button>
+      <button type="button" disabled={busy} onClick={cancel}>{l("取消", "Cancel")}</button></div>
+  </form>;
+}
+
+export default function AdminSpeechSettings() {
+  const [state, setState] = useState<SpeechAdminState>();
+  const [edit, setEdit] = useState<SpeechAdminProfile | "new">();
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [error, setError] = useState("");
+  const [sample, setSample] = useState<SpeechResult & { elapsedMs: number; seconds: number; mime: string; name: string }>();
+  const [revision, setRevision] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    api<SpeechAdminState>(prefix, { signal: controller.signal }).then(setState).catch(failure => {
+      if (!controller.signal.aborted) setError(humanError(failure));
+    });
+    return () => controller.abort();
+  }, [revision]);
+
+  async function work(action: () => Promise<void>, message?: string) {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      await action();
+      if (message) setNotice(message);
+      setRevision(value => value + 1);
+    } catch (failure) {
+      setError(humanError(failure));
+    } finally { setBusy(false); }
+  }
+
+  const active = state?.services.find(item => item.id === state.activeId);
+  return <div className="page-stack">
+    <section className="surface settings-card page-stack">
+      <div className="control-row"><h2>{l("语音识别", "Speech recognition")}</h2>
+        <HelpHint summary={l("管理文字翻译页的录音转写。", "Manage transcription on the text translation page.")}>
+          <p>{l("每次只启用一个服务。启用前请核对上游实际处理方、格式、额度及留存政策。", "One service can be active at a time. Check its actual processor, formats, quota and retention before enabling it.")}</p>
+        </HelpHint></div>
+      {state && <p role="status">{active ? l("当前服务", "Active service") + " · " + active.name : l("语音识别已关闭", "Speech recognition is off")}</p>}
+      {!state && !error && <p role="status">{l("正在加载…", "Loading…")}</p>}
+      <div className="control-row">{state && !edit && <button className="primary" type="button" disabled={busy} onClick={() => setEdit("new")}>
+        {l("添加配置", "Add configuration")}</button>}
+        {active && <button type="button" disabled={busy} onClick={() => void work(async () => {
+          await api(prefix + "/active", { method: "PUT", body: { serviceId: null } });
+          setState(current => current ? { ...current, activeId: null } : current);
+        }, l("语音识别已关闭", "Speech recognition is off"))}>{l("关闭语音识别", "Turn off speech recognition")}</button>}
+        {!state && error && <button type="button" onClick={() => setRevision(value => value + 1)}>{l("重试", "Retry")}</button>}</div>
+      {notice && <p role="status">{notice}</p>}
+      {error && <p role="alert" className="notice error">{error}</p>}
+    </section>
+    {edit && <SpeechProfileEditor key={edit === "new" ? "new" : edit.id} profile={edit === "new" ? undefined : edit} busy={busy}
+      cancel={() => setEdit(undefined)} save={body => work(async () => {
+        await api(prefix + (edit === "new" ? "" : "/" + edit.id), { method: edit === "new" ? "POST" : "PATCH", body });
+        setEdit(undefined);
+      }, l("配置已保存", "Configuration saved"))} />}
+    {state?.services.map(item => <section className="surface settings-card page-stack" key={item.id}>
+      <h3>{item.name}</h3>
+      <p>{item.model} · <bdi>{item.origin}</bdi> · {item.processor || (item.destination === "gateway"
+        ? l("转发网关，最终处理方未知", "Gateway, final processor unknown") : l("配置的上游", "Configured upstream"))}</p>
+      <p>{item.auto ? l("可自动识别", "Automatic detection available") : l("需要显式选择原文语言", "Requires an explicit source language")}
+        {" · "}{item.formats.join(", ")}{item.cantoneseHint && " · " + l("粤语提示可用，效果需实测", "Cantonese hint available, recognition requires testing")}</p>
+      {item.testedAt && <small>{l("合成样例返回了文字", "Synthetic sample returned text")} · {new Date(item.testedAt).toLocaleString()}</small>}
+      <div className="control-row">
+        <button type="button" disabled={busy || item.id === state.activeId} onClick={() => setEdit(item)}>{l("编辑", "Edit")}</button>
+        <button type="button" disabled={busy} onClick={() => {
+          if (!window.confirm(l("将发送合成英语样例到 " + item.origin + "，可能产生费用。是否继续？",
+            "Send a synthetic English sample to " + item.origin + "? The provider may charge for it."))) return;
+          setSample(undefined);
+          void work(async () => {
+            const file = await fetch(englishSample, { cache: "no-store" });
+            if (!file.ok) throw new Error("sample_unavailable");
+            const body = new Blob([await file.blob()], { type: "audio/wav" });
+            const result = await api<SpeechResult & { elapsedMs: number; seconds: number; mime: string }>(prefix + "/" + item.id + "/test", {
+              method: "POST", body, headers: { "X-Speech-Language": "en", "X-Speech-Revision": item.revision },
+            });
+            setSample({ ...result, name: item.name });
+          });
+        }}>{l("测试合成音频", "Test synthetic audio")}</button>
+        <button type="button" disabled={busy || item.id === state.activeId} onClick={() => {
+          if (!window.confirm(l("允许此站点用户将录音发送至 " + item.origin + "？", "Allow site users to send recordings to " + item.origin + "?"))) return;
+          void work(async () => {
+            await api(prefix + "/active", { method: "PUT", body: { serviceId: item.id, revision: item.revision } });
+            setState(current => current ? { ...current, activeId: item.id } : current);
+          }, l("当前服务已切换", "Active service changed"));
+        }}>{l("设为当前服务", "Make active")}</button>
+      </div>
+    </section>)}
+    {sample && <section className="surface settings-card" role="status">
+      <h3>{sample.name} · {l("样例结果", "Sample result")}</h3><p dir="auto">{sample.text}</p>
+      <small>{sample.mime} · {sample.seconds.toFixed(2)} s · {sample.elapsedMs} ms</small>
+    </section>}
+  </div>;
+}

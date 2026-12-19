@@ -4,6 +4,7 @@ import {
   saveSitePreference, serialize, sitePreference, snapshot, startPair, status,
 } from "./connection.js";
 import { LANGUAGES } from "./languages.js";
+import { read as readConnection, updateGuide } from "./state.js";
 import {
   MAX_BATCH_SEGMENTS, MAX_ENTRY_CHARS, MAX_ROUND_CHARS, MAX_ROUND_SEGMENTS, charCount, classifyBatchFailure,
   packFragments, prepareEntry, taskScope,
@@ -17,7 +18,8 @@ const selectionSessions = new Map();
 const selectionSetups = new Map();
 const notices = new Map();
 const selectionTools = new Map();
-const trustedPages = new Set(["options.html", "popup.html"].map(path => browser.runtime.getURL(path)));
+const trustedPages = new Set(["options.html", "popup.html", "welcome.html"].map(path => browser.runtime.getURL(path)));
+const openGuide = () => browser.tabs.create({ url: browser.runtime.getURL("welcome.html") });
 const send = (tabId, message) => browser.tabs.sendMessage(tabId, { from: "transstack", ...message }, { frameId: 0 });
 const isPage = url => /^https?:\/\//i.test(url ?? "");
 const pageOrigin = url => isPage(url) ? new URL(url).origin : "";
@@ -668,6 +670,12 @@ async function articleBatch(tabId, job, segments) {
         results.set(entry.id, { id: entry.id, text: null, state: "unsent", error: "round_limit" });
       }
     }
+    if (job.article && !job.regionKey && articleJobs.get(tabId) === job && !controller.signal.aborted &&
+        accepted.some(group => group.entries.some(entry => results.get(entry.id)?.state === "done") &&
+          group.fragments.some(fragment => batchResults.get(fragment.id)?.state === "done"))) {
+      // Store only a completion flag. The guide never receives the page or the translation.
+      void updateGuide("completed", true).catch(() => {});
+    }
     return segments.map(({ id }) => results.get(id) ?? { id, text: null, state: "failed", error: "interrupted" });
   } finally {
     if (job.batch === controller) delete job.batch;
@@ -816,19 +824,42 @@ async function activeTab() {
 }
 
 async function trusted(message) {
+  if (message.type === "openGuide") { await openGuide(); return true; }
+  if (message.type === "skipGuide") { await updateGuide("shown", true); return true; }
+  if (message.type === "guideStatus") {
+    const { origin, paired, account, error } = await trusted({ type: "snapshot" });
+    return { origin, paired, username: account?.username, error, completed: paired && (await updateGuide()).completed === true };
+  }
+  if (message.type === "openGuideExample") {
+    const current = await config();
+    if (!current.token || current.expiresAt <= Date.now()) throw new Error("device_unauthorized");
+    try {
+      const site = await status(current);
+      await models(current);
+      if (site.guideExample !== true || !current.origin.startsWith("https://")) return { opened: false };
+      await browser.tabs.create({ url: current.origin + "/extension-demo.html" });
+      return { opened: true };
+    } catch (error) {
+      if (await forgetIfDenied(current, error)) await invalidateRuntime();
+      throw error;
+    }
+  }
   if (message.type === "snapshot") {
     const state = await snapshot();
     if (["device_unauthorized", "extensions_disabled"].includes(state.error)) await invalidateRuntime();
     return state;
   }
   if (message.type === "configure") return serialize(async () => {
+    const previous = (await readConnection()).origin;
     await invalidateRuntime();
     await configure(message.origin);
+    if (message.origin !== previous) await updateGuide("completed", false).catch(() => {});
   });
   if (message.type === "test") return status(await config());
   if (message.type === "startPair") return serialize(async () => { await invalidateRuntime(); await startPair(); });
   if (message.type === "finishPair") return serialize(async () => {
     await finishPair();
+    await updateGuide("completed", false).catch(() => {});
     await invalidateRuntime();
   });
   if (message.type === "disconnect") return serialize(async () => {
@@ -897,7 +928,10 @@ async function trusted(message) {
   throw new Error("unsupported");
 }
 
-browser.runtime.onInstalled.addListener(() => {
+browser.runtime.onInstalled.addListener(({ reason }) => {
+  if (reason === "install") {
+    void updateGuide("shown", true).then(alreadyShown => alreadyShown || openGuide()).catch(() => {});
+  }
   void browser.contextMenus.removeAll().then(() => {
     browser.contextMenus.create({
       id: menuId, title: l("用译桌翻译", "Translate with TransStack"), contexts: ["selection"],

@@ -26,3 +26,20 @@ export async function write(config) {
     transaction.onerror = () => reject(transaction.error);
   });
 }
+
+export async function updateGuide(key, value) {
+  const db = await database;
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction("configuration", value === undefined ? "readonly" : "readwrite");
+    const store = transaction.objectStore("configuration");
+    const request = store.get("guide");
+    let result;
+    request.onsuccess = () => {
+      const state = request.result ?? {};
+      result = key ? state[key] : state;
+      if (key && value !== undefined && result !== value) store.put({ ...state, [key]: value }, "guide");
+    };
+    transaction.oncomplete = () => resolve(result);
+    transaction.onabort = () => reject(transaction.error);
+  });
+}

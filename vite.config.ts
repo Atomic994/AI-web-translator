@@ -36,6 +36,7 @@ export default defineConfig(({ mode }) => {
           for (const route of localPaths) copyFileSync(path.join(directory, "index.html"), path.join(directory, `${route}.html`));
         }
         writeFileSync(path.join(directory, "404.html"), "<!doctype html><html lang=\"en\"><title>Not found</title><p>404 · Not found</p></html>");
+        writeFileSync(path.join(directory, "transstack-local.json"), JSON.stringify({ edition: "transstack-local" }) + "\n");
         const headersPath = path.join(directory, "_headers");
         const headers = readFileSync(headersPath, "utf8").replace("connect-src 'self';",
           "connect-src 'self' https: http:;").replace("data: https://images.unsplash.com", "data:");

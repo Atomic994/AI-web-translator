@@ -100,6 +100,15 @@ body { margin: 0; background: var(--canvas); color: var(--ink); }
 .translation-panel textarea:focus-visible { outline-offset: -3px; }
 .text-tools { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; padding: 5px 10px 10px; min-height: 47px; }
 .text-tools span { margin-inline-start: auto; }
+.voice-mic, .voice-actions button { min-inline-size: 44px; min-block-size: 44px; }
+.voice-panel { display: grid; gap: 10px; padding: 12px; margin: 0 10px 10px; border: 1px solid var(--line); border-radius: 10px; }
+.voice-panel[hidden] { display: none; }
+.voice-panel p, .voice-notice { margin: 0; overflow-wrap: anywhere; }
+.voice-input .voice-notice { padding: 0 12px 10px; }
+.voice-actions, .voice-panel label, .voice-time { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.voice-time { font-variant-numeric: tabular-nums; }
+.voice-time span { background: #c04545; border-radius: 50%; inline-size: 9px; block-size: 9px; }
+.voice-preview { white-space: pre-wrap; }
 .translation-footer > div { display: flex; flex-wrap: wrap; gap: 8px 14px; }
 .advanced-results .translation-panel > span { padding: 10px 17px 0; color: var(--soft); font-size: .9rem; }
 .compare-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 12px; }

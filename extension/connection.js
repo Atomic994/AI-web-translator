@@ -50,12 +50,33 @@ export async function request(current, path, { body, signal, auth = true } = {})
 }
 
 export async function status(current) {
-  const response = await request(current, "/status", { auth: false, signal: AbortSignal.timeout(8000) });
+  let response;
+  try {
+    response = await request(current, "/status", { auth: false, signal: AbortSignal.timeout(8000) });
+  } catch (error) {
+    if (error.message === "backend_required") throw await diagnoseServer(current.origin);
+    if (error.message === "cancelled") throw new Error(navigator.onLine === false ? "offline" : "network_error");
+    throw error;
+  }
   const site = await response.json().catch(() => null);
-  if (!site) throw new Error("backend_required");
+  if (!site) throw await diagnoseServer(current.origin);
   if (site.origin !== current.origin || site.version !== 1) throw new Error("wrong_instance");
   if (!site.enabled) throw new Error("extensions_disabled");
   return site;
+}
+
+async function diagnoseServer(origin) {
+  const signal = AbortSignal.timeout(4000);
+  async function get(path) {
+    try {
+      const response = await fetch(origin + path, { credentials: "omit", cache: "no-store", redirect: "error", signal });
+      return response.ok && response.headers.get("Content-Type")?.includes("application/json") ? await response.json() : null;
+    } catch { return null; }
+  }
+  const [edition, site] = await Promise.all([get("/transstack-local.json"), get("/api/site")]);
+  if (edition?.edition === "transstack-local") return new Error("local_edition");
+  if (typeof site?.name === "string" && typeof site.registration === "boolean") return new Error("pairing_server_update");
+  return new Error("backend_required");
 }
 
 export async function models(current, signal) {

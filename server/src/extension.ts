@@ -38,7 +38,9 @@ async function currentDevice(c: Ctx, requireActiveSite = true) {
 }
 
 export const extension = new Hono<App>();
-extension.get("/status", async c => c.json({ version: 1, origin: c.env.origin, enabled: (await settings(c.env.db)).extensionEnabled }));
+extension.get("/status", async c => c.json({
+  version: 1, origin: c.env.origin, enabled: (await settings(c.env.db)).extensionEnabled, guideExample: true,
+}));
 
 extension.post("/pairings", async c => {
   await requireEnabled(c);

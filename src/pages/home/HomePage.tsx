@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import Translator from "@/features/translate/components/Translator";
+import { useSession } from "@/features/auth/session";
 import { humanError } from "@/lib/api";
 import { personalRequest } from "@/lib/personalRequest";
 import type { HistoryItem } from "../../../shared/contracts";
@@ -24,6 +25,7 @@ function Restore({ id }: { id: string }) {
 }
 export default function HomePage() {
   const location = useLocation();
+  const { user } = useSession();
   const id = (location.state as { historyId?: string } | null)?.historyId;
-  return id ? <Restore key={id} id={id} /> : <Translator />;
+  return id ? <Restore key={user.id + ":" + id} id={id} /> : <Translator key={user.id} />;
 }

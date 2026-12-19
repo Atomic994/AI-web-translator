@@ -14,6 +14,8 @@ const source = new URL("extension/", root);
 const output = new URL(development ? "dist-extensions/dev/" : "dist-extensions/", root);
 const paths = (await readdir(source, { withFileTypes: true }))
   .filter(file => file.isFile() && /\.(html|js|css)$/.test(file.name)).map(file => file.name).sort();
+const welcomeResources = ["welcome.html", "welcome.js", "welcome.css"];
+if (!welcomeResources.every(path => paths.includes(path))) throw new Error("Missing extension welcome resources");
 const text = (value: string) => new TextEncoder().encode(value);
 const sha256 = (bytes: Uint8Array | string) => createHash("sha256").update(bytes).digest("hex");
 const shared = new Map<string, Uint8Array<ArrayBufferLike>>();
@@ -191,8 +193,8 @@ for (const candidate of candidates) {
     supportUrl: null,
     reviewInstance: { status: "not-deployed", url: null, note: "Requires owner approval for an isolated HTTPS test deployment." },
     evidence: {
-      acceptanceReport: "../../../artifacts/extension-acceptance/",
-      screenshots: "../../../artifacts/extension-acceptance/screenshots/",
+      acceptanceReport: (development ? "../../../../" : "../../../") + "docs/EXTENSION.md",
+      screenshots: (development ? "../../../../" : "../../../") + "artifacts/extension-acceptance/screenshots/",
     },
     build: { commit, workingTree, serverSuggestedVersion: serverVersion, reproducibleZip: true },
   };
@@ -308,6 +310,7 @@ console.table(summaries);
 function releaseNotes(release: string, store: string) {
   return `# TransStack 网页翻译 ${release} · ${store}\n\n` +
     `通道：${development ? "本地开发包（HTTPS + localhost HTTP）" : "正式候选（仅 HTTPS）"}\n\n` +
+    "- 首装打开使用指南，先看离线双语示例，再配对 Server 并主动体验网页翻译。\n" +
     "- 正文逐段翻译与划词查词可以同时进行，关闭词卡不会打断正文。\n" +
     "- 长段按模型上限切分并分批请求，结果按原位置恢复；状态未知的请求不会自动重发。\n" +
     "- 修复重复词原句定位、生词本字段覆盖、站点语言覆盖清除和跨账号状态残留。\n" +
@@ -366,10 +369,10 @@ TransStack Web Translator 仅在你主动使用时处理你确认的文字。文
 
 1. 所有者批准后部署隔离 HTTPS 测试实例，使用独立数据库、合成测试内容、测试账号，不使用生产密钥或真实用户数据；当前状态为未部署。
 2. 在审核备注中提供测试 origin、测试账号/密码与合成文章页地址。不要把审核密码写入扩展代码或公开仓库。
-3. 安装本次提交版本的候选包；打开扩展设置，填写 HTTPS origin，授权访问后完成设备配对。
+3. 安装候选包，确认欢迎页只打开一次。切换离线示例并关闭或稍后设置，再从「使用指南」重开。通过扩展设置填写测试 HTTPS origin，授权访问并完成配对。
 4. 在弹窗「输入翻译」输入文字并点击翻译；确认输入期间不会自动发送。
 5. 在当前页显式启用划词按钮，划选合成文章文字并点击「查词」；确认按钮点击前没有网络请求，原句需另行勾选才会发送。
-6. 开启正文翻译，滚动并切换原文/双语/译文；确认切换不发新请求，停止/重试和恢复原文正常。
+6. 从使用指南打开普通 HTTPS 示例，确认打开时无翻译请求。主动开启正文翻译，滚动以触发视口分批，再切换原文/双语/译文并恢复原文。
 7. 点击「PDF 翻译…」，确认只打开固定 \`/document\`，由用户自行选择本地 PDF。
 8. 在译桌网页撤销设备，确认扩展后续请求被拒绝且不显示旧的快速翻译内容。
 

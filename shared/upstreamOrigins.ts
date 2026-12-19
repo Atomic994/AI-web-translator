@@ -8,6 +8,7 @@ import {
   TENCENT_OCR_ENDPOINT,
   TEXTIN_OCR_ENDPOINT,
 } from "./dedicatedOcr.ts";
+import { speechPresets } from "./speech.ts";
 
 export interface BuiltinUpstreamOrigin {
   origin: string;
@@ -26,6 +27,8 @@ const builtinDefinitions: BuiltinUpstreamOrigin[] = [
   { origin: new URL(MATHPIX_OCR_ENDPOINT).origin, label: "Mathpix" },
   { origin: new URL(OCR_SPACE_ENDPOINT).origin, label: "OCR.Space" },
   { origin: new URL(MISTRAL_OCR_ENDPOINT).origin, label: "Mistral OCR" },
+  { origin: new URL(speechPresets.elevenlabs.endpoint).origin, label: "ElevenLabs" },
+  { origin: new URL(speechPresets.tencent.endpoint).origin, label: "Tencent Cloud ASR" },
 ];
 
 export const BUILTIN_UPSTREAM_ORIGINS: readonly BuiltinUpstreamOrigin[] = builtinDefinitions.filter(

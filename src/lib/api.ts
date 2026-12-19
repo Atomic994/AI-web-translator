@@ -13,9 +13,10 @@ export interface ApiOptions { method?: string; body?: unknown; signal?: AbortSig
 export async function api<T>(path: string, options: ApiOptions = {}) {
   if (localEdition) throw new ApiError(404, "backend_required");
   const headers = new Headers(options.headers);
-  if (options.body !== undefined) headers.set("Content-Type", "application/json");
+  const audio = options.body instanceof Blob ? options.body : undefined;
+  if (options.body !== undefined && !audio) headers.set("Content-Type", "application/json");
   const response = await fetch("/api" + path, { method: options.method, signal: options.signal, credentials: "same-origin", headers,
-    body: options.body === undefined ? undefined : JSON.stringify(options.body) });
+    body: audio ?? (options.body === undefined ? undefined : JSON.stringify(options.body)) });
   if (!response.ok) {
     if (response.status === 401 && !path.startsWith("/auth/")) window.dispatchEvent(new Event("translator-session-ended"));
     throw await responseError(response);
@@ -64,6 +65,30 @@ const messages: Record<string, [string, string]> = {
   trusted_origin_missing: ["可信域名不存在，请刷新列表", "The trusted origin no longer exists. Refresh the list"],
   builtin_origin: ["内置域名由系统维护，不能修改或删除", "Built-in origins are managed by the system and cannot be changed or deleted"],
   upstream_address_denied: ["部署环境拒绝此上游地址", "The upstream address was denied"],
+  speech_local: ["Local 个人版可以用系统键盘的麦克风听写。", "In Local edition, use the microphone on your system keyboard."],
+  speech_not_configured: ["此站点尚未启用语音识别。", "This site has not enabled speech recognition."],
+  speech_https: ["录音需要通过 HTTPS 打开译桌。", "Open TransStack over HTTPS to record."],
+  speech_unsupported: ["当前浏览器或页面无法使用麦克风录音。", "Microphone recording is unavailable on this browser or page."],
+  speech_permission_denied: ["麦克风权限未开启。可在此网站的权限设置中允许访问。", "Microphone access is blocked. You can allow it in this site’s permission settings."],
+  speech_no_microphone: ["未找到麦克风。请连接或启用设备。", "No microphone was found. Connect or enable a device."],
+  speech_microphone_busy: ["无法打开麦克风。请检查是否被其他应用占用。", "The microphone could not be opened. Check whether another app is using it."],
+  speech_interrupted: ["录音或识别已中断。请留在此页面重试。", "Recording or transcription was interrupted. Stay on this page and try again."],
+  speech_changed: ["语音服务已变更，请重新确认服务。", "The speech service changed. Confirm the service again."],
+  speech_empty: ["未识别到文字。请靠近麦克风再说一次。", "No speech text was recognized. Move closer to the microphone and try again."],
+  speech_duration: ["录音超过 30 秒，请缩短后重录。", "The recording exceeds 30 seconds. Try a shorter recording."],
+  speech_too_large: ["录音超过当前服务的大小限制，请缩短后重录。", "The recording exceeds this service’s size limit. Try a shorter recording."],
+  speech_format: ["当前服务无法处理这段录音格式。可换浏览器或使用系统听写。", "This service cannot process the recording format. Try another browser or use system dictation."],
+  speech_language_required: ["此服务需要在原文语言中选择可识别的语种，例如简体中文、粵語或英语。", "Choose a supported source language, such as Mandarin, Cantonese or English."],
+  speech_upload_timeout: ["上传录音超时。请检查网络后重录。", "Uploading the recording timed out. Check the connection and record again."],
+  speech_timeout: ["等待语音服务超时。请检查网络或稍后重试。", "The speech service timed out. Check the connection or try again later."],
+  speech_upstream_auth: ["语音服务鉴权失败。请联系管理员检查服务密钥。", "The speech service rejected authentication. Ask the administrator to check its credentials."],
+  speech_upstream_limit: ["语音服务限流或额度不足。请稍后重试或联系管理员。", "The speech service reached a rate or quota limit. Try again later or contact the administrator."],
+  speech_upstream_failed: ["语音服务未能识别录音。请稍后重试或联系管理员。", "The speech service could not transcribe the recording. Try again later or contact the administrator."],
+  speech_key_missing: ["语音服务缺少所需密钥。", "The speech service is missing required credentials."],
+  speech_key_unavailable: ["无法读取语音服务密钥。", "The speech service credentials could not be read."],
+  speech_model_missing: ["请填写实际上游模型 ID。", "Enter the actual upstream model ID."],
+  speech_missing: ["语音配置已变更或不存在，请刷新。", "The speech configuration changed or no longer exists. Refresh and try again."],
+  speech_disable_to_edit: ["请切换或关闭当前服务后编辑。配置已变更时请刷新。", "Switch or turn off the active service before editing. Refresh if the configuration changed."],
   reset_unavailable: ["重置令牌已失效", "The reset token is unavailable"],
   registration_paused: ["管理员已暂停注册", "Registration is paused"],
   last_admin: ["必须保留一名启用的管理员", "At least one active administrator is required"],

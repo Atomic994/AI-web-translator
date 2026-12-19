@@ -121,7 +121,8 @@ test("custom uploads and complete Unsplash collections are stored locally before
   assert.notEqual(cached[0].cacheId, cached[1].cacheId);
   assert.equal((await site()).loginPhoto.id, customSite.loginPhoto.id);
   const [token, signature] = candidates.photos[0].cacheToken.split(".");
-  const tampered = await call(`${settingsPath}/cache`, "POST", { token: `${token}.${signature.slice(0, -1)}A`, accessKey: unsplashKey }, admin);
+  const badSignature = (signature.startsWith("A") ? "B" : "A") + signature.slice(1);
+  const tampered = await call(`${settingsPath}/cache`, "POST", { token: `${token}.${badSignature}`, accessKey: unsplashKey }, admin);
   assert.equal(tampered.status, 400);
   assert.equal((await tampered.json()).error.code, "unsplash_cache_expired");
 

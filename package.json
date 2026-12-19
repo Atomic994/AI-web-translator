@@ -1,7 +1,7 @@
 {
   "name": "translate",
   "private": true,
-  "version": "0.7.5",
+  "version": "0.7.6",
   "type": "module",
   "scripts": {
     "dev": "vite --port 5170",
@@ -44,6 +44,7 @@
     "i18next-browser-languagedetector": "^8.2.1",
     "ipaddr.js": "2.5.0",
     "lucide-react": "^0.563.0",
+    "mediabunny": "1.66.8",
     "radix-ui": "^1.4.3",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",

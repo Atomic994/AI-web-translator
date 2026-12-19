@@ -36,11 +36,15 @@ app.insertAdjacentHTML("beforeend", `
       "Shortcuts are managed by the browser. If a chord conflicts with another extension or a reserved browser shortcut, the browser may leave it unassigned; the context menu and popup remain available.")}</p>
     <div class="actions"><button type="button" id="shortcuts-open">${l("打开浏览器快捷键设置", "Open browser shortcut settings")}</button></div>
   </section>
+  <div class="actions"><button type="button" id="open-guide">${l("使用指南", "Getting started")}</button></div>
   <p class="muted">${l("只有主动点击翻译时，文字才会发送到所选译桌实例和该实例配置的模型。扩展翻译不会进入译桌历史。",
     "Text is sent to the configured TransStack instance and its selected model when you request a translation. Extension translations are excluded from site history.")}</p>
 `);
 
 const byId = id => document.getElementById(id);
+byId("open-guide").addEventListener("click", () => void rpc("openGuide").catch(failure => {
+  byId("error").textContent = userMessage(failure.message);
+}));
 const origin = byId("origin"), note = byId("note"), error = byId("error"), account = byId("account");
 const pair = byId("pair"), finish = byId("finish"), start = byId("start"), unlink = byId("disconnect");
 const settings = byId("settings"), model = byId("model"), language = byId("language");

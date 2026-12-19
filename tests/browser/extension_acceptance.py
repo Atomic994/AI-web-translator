@@ -4,10 +4,9 @@ Usage (from the repository root, with the preview fixture server and dist build 
   python -m pip install --user selenium==4.38.0 pyautogui==0.9.54
   python tests/browser/extension_acceptance.py --browser chrome --browser edge --browser firefox
 
-The script launches installed Microsoft Edge and Firefox plus Chrome for Testing. Edge's
-unpacked candidate is loaded through its extension page and native folder picker because
-EdgeDriver does not support ChromeDriver's extension command-line option. It does not use
-Playwright's patched Firefox. Reports and screenshots are written under artifacts/extension-acceptance.
+The script launches installed Chrome, Microsoft Edge and Firefox. Chromium loads the candidate
+using WebDriver BiDi. Firefox uses a temporary add-on through geckodriver. Reports and screenshots
+are written under artifacts/extension-acceptance by default.
 """
 
 from __future__ import annotations
@@ -19,7 +18,6 @@ import os
 import re
 import ssl
 import time
-import tkinter as tk
 import traceback
 import urllib.request
 from pathlib import Path
@@ -27,6 +25,7 @@ from typing import Any, Callable
 
 import pyautogui
 from selenium import webdriver
+from selenium.common.exceptions import NoSuchShadowRootException, StaleElementReferenceException
 from selenium.webdriver.common.action_chains import ActionChains
 from selenium.webdriver.common.actions.action_builder import ActionBuilder
 from selenium.webdriver.common.by import By
@@ -105,7 +104,7 @@ def configure(args: argparse.Namespace) -> None:
         Path(r"C:\Program Files\Google\Chrome\Application\chrome.exe"),
         Path(r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe"),
         Path("/usr/bin/google-chrome"), Path("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"),
-    ], "chrome.exe", prefer_cache=True)
+    ], "chrome.exe")
     EDGE_BINARY = find_binary("TRANSSTACK_EDGE", [
         Path(r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"),
         Path(r"C:\Program Files\Microsoft\Edge\Application\msedge.exe"),
@@ -223,113 +222,36 @@ def permission_prompt(browser: str) -> None:
 
 
 def launch(browser: str) -> tuple[webdriver.Remote, str, str]:
-    suffix = "-dev" if CHANNEL == "dev" else ""
-    if browser == "chrome":
-        if not CHROME_BINARY.exists():
-            raise FileNotFoundError(f"Chrome for Testing is missing: {CHROME_BINARY}")
-        archive = BUILD_ROOT / "candidates" / "chrome-web-store" / f"transstack-{EXTENSION_VERSION}-chrome-web-store{suffix}.zip"
-        options = ChromeOptions()
-        options.binary_location = str(CHROME_BINARY)
+    if browser in ("chrome", "edge"):
+        edge = browser == "edge"
+        binary = EDGE_BINARY if edge else CHROME_BINARY
+        if not binary.exists():
+            raise FileNotFoundError(f"Browser is missing: {binary}")
+        store = "microsoft-edge" if edge else "chrome-web-store"
+        extension = BUILD_ROOT / "candidates" / store / "extension"
+        options = EdgeOptions() if edge else ChromeOptions()
+        options.binary_location = str(binary)
+        options.enable_bidi = True
+        options.enable_webextensions = True
+        options.add_experimental_option("enableExtensionTargets", True)
         options.add_argument("--no-first-run")
         options.add_argument("--window-position=0,0")
         options.add_argument("--window-size=1200,850")
         options.add_argument("--lang=en-US")
         options.add_argument("--ignore-certificate-errors")
         options.set_capability("acceptInsecureCerts", True)
-        options.add_extension(str(archive))
-        driver = webdriver.Chrome(options=options)
-        driver.get("chrome://extensions")
-        extension_id = wait_until(
-            lambda: driver.execute_script(
-                "const m=document.querySelector('extensions-manager');"
-                "return m?.shadowRoot.querySelector('extensions-item-list')?.shadowRoot"
-                "?.querySelector('extensions-item')?.id"
-            ),
-            label="Chrome extension registration",
-        )
-        assign_chromium_shortcut(driver, "chrome://extensions/shortcuts", "翻译指针", "p")
-        return driver, f"chrome-extension://{extension_id}", "unpacked candidate via ChromeDriver"
-
-    if browser == "edge":
-        if not EDGE_BINARY.exists():
-            raise FileNotFoundError(f"Microsoft Edge is missing: {EDGE_BINARY}")
-        options = EdgeOptions()
-        options.binary_location = str(EDGE_BINARY)
-        options.add_argument("--no-first-run")
-        options.add_argument("--window-position=0,0")
-        options.add_argument("--window-size=1200,850")
-        options.add_argument("--lang=en-US")
-        options.add_argument("--ignore-certificate-errors")
-        options.set_capability("acceptInsecureCerts", True)
-        driver = webdriver.Edge(options=options)
-        driver.get("edge://extensions")
-        text_script = """
-          let text = "";
-          const walk = root => {
-            for (const node of root.querySelectorAll("*")) {
-              if (node.shadowRoot) walk(node.shadowRoot);
-              else text += node.textContent + " ";
-            }
-          };
-          walk(document);
-          return text;
-        """
-        identify = lambda: re.search(r"ID:\s*([a-p]{32})", driver.execute_script(text_script))
-        dev = wait_until(
-            lambda: driver.execute_script(
-                """
-                const find=(root,name)=>{
-                  for(const node of root.querySelectorAll("*")){
-                    if(node.tagName.toLowerCase()===name)return node;
-                    if(node.shadowRoot){const found=find(node.shadowRoot,name);if(found)return found;}
-                  }
-                };
-                const host=find(document,"developer-mode-switch");
-                return host?.shadowRoot.querySelector("fluent-switch") || null;
-                """
-            ),
-            label="Edge developer mode",
-        )
-        if not identify():
-            if not dev.get_attribute("checked"):
-                dev.click()
-                time.sleep(0.8)
-            load = driver.execute_script(
-                """
-                const find = root => {
-                  for (const node of root.querySelectorAll("*")) {
-                    if (node.tagName.toLowerCase() === "fluent-button" &&
-                        node.textContent.includes("Load unpacked") && node.getBoundingClientRect().width > 0) return node;
-                    if (node.shadowRoot) { const nested = find(node.shadowRoot); if (nested) return nested; }
-                  }
-                };
-                return find(document);
-                """
-            )
-            if load is None:
-                raise AssertionError("Edge Load unpacked control is missing")
-            load.click()
-            time.sleep(2)
-            width, height = pyautogui.size()
-            clipboard = tk.Tk()
-            clipboard.withdraw()
-            try:
-                pyautogui.click(round(width * 0.35), round(height * 0.91))
-                time.sleep(0.3)
-                extension = BUILD_ROOT / "candidates" / "microsoft-edge" / "extension"
-                clipboard.clipboard_clear()
-                clipboard.clipboard_append(str(extension))
-                clipboard.update()
-                pyautogui.hotkey("ctrl", "a")
-                pyautogui.hotkey("ctrl", "v")
-                time.sleep(0.7)
-                pyautogui.click(round(width * 0.91), round(height * 0.94))
-                time.sleep(3)
-            finally:
-                clipboard.destroy()
-        extension_id = wait_until(identify, label="Edge unpacked candidate registration").group(1)
-        assign_edge_shortcut(driver, extension_id, "translate-paragraph", "Alt+Shift+P")
-        return driver, f"chrome-extension://{extension_id}", "unpacked candidate via EdgeDriver and explicit Load unpacked"
+        driver = webdriver.Edge(options=options) if edge else webdriver.Chrome(options=options)
+        try:
+            extension_id = driver.webextension.install(path=str(extension))["extension"]
+            if edge:
+                driver.get("edge://extensions/")
+                assign_edge_shortcut(driver, extension_id, "translate-paragraph", "Ctrl+Shift+5")
+            else:
+                assign_chromium_shortcut(driver, "chrome://extensions/shortcuts", "翻译指针", "p")
+            return driver, f"chrome-extension://{extension_id}", "unpacked candidate via WebDriver BiDi"
+        except Exception:
+            driver.quit()
+            raise
 
     if browser == "firefox":
         if not FIREFOX_BINARY.exists() or not GECKODRIVER.exists():
@@ -569,6 +491,22 @@ def select_word_in(driver: webdriver.Remote, selector: str, word: str = "Bestell
 
 
 def click_selection_tool(driver: webdriver.Remote, lookup: bool, before: int) -> None:
+    names = {"Look up", "查词"} if lookup else {"Translate selection", "翻译选区"}
+    for _ in range(3):
+        try:
+            root = overlay_host(driver, "selection-tools").shadow_root
+            control = next((button for button in root.find_elements(By.CSS_SELECTOR, "button")
+                            if button.text in names and button.is_enabled()), None)
+            if control is None:
+                break
+            control.click()
+            wait_until(lambda: len(trace()) > before, timeout=6, label="selection toolbar request")
+            return
+        except NoSuchShadowRootException:
+            break
+        except StaleElementReferenceException:
+            if len(trace()) > before:
+                return
     bounds = wait_until(lambda: scan_overlay(driver, "selection-tools"), label="selection toolbar bounds")
     offsets = [bounds["width"] - 18, bounds["width"] - 28, bounds["width"] - 38] if lookup else [12, 22, 32, 42]
     for offset in offsets:
@@ -800,6 +738,19 @@ def demo_pdf(path: Path) -> None:
     path.write_bytes(output)
 
 
+def guide_tabs(driver: webdriver.Remote, base: str) -> list[str]:
+    original = driver.current_window_handle
+    found = []
+    try:
+        for handle in driver.window_handles:
+            driver.switch_to.window(handle)
+            if driver.current_url == base + "/welcome.html":
+                found.append(handle)
+    finally:
+        driver.switch_to.window(original)
+    return found
+
+
 def accept(browser: str, screenshots: bool) -> dict[str, Any]:
     driver, base, launch_mode = launch(browser)
     checks: dict[str, bool] = {}
@@ -807,11 +758,79 @@ def accept(browser: str, screenshots: bool) -> dict[str, Any]:
     screenshots_saved: list[str] = []
     try:
         options_handle = driver.current_window_handle
+        clear_trace()
+        if CHANNEL == "production":
+            guides = wait_until(lambda: guide_tabs(driver, base), label="welcome tab on install")
+            checks["v9_first_install_one_welcome_tab"] = len(guides) == 1
+            installed_urls = []
+            for handle in driver.window_handles:
+                driver.switch_to.window(handle)
+                installed_urls.append(driver.current_url)
+            checks["v9_install_only_local_pages"] = not any(url.startswith(("https://", "http://")) for url in installed_urls) and trace() == []
+            driver.switch_to.window(guides[0])
+            assert "installed" in driver.find_element(By.TAG_NAME, "h1").text.lower()
+            driver.find_element(By.ID, "show-demo").click()
+            driver.find_element(By.CSS_SELECTOR, '[data-mode="original"]').click()
+            assert driver.find_element(By.CSS_SELECTOR, "[data-original]").is_displayed()
+            assert not driver.find_element(By.CSS_SELECTOR, "[data-translation]").is_displayed()
+            driver.find_element(By.CSS_SELECTOR, '[data-mode="translation"]').click()
+            assert not driver.find_element(By.CSS_SELECTOR, "[data-original]").is_displayed()
+            assert driver.find_element(By.CSS_SELECTOR, "[data-translation]").is_displayed()
+            driver.find_element(By.CSS_SELECTOR, '[data-mode="bilingual"]').click()
+            driver.find_element(By.ID, "word").click()
+            checks["v9_prepaired_demo_and_lookup_make_no_model_calls"] = (
+                driver.find_element(By.ID, "definition").is_displayed() and trace() == [] and not driver.find_element(By.ID, "completion").text
+            )
+            if screenshots:
+                target = SHOTS / f"{browser}-{CHANNEL}-welcome.png"
+                target.parent.mkdir(parents=True, exist_ok=True)
+                driver.save_screenshot(str(target))
+                screenshots_saved.append(str(target.relative_to(ROOT)).replace("\\", "/"))
+            driver.find_element(By.ID, "skip").click()
+            if options_handle == guides[0]:
+                options_handle = next(handle for handle in driver.window_handles if handle != guides[0])
+            driver.switch_to.window(options_handle)
+            wait_until(lambda: not guide_tabs(driver, base), label="dismissed welcome")
+        else:
+            for handle in guide_tabs(driver, base):
+                driver.switch_to.window(handle)
+                driver.close()
+            options_handle = driver.window_handles[0]
+            driver.switch_to.window(options_handle)
         open_options(driver, base, browser)
         checks["host_permission_explicit"] = True
         site_handle = pair(driver, options_handle)
         device_id = popup_rpc(driver, {"type": "snapshot"})["deviceId"]
         checks["pairing_approved_and_redeemed"] = True
+
+        if CHANNEL == "production":
+            driver.find_element(By.ID, "open-guide").click()
+            guide = wait_until(lambda: guide_tabs(driver, base), label="manually reopened welcome")[0]
+            driver.switch_to.window(guide)
+            wait_until(lambda: driver.find_element(By.ID, "try").is_displayed(), label="guide paired state")
+            checks["v9_manual_guide_shows_account_without_claiming_translation"] = (
+                "admin" in driver.find_element(By.ID, "connection").text and ORIGIN in driver.find_element(By.ID, "connection").text
+                and not driver.find_element(By.ID, "completion").text
+            )
+            driver.find_element(By.ID, "try").click()
+            demo = wait_until(lambda: next((handle for handle in driver.window_handles
+                                            if handle not in [site_handle, guide, options_handle]), None), label="ordinary guide demo tab")
+            driver.switch_to.window(demo)
+            demo_url = ORIGIN + "/extension-demo.html"
+            wait_until(lambda: driver.current_url == demo_url and driver.find_elements(By.CSS_SELECTOR, "article p"), label="synthetic demo article")
+            checks["v9_real_example_open_sends_no_translation"] = trace() == []
+            driver.switch_to.window(options_handle)
+            popup_message(driver, {"type": "startArticle"}, demo_url)
+            driver.switch_to.window(demo)
+            wait_translation_for(driver, "article p")
+            checks["v9_user_started_article_received_batch"] = any(item["path"].endswith("/batch") for item in trace())
+            driver.switch_to.window(guide)
+            driver.refresh()
+            wait_until(lambda: driver.find_element(By.ID, "completion").text, label="confirmed guide translation")
+            checks["v9_guide_marks_success_only_after_content_result"] = True
+            driver.close()
+            driver.switch_to.window(demo)
+            driver.close()
 
         driver.switch_to.window(site_handle)
         driver.get(HELP)
@@ -1254,14 +1273,15 @@ def accept(browser: str, screenshots: bool) -> dict[str, Any]:
         ActionChains(driver).move_to_element(paragraph).perform()
         time.sleep(0.25)
         before_paragraph = len(trace())
-        pyautogui.hotkey("alt", "shift", "p")
+        paragraph_chord = ("ctrl", "shift", "5") if browser == "edge" else ("alt", "shift", "p")
+        pyautogui.hotkey(*paragraph_chord)
         wait_until(lambda: len(trace()) > before_paragraph, timeout=10, label="paragraph shortcut request")
         paragraph_body = trace()[before_paragraph]["body"]
         checks["paragraph_shortcut_translates_pointer_paragraph_only"] = \
             paragraph_body.get("actionId") == "builtin-translate" \
             and paragraph_body.get("text") == "Die erste Bestellung wird im Konto angezeigt. Die zweite Bestellung braucht eine Bestätigung."
         wait_selection_state(driver, "result")
-        pyautogui.hotkey("alt", "shift", "p")
+        pyautogui.hotkey(*paragraph_chord)
         wait_until(lambda: not driver.find_elements(By.CSS_SELECTOR, '[data-transstack-overlay="selection"]'),
                    timeout=8, label="repeated paragraph shortcut collapses")
         time.sleep(0.25)
@@ -1474,6 +1494,11 @@ def accept(browser: str, screenshots: bool) -> dict[str, Any]:
             "screenshots": screenshots_saved,
             "passed": all(checks.values()),
         }
+    except Exception as error:
+        error.verified_checks = checks
+        error.browser_version = driver.capabilities.get("browserVersion")
+        error.screenshots = screenshots_saved
+        raise
     finally:
         driver.quit()
 
@@ -1496,6 +1521,9 @@ def main() -> None:
         except Exception as error:
             result = {"browser": browser, "passed": False, "error": f"{type(error).__name__}: {error}",
                       "traceback": traceback.format_exc()}
+            if hasattr(error, "verified_checks"):
+                result.update({"checks": error.verified_checks, "browserVersion": error.browser_version,
+                               "screenshots": error.screenshots})
         result["seconds"] = round(time.time() - started, 1)
         results.append(result)
         print(json.dumps(result, ensure_ascii=False, indent=2), flush=True)
