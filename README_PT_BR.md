@@ -94,7 +94,7 @@ As estratégias disponíveis são somente API de OCR, API de OCR com fallback de
 
 ### Extensão do navegador
 
-A extensão está na versão `0.7.5`, igual ao servidor. Ela oferece tradução manual, tradução de seleção pelo menu de contexto, atalhos ou botão por aba, consulta de termos, salvamento no vocabulário, tradução bilíngue de artigos, preferências por site e um atalho fixo para a área de PDF do site. Compatível com Chrome, Edge e Firefox para desktop:
+A extensão está na versão `0.7.6`, igual ao servidor. Ela oferece tradução manual, tradução de seleção pelo menu de contexto, atalhos ou botão por aba, consulta de termos, salvamento no vocabulário, tradução bilíngue de artigos, preferências por site e um atalho fixo para a área de PDF do site. Compatível com Chrome, Edge e Firefox para desktop:
 
 ```sh
 npm run build:extension
@@ -119,8 +119,8 @@ Abra `http://localhost:8687/login` com `admin` / `password`. A visualização us
 
 As imagens suportam Linux `amd64` e `arm64` na porta `8687`. As versões atualizam a tag de versão e `latest`:
 
-- Servidor: `ghcr.io/atomic994/transstack:0.7.5`
-- Pessoal: `ghcr.io/atomic994/transstack-local:0.7.5`
+- Servidor: `ghcr.io/atomic994/transstack:0.7.6`
+- Pessoal: `ghcr.io/atomic994/transstack-local:0.7.6`
 
 ### Edição pessoal
 
@@ -151,7 +151,7 @@ fi
 sudo chown 1000 secrets/provider_master_key
 ```
 
-Valores principais de `.env`: `TRANSSTACK_VERSION=latest` (`0.7.5` para fixar), `PUBLIC_ORIGIN`, `WEB_LISTEN` / `WEB_PORT`, `PROVIDER_MASTER_KEY_PATH`, `ADMIN_USERNAME` e `ALLOWED_PRIVATE_UPSTREAMS` opcional.
+Valores principais de `.env`: `TRANSSTACK_VERSION=latest` (`0.7.6` para fixar), `PUBLIC_ORIGIN`, `WEB_LISTEN` / `WEB_PORT`, `PROVIDER_MASTER_KEY_PATH`, `ADMIN_USERNAME` e `ALLOWED_PRIVATE_UPSTREAMS` opcional.
 
 Inicie o serviço e leia a senha temporária do administrador gerada:
 
@@ -163,7 +163,7 @@ docker compose exec transstack npm --silent run admin:initial-password
 
 Abra `http://localhost:8687`, entre com `ADMIN_USERNAME` e altere a senha. Para definir uma senha inicial, use `compose.admin-password.yml`; o [guia de implantação](docs/DEPLOYMENT.md#docker-compose-与-sqlite) também cobre Docker CLI e proxies reversos.
 
-Use HTTPS para acesso público ou em LAN e faça `PUBLIC_ORIGIN` corresponder à URL do navegador. Para atualizar, faça backup do SQLite e da chave mestra, mantenha o nome do projeto, o volume e a chave mestra, atualize a versão e execute `docker compose pull && docker compose up -d --wait`. As migrações SQLite `0010`–`0016` são executadas na inicialização.
+Use HTTPS para acesso público ou em LAN e faça `PUBLIC_ORIGIN` corresponder à URL do navegador. Para atualizar, faça backup do SQLite e da chave mestra, mantenha o nome do projeto, o volume e a chave mestra, atualize a versão e execute `docker compose pull && docker compose up -d --wait`. As migrações SQLite `0010`–`0017` são executadas na inicialização.
 
 <a id="cloudflare-pages"></a>
 ## Cloudflare Pages (Pessoal, estática)

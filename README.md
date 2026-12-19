@@ -69,6 +69,8 @@ Cloudflare Pages 只用于个人版静态站点，没有后端。需要登录、
 
 自定义提示词模板位于「设置 → 翻译偏好」，可从翻译页直接选择；管理员也在同一页维护领域模板。模板模型不是必填项：不固定时跟随翻译页当前模型，只有选中具体模型时才固定。界面提供九套主题，语言列表包含中文（简体）、中文（繁体，台湾用字习惯）、中文（粤语，地道书面粤语语法）、近代/现代白话文等选项；阿拉伯语按现代标准阿拉伯语（MSA）翻译。详细配置见 [API 与模型说明](docs/API.md)。
 
+Server 管理员可为文字翻译启用语音输入，直连自建转写服务或通过 New API 转发。云端转写默认关闭，自建转写失败时会显示错误。录音先生成可编辑原文，再由你点「翻译」。Local 个人版可用系统键盘听写。 [语音输入说明](docs/VOICE_INPUT.md)
+
 ### 图片、PDF 与统一 OCR
 
 「更多工具 → 图片」支持 JPG、PNG、WebP（单张不超过 8 MiB、1200 万像素和 6000 px 长边），可拍照、粘贴、旋转、裁切、识别、校对后翻译。
@@ -95,9 +97,9 @@ Cloudflare Pages 只用于个人版静态站点，没有后端。需要登录、
 
 ### 浏览器扩展
 
-浏览器扩展当前版本为 `0.7.5`，与服务器版本一致。支持手动输入翻译、划词/右键/快捷键、按标签页开启的划词按钮、查词和保存生词本、正文逐段双语、站点偏好，以及打开网站 PDF 工作台的固定入口。扩展翻译不写入云端历史，仅支持 Server 版配对。
+浏览器扩展当前版本为 `0.7.6`，与服务器版本一致。支持手动输入翻译、划词/右键/快捷键、按标签页开启的划词按钮、查词和保存生词本、正文逐段双语、站点偏好，以及打开网站 PDF 工作台的固定入口。扩展翻译不写入云端历史，仅支持 Server 版配对。
 
-支持桌面 Chrome、Edge 和 Firefox：
+桌面 Chrome、Edge 和 Firefox 扩展首装会打开可跳过的使用指南。离线双语示例无需登录，配对后可主动尝试网页翻译。弹窗和扩展设置都可重开指南。
 
 ```sh
 npm run build:extension
@@ -130,8 +132,8 @@ npm run preview:local
 
 镜像支持 Linux `amd64` 和 `arm64`，默认端口为 `8687`。每次发布同步更新 `latest` 和对应版本号：
 
-- 服务器版：`ghcr.io/atomic994/transstack:0.7.5`
-- 个人版：`ghcr.io/atomic994/transstack-local:0.7.5`
+- 服务器版：`ghcr.io/atomic994/transstack:0.7.6`
+- 个人版：`ghcr.io/atomic994/transstack-local:0.7.6`
 
 ### 个人版
 
@@ -176,7 +178,7 @@ sudo chown 1000 secrets/provider_master_key
 
 | 变量 | 默认值与用途 |
 | --- | --- |
-| `TRANSSTACK_VERSION` | `latest`，可改为 `0.7.5` 固定版本 |
+| `TRANSSTACK_VERSION` | `latest`，可改为 `0.7.6` 固定版本 |
 | `PUBLIC_ORIGIN` | `http://localhost:8687`，填写浏览器实际访问的完整地址 |
 | `WEB_LISTEN` / `WEB_PORT` | `127.0.0.1` / `8687` |
 | `PROVIDER_MASTER_KEY_PATH` | `./secrets/provider_master_key`，用于加密模型和 OCR 密钥 |
@@ -207,7 +209,7 @@ docker run -d --name transstack --restart unless-stopped \
 docker exec transstack npm --silent run admin:initial-password
 ```
 
-公网或局域网访问应配置 HTTPS，并把 `PUBLIC_ORIGIN` 改成实际访问地址。升级前备份 SQLite 和主密钥，沿用原 Compose 项目名、数据卷和主密钥，更新版本后执行 `docker compose pull && docker compose up -d --wait`。本版包含 `0010`–`0016` 数据库迁移，启动时自动应用。
+公网或局域网访问应配置 HTTPS，并把 `PUBLIC_ORIGIN` 改成实际访问地址。升级前备份 SQLite 和主密钥，沿用原 Compose 项目名、数据卷和主密钥，更新版本后执行 `docker compose pull && docker compose up -d --wait`。本版包含 `0010`–`0017` 数据库迁移，启动时自动应用。
 
 <a id="cloudflare-pages"></a>
 ## Cloudflare Pages（个人版，纯静态）
